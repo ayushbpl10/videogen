@@ -1,0 +1,61 @@
+# Topics + context that drive the daily video.
+#
+# Each day the next category (round-robin) supplies its next unused topic. OpenReels researches the
+# topic on the web (using `context` as the starting angle), writes the script and renders the video.
+#
+# Option precedence: `videogen run` flags > topic entry > category > defaults > built-ins.
+# Every option below can be set at any of those levels.
+#
+#   platform:  youtube | instagram | tiktok   (duration targets; output is always 1080x1920 vertical)
+#   visuals:   stock  = free Pexels/Pixabay footage only (default, fully free)
+#              mixed  = let the director also use AI-generated images (needs a paid image API)
+#              ai     = AI-generated images wherever possible (needs a paid image API)
+#   archetype: visual style (e.g. cinematic_documentary, infographic, warm_editorial, moody_cinematic,
+#              bold_illustration, comic_book, studio_realism ...) - omit to let the AI choose
+#   pacing:    fast | moderate | cinematic
+#   voice:     Kokoro voice preset (af_heart, af_bella, am_fenrir, bf_emma, bm_george ...)
+#   music:     true | false
+#   upload:    list of targets: [youtube, instagram]
+#   direction: free-text creative brief for the whole category
+#   hashtags:  extra hashtags always added
+defaults:
+  platform: youtube
+  visuals: stock
+  voice: af_heart
+  music: true
+  upload: [youtube, instagram]
+
+categories:
+  space:
+    archetype: cinematic_documentary
+    pacing: cinematic
+    hashtags: [space, astronomy, science]
+    direction: |
+      Awe and scale. Short, vivid sentences. Open with a surprising fact, end with perspective.
+    topics:
+      - topic: "Why Venus is hotter than Mercury"
+        context: |
+          Venus's runaway greenhouse effect; surface ~465C; thick CO2 atmosphere; Mercury has almost no atmosphere.
+      - topic: "What happens inside a black hole"
+      - topic: "The Voyager probes, still talking after nearly 50 years"
+
+  history:
+    archetype: warm_editorial
+    pacing: moderate
+    voice: bm_george
+    hashtags: [history, facts]
+    direction: |
+      Storyteller tone. Focus on one human moment, not a textbook summary.
+    topics:
+      - topic: "The Great Emu War of 1932"
+      - topic: "How the Library of Alexandria really declined"
+        context: "Debunk the single-fire myth; decline was gradual over centuries."
+
+  tech:
+    archetype: infographic
+    pacing: fast
+    visuals: stock
+    hashtags: [tech, ai, explained]
+    topics:
+      - topic: "How does GPS actually know where you are"
+      - topic: "Why your phone battery degrades over time"

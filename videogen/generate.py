@@ -1,0 +1,154 @@
+"""Drive OpenReels (research -> script -> TTS -> visuals -> render) and produce final.mp4."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .topics import Job
+
+log = logging.getLogger("videogen.generate")
+
+STOCK_TYPES = ("stock_video", "stock_image")
+STOCK_ONLY_DIRECTION = (
+    "VISUAL CONSTRAINT: use ONLY stock_video, stock_image and text_card scenes. "
+    "Never use ai_image or ai_video. Write stock-search-friendly visual prompts "
+    "(concrete real-world subjects that exist in stock libraries)."
+)
+
+
+@dataclass
+class Result:
+    video: Path
+    score: dict
+    run_dir: Path
+
+
+def build_direction(job: Job) -> str:
+    parts = [f"# Creative Brief: {job.topic}", f"Category: {job.category}"]
+    if job.direction:
+        parts += ["", "## Direction", job.direction]
+    if job.context:
+        parts += [
+            "",
+            "## Source context supplied by the channel owner",
+            "Treat this as the starting point and angle. Verify and extend it with web research; "
+            "do not state anything the research contradicts.",
+            "",
+            job.context,
+        ]
+    if job.visuals == "stock":
+        parts += ["", "## Visuals", STOCK_ONLY_DIRECTION]
+    return "\n".join(parts) + "\n"
+
+
+def sanitize_score(score: dict, visuals: str) -> dict:
+    """Force scene visual types to match the category's `visuals` mode, keeping OpenReels' golden rule
+    (never 3 consecutive scenes of the same visual_type) satisfied."""
+    if visuals == "mixed":
+        return score
+    scenes = score["scenes"]
+    if visuals == "stock":
+        for s in scenes:
+            if s["visual_type"] in ("ai_image", "ai_video"):
+                s["visual_type"] = "stock_video"
+        alt = {"stock_video": "stock_image", "stock_image": "stock_video"}
+    else:  # ai
+        for s in scenes:
+            if s["visual_type"] in STOCK_TYPES:
+                s["visual_type"] = "ai_image"
+            elif s["visual_type"] == "ai_video":
+                s["visual_type"] = "ai_image"
+        alt = {"ai_image": "text_card"}
+    for i in range(2, len(scenes)):
+        t = scenes[i]["visual_type"]
+        if scenes[i - 1]["visual_type"] == t == scenes[i - 2]["visual_type"] and t in alt:
+            scenes[i]["visual_type"] = alt[t]
+    return score
+
+
+def _cli_args(job: Job, out_dir: Path) -> list[str]:
+    provider = os.getenv("LLM_PROVIDER", "gemini")
+    args = [
+        "--provider", provider,
+        "--tts-provider", os.getenv("TTS_PROVIDER", "kokoro"),
+        "--kokoro-voice", job.voice,
+        "--platform", job.platform,
+        "--image-provider", os.getenv("IMAGE_PROVIDER", "gemini"),
+        "--no-video",
+        "-o", str(out_dir),
+        "--yes",
+    ]
+    if os.getenv("LLM_MODEL"):
+        args += ["--llm-model", os.environ["LLM_MODEL"]]
+    if os.getenv("LLM_BASE_URL"):
+        args += ["--llm-base-url", os.environ["LLM_BASE_URL"]]
+    if os.getenv("SEARCH_PROVIDER"):
+        args += ["--search-provider", os.environ["SEARCH_PROVIDER"]]
+    if job.archetype:
+        args += ["--archetype", job.archetype]
+    if job.pacing:
+        args += ["--pacing", job.pacing]
+    if not job.music:
+        args.append("--no-music")
+    verify = os.getenv("STOCK_VERIFY", "false").lower() in ("1", "true", "yes")
+    args.append("--stock-verify" if verify else "--no-stock-verify")
+    return args
+
+
+def _run(cmd: list[str], env: dict[str, str], cwd: str) -> None:
+    log.info("running: %s", " ".join(cmd))
+    proc = subprocess.run(cmd, env=env, cwd=cwd)
+    if proc.returncode != 0:
+        raise RuntimeError(f"openreels exited with code {proc.returncode}")
+
+
+def _find_run_dir(out_dir: Path) -> Path:
+    runs = sorted((p for p in out_dir.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
+    if not runs:
+        raise RuntimeError(f"OpenReels produced no run directory in {out_dir}")
+    return runs[-1]
+
+
+def generate_video(job: Job, work_root: Path) -> Result:
+    openreels = os.getenv("OPENREELS_DIR", "/opt/openreels")
+    tsx = str(Path(openreels) / "node_modules" / "tsx" / "dist" / "cli.mjs")
+    entry = str(Path(openreels) / "src" / "index.ts")
+    out_dir = work_root / time.strftime("%Y%m%d-%H%M%S")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    env = dict(os.environ)
+    # OpenReels validates the image-provider key even when no AI image is ever requested.
+    # In stock mode no image call is made, so a placeholder is safe.
+    if job.visuals == "stock" and not env.get("GOOGLE_API_KEY"):
+        env["GOOGLE_API_KEY"] = "unused-stock-mode"
+
+    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, dir=out_dir) as f:
+        f.write(build_direction(job))
+        direction_path = f.name
+
+    base = [os.getenv("NODE_BIN", "node"), tsx, entry]
+    common = _cli_args(job, out_dir)
+    needs_sanitize = job.visuals in ("stock", "ai")
+
+    if needs_sanitize:
+        _run(base + [job.topic, "--dry-run", "--direction", direction_path] + common, env, openreels)
+        dry_dir = _find_run_dir(out_dir)
+        score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals)
+        score_path = out_dir / "score.sanitized.json"
+        score_path.write_text(json.dumps(score, indent=2))
+        _run(base + [job.topic, "--score", str(score_path)] + common, env, openreels)
+    else:
+        _run(base + [job.topic, "--direction", direction_path] + common, env, openreels)
+
+    run_dirs = [p for p in out_dir.iterdir() if p.is_dir() and (p / "final.mp4").exists()]
+    if not run_dirs:
+        raise RuntimeError("OpenReels finished but no final.mp4 was found")
+    run_dir = max(run_dirs, key=lambda p: p.stat().st_mtime)
+    score = json.loads((run_dir / "score.json").read_text())
+    return Result(video=run_dir / "final.mp4", score=score, run_dir=run_dir)

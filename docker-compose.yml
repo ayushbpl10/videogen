@@ -1,0 +1,24 @@
+services:
+  videogen:
+    build: .
+    image: videogen:latest
+    env_file: .env
+    shm_size: "2gb"
+    restart: unless-stopped
+    volumes:
+      - ./config/topics.yaml:/app/config/topics.yaml:ro
+      - videogen-data:/data
+    command: ["serve"]
+
+  # Optional fully-local LLM (no API key). Enable with: docker compose --profile ollama up -d
+  # then set LLM_PROVIDER=openai-compatible, LLM_BASE_URL=http://ollama:11434/v1, LLM_MODEL=llama3.1:8b
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  videogen-data:
+  ollama-data:

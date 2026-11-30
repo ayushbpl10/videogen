@@ -1,0 +1,84 @@
+"""YouTube Data API v3 upload (videos.insert, resumable) using an OAuth refresh token."""
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+
+from ..metadata import Metadata
+
+log = logging.getLogger("videogen.youtube")
+TOKEN_URI = "https://oauth2.googleapis.com/token"
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+
+
+def configured() -> bool:
+    return all(os.getenv(k) for k in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"))
+
+
+def _service():
+    creds = Credentials(
+        None,
+        refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        token_uri=TOKEN_URI,
+        client_id=os.environ["YOUTUBE_CLIENT_ID"],
+        client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+        scopes=SCOPES,
+    )
+    return build("youtube", "v3", credentials=creds, cache_discovery=False)
+
+
+def check() -> str:
+    resp = _service().channels().list(part="snippet", mine=True).execute()
+    return resp["items"][0]["snippet"]["title"]
+
+
+def upload(video: Path, meta: Metadata) -> str:
+    # Shorts are detected from vertical aspect + <=3min; #Shorts in the text helps discovery.
+    description = meta.youtube_description()
+    if "#shorts" not in description.lower():
+        description += " #Shorts"
+    body = {
+        "snippet": {
+            "title": meta.title[:100],
+            "description": description[:5000],
+            "tags": meta.hashtags[:15],
+            "categoryId": os.getenv("YOUTUBE_CATEGORY_ID", "27"),
+        },
+        "status": {
+            "privacyStatus": os.getenv("YOUTUBE_PRIVACY", "public"),
+            "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": os.getenv("YOUTUBE_SYNTHETIC_DISCLOSURE", "true").lower() in ("1", "true", "yes"),
+        },
+    }
+    media = MediaFileUpload(str(video), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+    req = _service().videos().insert(part="snippet,status", body=body, media_body=media)
+    resp = None
+    while resp is None:
+        status, resp = req.next_chunk()
+        if status:
+            log.info("youtube upload %d%%", int(status.progress() * 100))
+    log.info("youtube uploaded: https://youtu.be/%s", resp["id"])
+    return resp["id"]
+
+
+def authorize() -> None:
+    """One-time interactive OAuth to obtain a refresh token (prints it; nothing is stored)."""
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    cfg = {"installed": {
+        "client_id": os.environ["YOUTUBE_CLIENT_ID"],
+        "client_secret": os.environ["YOUTUBE_CLIENT_SECRET"],
+        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+        "token_uri": TOKEN_URI,
+        "redirect_uris": ["http://localhost"],
+    }}
+    flow = InstalledAppFlow.from_client_config(cfg, SCOPES)
+    creds = flow.run_local_server(host="0.0.0.0", port=8080, open_browser=False,
+                                  access_type="offline", prompt="consent",
+                                  authorization_prompt_message="Open this URL in your browser:\n{url}\n")
+    print("\nAdd this to your .env:\nYOUTUBE_REFRESH_TOKEN=" + creds.refresh_token)

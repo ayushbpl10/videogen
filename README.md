@@ -1,0 +1,152 @@
+# videogen
+
+Daily, fully automated short-video channel in one Docker container:
+
+```
+topics.yaml (topic + context)  ->  OpenReels: web research -> script -> free TTS -> free stock footage
+-> captions + music -> 1080x1920 MP4  ->  YouTube Shorts + Instagram Reels
+```
+
+Video generation is done by the MIT-licensed [OpenReels](https://github.com/tsensei/OpenReels) (pinned in the
+`Dockerfile`). This repo adds the topics file, per-category options, daily scheduler, metadata (title /
+description / hashtags) and the YouTube + Instagram uploaders.
+
+## Everything free
+
+| Need | Free tool | Key |
+|---|---|---|
+| Research + script LLM | Google Gemini free tier (built-in web search) **or** local Ollama (+ Tavily free search) | `GOOGLE_API_KEY` (free) |
+| Voice | Kokoro-82M local TTS (model downloads on first run) | none |
+| Visuals | Pexels / Pixabay stock footage | `PEXELS_API_KEY` / `PIXABAY_API_KEY` (free) |
+| Music | OpenReels bundled royalty-free library | none |
+| Render | Remotion + FFmpeg (in container) | none |
+| Scheduling | APScheduler cron inside the container | none |
+
+AI image/video generation is optional and not free; the default `visuals: stock` never calls it.
+
+## Quick start
+
+```bash
+git clone https://github.com/ayushbpl10/videogen.git && cd videogen
+cp .env.example .env            # fill in keys (see below)
+$EDITOR config/topics.yaml      # your topics + context
+docker compose build
+
+# 1. generate one video without uploading, to check quality (output in the `videogen-data` volume)
+docker compose run --rm videogen run --category space --no-upload
+
+# 2. verify upload credentials
+docker compose run --rm videogen check
+
+# 3. start the daily scheduler
+docker compose up -d
+```
+
+Handy commands (all via `docker compose run --rm videogen ...`):
+
+| Command | What it does |
+|---|---|
+| `serve` | scheduler (container default); `RUN_ON_START=true` also fires one run at start |
+| `run` | generate + upload one video now. Flags below |
+| `list` | categories, how many topics used, and what is next |
+| `check` | validates YouTube / Instagram credentials |
+| `auth-youtube` | one-time OAuth to get `YOUTUBE_REFRESH_TOKEN` |
+
+Copy a finished video out: `docker compose cp videogen:/data/runs ./runs` (the last `KEEP_RUNS`, default 7, are kept).
+
+## Windows host without Docker (native install)
+
+Linux containers need WSL2/Hyper-V, which many Windows VMs cannot run (no nested virtualization). For those hosts
+`deploy/windows/install.ps1` installs the same stack natively (Node 22, ffmpeg, pinned OpenReels with two small
+Windows patches, Python venv) under `C:\videogen` and registers a startup scheduled task named `videogen`:
+
+```powershell
+# elevated PowerShell, needs Node 22+, git, Python 3.10+ on PATH
+.\deploy\windows\install.ps1
+notepad C:\videogen\.env          # keys (file is ACL-restricted to Administrators/SYSTEM)
+notepad C:\videogen\topics.yaml   # topics + context
+powershell -File C:\videogen\run.ps1 run --category space --no-upload   # test one video
+powershell -File C:\videogen\run.ps1 check                                # verify upload creds
+Start-ScheduledTask videogen                                              # start the daily scheduler
+```
+
+Logs: `C:\videogen\logs\videogen.log`; data and rendered videos: `C:\videogen\data`. Re-running the installer upgrades
+in place and keeps `.env` and `topics.yaml`. `run.ps1` accepts every command and flag documented here.
+
+## Topics file and per-category options
+
+`config/topics.yaml` (mounted read-only; edit and `docker compose restart videogen`). Each day the next category
+(round-robin) provides its next unused topic; when a category runs out it starts over. `context` is handed to
+the researcher as the angle/starting facts, and is verified against web research.
+
+Every option can be set per topic, per category, in `defaults`, or at start time with `run` flags
+(precedence: flags > topic > category > defaults):
+
+| Option / flag | Values |
+|---|---|
+| `platform` / `--platform` | `youtube`, `instagram`, `tiktok` (duration targets) |
+| `visuals` / `--visuals` | `stock` (free, default), `mixed`, `ai` (last two need `IMAGE_PROVIDER` key) |
+| `archetype` / `--archetype` | any of OpenReels' 14 styles (e.g. `cinematic_documentary`, `infographic`) |
+| `pacing` / `--pacing` | `fast`, `moderate`, `cinematic` |
+| `voice` / `--voice` | Kokoro voice (`af_heart`, `bm_george`, ...) |
+| `music` / `--no-music` | `true` / `false` |
+| `upload` / `--upload` | `[youtube, instagram]` |
+| `direction` / `--direction` | free-text creative brief |
+
+Ad-hoc: `docker compose run --rm videogen run --topic "How vaccines train the immune system" --category tech --visuals stock --pacing fast`.
+
+> Format note: OpenReels renders vertical 1080x1920 only (the right format for Shorts and Reels). Landscape 16:9
+> is not supported by the upstream renderer.
+
+## Credentials
+
+Everything is passed as environment variables (`.env`, never committed).
+
+### Gemini (LLM + research) and Pexels (footage)
+* `GOOGLE_API_KEY`: https://aistudio.google.com/apikey (free tier; rate-limited, a daily video fits comfortably).
+* `PEXELS_API_KEY`: https://www.pexels.com/api/ (optionally `PIXABAY_API_KEY`).
+* Fully offline LLM instead: `docker compose --profile ollama up -d`, `docker compose exec ollama ollama pull llama3.1:8b`,
+  then set `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL=http://ollama:11434/v1`, `LLM_MODEL=llama3.1:8b`, and a free
+  `TAVILY_API_KEY` with `SEARCH_PROVIDER=tavily` for web research. CPU-only Ollama is slow and the script quality is lower.
+
+### YouTube
+1. Google Cloud Console -> new project -> enable **YouTube Data API v3**.
+2. OAuth consent screen: add yourself as a user, then **publish the app ("In production")**. In "Testing" mode refresh
+   tokens expire after 7 days.
+3. Credentials -> OAuth client ID -> **Desktop app**. Put the ID/secret in `.env` as `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`.
+4. `docker compose run --rm -p 8080:8080 videogen auth-youtube`, open the printed URL, approve, and copy the printed
+   `YOUTUBE_REFRESH_TOKEN` into `.env`.
+5. Important: videos uploaded through API projects that have not passed YouTube's
+   [API compliance audit](https://support.google.com/youtube/contact/yt_api_form) are locked to **private**. Either submit the audit form, or
+   keep the default and publish manually, or accept private uploads. Quota is 10,000 units/day and an upload costs 1,600.
+
+### Instagram Reels (Instagram Graph API)
+Requires an Instagram **Business/Creator** account linked to a Facebook Page.
+1. https://developers.facebook.com -> create an app (Business type) with the Instagram Graph API / Facebook Login for Business.
+2. Generate a **Page access token** with `instagram_basic`, `instagram_content_publish`, `pages_read_engagement` (use a
+   long-lived user token to derive the Page token, which then does not expire).
+3. `IG_USER_ID` is the Instagram business account ID (`GET /{page-id}?fields=instagram_business_account`); `IG_ACCESS_TOKEN` is that token.
+4. For your own account the app can stay in Development mode (you are an app admin/tester); no app review is needed.
+
+Upload uses Meta's resumable upload, so no public hosting of the video is needed. Instagram caps API publishing at
+100 posts / 24h (irrelevant for one a day).
+
+## Reliability
+
+* A failed run is retried (`MAX_RETRIES`, `RETRY_DELAY_MINUTES`).
+* If the video rendered but one platform's upload failed, only that upload is retried; the video is not regenerated and the topic
+  is not skipped or duplicated.
+* State (`state.json`, rendered videos) lives in the `/data` volume.
+
+## Develop
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/pytest
+```
+
+## Content notes
+
+Generated media is AI-assisted. YouTube uploads are flagged as synthetic content by default
+(`YOUTUBE_SYNTHETIC_DISCLOSURE`). Stock clips come from Pexels/Pixabay under their licenses; check their terms for
+monetised channels. Mass-produced, low-effort content can be demonetised by YouTube's "inauthentic content" policy, so use
+specific topics and real context in `topics.yaml`.
