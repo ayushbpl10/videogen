@@ -165,7 +165,7 @@ sources -> outline (3 title options, thumbnail text, promise) -> cold open, chap
 -> fact check that drops any line whose figures (years, numbers above 10) are not in the sources -> Kokoro narration ->
 Pexels/Pixabay landscape footage -> ffmpeg render with ducked music and chapter title cards -> 1280x720 thumbnail,
 chapter timestamps in the description, SRT. Each long video also queues 3 Shorts built from its best chapters, which link
-back to it. Tune with `LONGFORM_*` in `.env`; use `LONGFORM_RES=1280x720` on slow CPUs. Captions upload is opt-in
+back to it. Tune with `LONGFORM_*` in `.env`. Measured on 4 vCPUs without GPU (synthetic footage, so excluding Pexels download time): about 3x real time at 1920x1080 (3.2 min video in 10 min) and about 1.6x real time at 1280x720, so a 10-minute video needs roughly 15-30 minutes. Use `LONGFORM_RES=1280x720` on slow hosts. Captions upload is opt-in
 (`YOUTUBE_CAPTIONS=true`, needs the broad `youtube.force-ssl` scope and a fresh `auth-youtube`).
 
 ## Security notes
