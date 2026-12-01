@@ -12,6 +12,7 @@ from pathlib import Path
 import requests
 
 from ..metadata import Metadata
+from ..secure import redact
 
 log = logging.getLogger("videogen.instagram")
 
@@ -28,19 +29,22 @@ def _graph(path: str) -> str:
     return f"https://graph.facebook.com/{_v()}/{path}"
 
 
+def _auth() -> dict[str, str]:
+    return {"Authorization": f"Bearer {os.environ['IG_ACCESS_TOKEN']}"}
+
+
 def _check(r: requests.Response) -> dict:
     try:
         data = r.json()
     except ValueError:
         data = {"raw": r.text}
     if not r.ok or "error" in data:
-        raise RuntimeError(f"Instagram API error {r.status_code}: {data}")
+        raise RuntimeError(redact(f"Instagram API error {r.status_code}: {data}"))
     return data
 
 
 def check() -> str:
-    r = requests.get(_graph(os.environ["IG_USER_ID"]),
-                     params={"fields": "username", "access_token": os.environ["IG_ACCESS_TOKEN"]}, timeout=30)
+    r = requests.get(_graph(os.environ["IG_USER_ID"]), headers=_auth(), params={"fields": "username"}, timeout=30)
     return _check(r)["username"]
 
 
@@ -50,13 +54,12 @@ CORE_METRICS = "views,reach,shares,saved,likes,comments"
 
 def metrics(media_id: str, since: date | None = None) -> dict:
     """Reel insights (lifetime). ig_reels_avg_watch_time is in ms; reels_skip_rate = share skipping in first 3s."""
-    token = os.environ["IG_ACCESS_TOKEN"]
     for names in (FULL_METRICS, CORE_METRICS):
-        r = requests.get(_graph(f"{media_id}/insights"), params={"metric": names, "access_token": token}, timeout=30)
+        r = requests.get(_graph(f"{media_id}/insights"), headers=_auth(), params={"metric": names}, timeout=30)
         if r.ok:
             return {d["name"]: d["values"][0]["value"] for d in r.json().get("data", [])}
         last = r.text
-    raise RuntimeError(f"Instagram insights failed: {last}")
+    raise RuntimeError(redact(f"Instagram insights failed: {last}"))
 
 
 def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: float = 5, timeout: float = 600) -> str:
@@ -69,11 +72,10 @@ def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: floa
         "caption": meta.instagram_caption(),
         "share_to_feed": "true",
         "thumb_offset": os.getenv("IG_THUMB_OFFSET_MS", "1500"),
-        "access_token": token,
     }
     if trial:
         data["trial_params"] = json.dumps({"graduation_strategy": os.getenv("IG_TRIAL_STRATEGY", "SS_PERFORMANCE")})
-    r = requests.post(_graph(f"{ig_id}/media"), timeout=60, data=data)
+    r = requests.post(_graph(f"{ig_id}/media"), headers=_auth(), timeout=60, data=data)
     container = _check(r)["id"]
 
     size = video.stat().st_size
@@ -87,8 +89,7 @@ def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: floa
 
     deadline = time.time() + timeout
     while True:
-        r = requests.get(_graph(container), timeout=30,
-                         params={"fields": "status_code,status", "access_token": token})
+        r = requests.get(_graph(container), headers=_auth(), timeout=30, params={"fields": "status_code,status"})
         st = _check(r)
         code = st.get("status_code")
         log.info("instagram container %s: %s", container, code)
@@ -100,8 +101,7 @@ def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: floa
             raise TimeoutError(f"Instagram processing timed out: {st}")
         time.sleep(poll_interval)
 
-    r = requests.post(_graph(f"{ig_id}/media_publish"), timeout=60,
-                      data={"creation_id": container, "access_token": token})
+    r = requests.post(_graph(f"{ig_id}/media_publish"), headers=_auth(), timeout=60, data={"creation_id": container})
     media_id = _check(r)["id"]
     log.info("instagram published media %s", media_id)
     return media_id

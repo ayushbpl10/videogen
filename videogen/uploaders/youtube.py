@@ -14,8 +14,15 @@ from ..metadata import Metadata
 
 log = logging.getLogger("videogen.youtube")
 TOKEN_URI = "https://oauth2.googleapis.com/token"
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
-          "https://www.googleapis.com/auth/youtube.force-ssl"]
+BASE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+CAPTION_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"  # broad (can manage/delete); opt-in only
+
+
+def captions_enabled() -> bool:
+    return os.getenv("YOUTUBE_CAPTIONS", "false").lower() in ("1", "true", "yes")
+
+
+SCOPES = BASE_SCOPES + ([CAPTION_SCOPE] if captions_enabled() else [])
 
 
 def configured() -> bool:
@@ -93,7 +100,7 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
             svc.thumbnails().set(videoId=vid, media_body=MediaFileUpload(thumbnail, mimetype="image/jpeg")).execute()
         except Exception as e:  # needs a verified channel; never fail the upload for it
             log.warning("custom thumbnail not set: %s", e)
-    if captions:
+    if captions and captions_enabled():
         try:
             svc.captions().insert(part="snippet", body={"snippet": {"videoId": vid, "language": "en", "name": "English"}},
                                   media_body=MediaFileUpload(captions, mimetype="application/octet-stream")).execute()

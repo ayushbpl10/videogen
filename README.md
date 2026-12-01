@@ -141,7 +141,7 @@ Everything is passed as environment variables (`.env`, never committed).
 2. OAuth consent screen: add yourself as a user, then **publish the app ("In production")**. In "Testing" mode refresh
    tokens expire after 7 days.
 3. Credentials -> OAuth client ID -> **Desktop app**. Put the ID/secret in `.env` as `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`.
-4. `docker compose run --rm -p 8080:8080 videogen auth-youtube`, open the printed URL, approve, and copy the printed
+4. `docker compose run --rm -p 127.0.0.1:8080:8080 videogen auth-youtube`, open the printed URL, approve, and copy the printed
    `YOUTUBE_REFRESH_TOKEN` into `.env`.
 5. Important: videos uploaded through API projects that have not passed YouTube's
    [API compliance audit](https://support.google.com/youtube/contact/yt_api_form) are locked to **private**. Either submit the audit form, or
@@ -157,6 +157,28 @@ Requires an Instagram **Business/Creator** account linked to a Facebook Page.
 
 Upload uses Meta's resumable upload, so no public hosting of the video is needed. Instagram caps API publishing at
 100 posts / 24h (irrelevant for one a day).
+
+## Long-form videos (16:9, 6-15 min, YouTube)
+
+Set `format: long` on a topic or category (or `run --format long`). Pipeline: owner `context` + Wikipedia as the only
+sources -> outline (3 title options, thumbnail text, promise) -> cold open, chapters that each end on an open loop, payoff
+-> fact check that drops any line whose figures (years, numbers above 10) are not in the sources -> Kokoro narration ->
+Pexels/Pixabay landscape footage -> ffmpeg render with ducked music and chapter title cards -> 1280x720 thumbnail,
+chapter timestamps in the description, SRT. Each long video also queues 3 Shorts built from its best chapters, which link
+back to it. Tune with `LONGFORM_*` in `.env`; use `LONGFORM_RES=1280x720` on slow CPUs. Captions upload is opt-in
+(`YOUTUBE_CAPTIONS=true`, needs the broad `youtube.force-ssl` scope and a fresh `auth-youtube`).
+
+## Security notes
+
+* Secrets only come from environment variables / `.env` (git- and docker-ignored); nothing is written to disk by the app.
+  The Windows installer restricts `.env` to Administrators and SYSTEM.
+* Upload credentials (`YOUTUBE_*`, `IG_*`) are stripped from the environment of the OpenReels / Node subprocesses.
+* Instagram tokens are sent in the `Authorization` header (never in URLs) and are redacted from error messages.
+* YouTube scopes are minimal (`upload`, `readonly`); the broad `force-ssl` scope is opt-in.
+* OpenReels is pinned to a commit, pnpm to a version with a frozen lockfile; the Windows installer verifies the ffmpeg SHA-256.
+* The one-time `auth-youtube` listener should be published on loopback only (`-p 127.0.0.1:8080:8080`).
+* Known residual risks: the container runs as root (Chrome/Remotion), the base image is tagged not digest-pinned, Python
+  dependencies use version ranges, and the Windows task runs as SYSTEM. Harden these for a shared host.
 
 ## Reliability
 

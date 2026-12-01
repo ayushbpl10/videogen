@@ -62,6 +62,8 @@ class Footage:
         return results
 
     def _download(self, cid: str, url: str) -> Path:
+        if not url.startswith("https://"):
+            raise ValueError(f"refusing non-https footage URL for {cid}")
         path = self.cache / f"{cid}.mp4"
         if not path.exists():
             tmp = path.with_suffix(".part")

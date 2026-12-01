@@ -42,6 +42,8 @@ Step "ffmpeg"
 if (-not (Test-Path (Join-Path $bin "ffmpeg.exe")) -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
   $zip = Join-Path $env:TEMP "ffmpeg.zip"
   Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+  $expected = (Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256" -UseBasicParsing).Content.ToString().Trim().Split()[0]
+  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected.ToUpper()) { Remove-Item $zip -Force; throw "ffmpeg checksum mismatch" }
   $x = Join-Path $env:TEMP "ffmpeg-x"; Remove-Item $x -Recurse -Force -ErrorAction SilentlyContinue
   Expand-Archive $zip $x -Force
   Get-ChildItem $x -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination $bin -Force

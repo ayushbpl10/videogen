@@ -6,3 +6,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 client_secret*.json
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*token*.json
+*.srt

@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from ..secure import child_env
+
 log = logging.getLogger("videogen.longform.voice")
 WORKER_SRC = Path(__file__).with_name("kokoro_batch.ts")
 SR = 24000
@@ -37,7 +39,7 @@ def synthesize(texts: list[str], voice: str, out_dir: Path, tail: float = 0.28) 
                                "items": [{"id": f"{i:04d}", "text": t} for i, t in enumerate(texts)]}))
     tsx = openreels / "node_modules" / "tsx" / "dist" / "cli.mjs"
     log.info("synthesizing %d lines with Kokoro voice %s", len(texts), voice)
-    subprocess.run([os.getenv("NODE_BIN", "node"), str(tsx), str(worker), str(cfg)], cwd=openreels, check=True,
+    subprocess.run([os.getenv("NODE_BIN", "node"), str(tsx), str(worker), str(cfg)], cwd=openreels, env=child_env(), check=True,
                    timeout=3 * 3600)
     padded = []
     for i in range(len(texts)):

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import postprocess
+from .secure import child_env, safe_arg
 from .topics import Job
 
 log = logging.getLogger("videogen.generate")
@@ -141,7 +142,7 @@ def generate_video(job: Job, work_root: Path) -> Result:
     out_dir = work_root / time.strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    env = dict(os.environ)
+    env = child_env()
     # OpenReels validates the image-provider key even when no AI image is ever requested.
     # In stock mode no image call is made, so a placeholder is safe.
     if job.visuals == "stock" and not env.get("GOOGLE_API_KEY"):
@@ -156,14 +157,14 @@ def generate_video(job: Job, work_root: Path) -> Result:
     needs_sanitize = job.visuals in ("stock", "ai")
 
     if needs_sanitize:
-        _run(base + [job.topic, "--dry-run", "--direction", direction_path] + common, env, openreels)
+        _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
         score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals)
         score_path = out_dir / "score.sanitized.json"
         score_path.write_text(json.dumps(score, indent=2))
-        _run(base + [job.topic, "--score", str(score_path)] + common, env, openreels)
+        _run(base + [safe_arg(job.topic), "--score", str(score_path)] + common, env, openreels)
     else:
-        _run(base + [job.topic, "--direction", direction_path] + common, env, openreels)
+        _run(base + [safe_arg(job.topic), "--direction", direction_path] + common, env, openreels)
 
     run_dirs = [p for p in out_dir.iterdir() if p.is_dir() and (p / "final.mp4").exists()]
     if not run_dirs:
