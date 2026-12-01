@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import time
@@ -18,6 +19,7 @@ class Footage:
         cache.mkdir(parents=True, exist_ok=True)
         self.used: set[str] = set()
         self.queries: dict[str, list[tuple[str, str, float]]] = {}
+        self._last_pixabay = 0.0
         self.pexels = os.getenv("PEXELS_API_KEY")
         self.pixabay = os.getenv("PIXABAY_API_KEY")
 
@@ -34,17 +36,34 @@ class Footage:
                 out.append((f"pexels-{v['id']}", best["link"], float(v.get("duration", 0))))
         return out
 
-    def _pixabay(self, q: str) -> list[tuple[str, str, float]]:
+    @staticmethod
+    def _closest_to_1080p(videos: dict) -> dict | None:
+        """Pixabay's 'large' is often 4K; pick the rendition whose width is closest to 1920 (min 1280)."""
+        cands = [f for f in videos.values() if f.get("url") and 1280 <= f.get("width", 0) <= 2560]
+        return min(cands, key=lambda f: abs(f["width"] - 1920)) if cands else None
+
+    def _pixabay_hits(self, q: str) -> list[dict]:
+        """Search results cached on disk for 24h (Pixabay API terms) and throttled to stay under 100 req/min."""
+        path = self.cache / f"pixabay-search-{hashlib.md5(q.encode()).hexdigest()}.json"
+        if path.exists() and time.time() - path.stat().st_mtime < 86400:
+            return json.loads(path.read_text(encoding="utf-8"))
+        wait = 0.7 - (time.time() - self._last_pixabay)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_pixabay = time.time()
         r = requests.get("https://pixabay.com/api/videos/", timeout=30,
-                         params={"key": self.pixabay, "q": q, "per_page": 15, "video_type": "film"})
+                         params={"key": self.pixabay, "q": q[:100], "per_page": 15, "video_type": "film", "safesearch": "true"})
         r.raise_for_status()
+        hits = r.json().get("hits", [])
+        path.write_text(json.dumps(hits), encoding="utf-8")
+        return hits
+
+    def _pixabay(self, q: str) -> list[tuple[str, str, float]]:
         out = []
-        for h in r.json().get("hits", []):
-            for size in ("large", "medium"):
-                f = h["videos"].get(size)
-                if f and f.get("url") and f.get("width", 0) >= 1280:
-                    out.append((f"pixabay-{h['id']}", f["url"], float(h.get("duration", 0))))
-                    break
+        for h in self._pixabay_hits(q):
+            f = self._closest_to_1080p(h.get("videos", {}))
+            if f:
+                out.append((f"pixabay-{h['id']}", f["url"], float(h.get("duration", 0))))
         return out
 
     def _search(self, q: str) -> list[tuple[str, str, float]]:

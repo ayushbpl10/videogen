@@ -115,7 +115,11 @@ Instagram: watch time, likes per reach and, for non-followers, sends per reach):
 * **Dead-air trim**: silence before the first spoken word is trimmed (only when 0.35s or more, max 0.8s).
 * **Instagram-ready file**: H.264/yuv420p/AAC, moov atom first (`+faststart`), validated against Meta's Reel spec
   (duration 3s-15min, 300MB, 23-60fps) before upload. Cover frame via `IG_THUMB_OFFSET_MS`.
-* **Stock relevance check** (vision model) is on by default with Gemini; failures degrade to unverified footage.
+* **Stock relevance check** (vision model) is opt-in (`STOCK_VERIFY=true`): it costs about one LLM call per scene, which
+  the Gemini free tier cannot afford (`gemini-2.5-flash` allows ~20 requests/day). When enabled it uses a light model.
+* **Free-tier resilience**: if a run fails (e.g. daily quota), it is retried once with `LLM_FALLBACK_MODEL`
+  (`gemini-flash-lite-latest`, separate quota); titles/captions use the light model; long-form `chat()` switches model
+  immediately on a daily-quota error.
 * **Per-platform copy**: short YouTube title with the hook, a different first line for Instagram.
 * **Feedback loop**: `stats` / a 12-hourly job collect Instagram Insights (views, reach, shares, average watch time,
   3-second skip rate) and YouTube Analytics (average view %, engaged views, shares). Each video gets a documented 0-1

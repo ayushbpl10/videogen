@@ -38,3 +38,12 @@ def test_finalize_without_voiceover_copies_with_faststart(media):
     assert issues == []
     head = out.read_bytes()[:4096]
     assert head.find(b"moov") != -1 and (head.find(b"mdat") == -1 or head.find(b"moov") < head.find(b"mdat"))
+
+
+def test_full_range_pixel_format_is_converted(media):
+    jpeg = media / "jpeg.mp4"
+    _run("-f", "lavfi", "-i", "color=c=red:s=1080x1920:r=30:d=3", "-f", "lavfi", "-i", "sine=f=440:d=3",
+         "-vf", "format=yuvj420p", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(jpeg))
+    assert postprocess.probe(jpeg)["pix_fmt"] == "yuvj420p"
+    out, issues = postprocess.finalize(jpeg, None)
+    assert postprocess.probe(out)["pix_fmt"] == "yuv420p" and issues == []

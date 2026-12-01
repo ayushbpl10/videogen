@@ -44,3 +44,49 @@ def test_instagram_error_redacts_token():
         instagram._check(r)
     except RuntimeError as e:
         assert "LEAK123" not in str(e)
+
+
+def test_chat_falls_back_to_lite_on_daily_quota(monkeypatch):
+    from videogen import metadata as md
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GOOGLE_API_KEY", "k")
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
+    monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
+    seen = []
+
+    def post(url, json, **kw):
+        seen.append(json["model"])
+        if json["model"] == "gemini-2.5-flash":
+            return MagicMock(status_code=429, ok=False, text="GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        return MagicMock(status_code=200, ok=True, json=lambda: {"choices": [{"message": {"content": "hi"}}]})
+
+    monkeypatch.setattr(md.requests, "post", post)
+    assert md.chat("x") == "hi" and seen == ["gemini-2.5-flash", "gemini-flash-lite-latest"]
+    seen.clear()
+    assert md.chat("x", light=True) == "hi" and seen == ["gemini-flash-lite-latest"]
+
+
+def test_generate_retries_with_fallback_model(monkeypatch, tmp_path):
+    from videogen import generate
+    from videogen.topics import Job
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    models = []
+
+    def fake(job, root, model):
+        models.append(model)
+        if model is None:
+            raise RuntimeError("quota")
+        return "ok"
+
+    monkeypatch.setattr(generate, "_generate", fake)
+    assert generate.generate_video(Job(category="a", topic="t"), tmp_path) == "ok"
+    assert models == [None, "gemini-flash-lite-latest"]
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "none")
+    models.clear()
+    try:
+        generate.generate_video(Job(category="a", topic="t"), tmp_path)
+    except RuntimeError:
+        pass
+    assert models == [None]
+    args = generate._cli_args(Job(category="a", topic="t"), tmp_path, "m1")
+    assert args[args.index("--llm-model") + 1] == "m1" and "--no-stock-verify" in args

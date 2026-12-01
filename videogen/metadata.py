@@ -26,7 +26,8 @@ class Metadata:
 
     def youtube_description(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:10])
-        return f"{self.description}\n\n{tags}".strip()
+        credit = "" if "Footage:" in self.description else "\n\nFootage: Pexels / Pixabay contributors."
+        return f"{self.description}{credit}\n\n{tags}".strip()
 
     def instagram_caption(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:8])
@@ -63,23 +64,39 @@ def _endpoint() -> tuple[str, str, dict[str, str]] | None:
     return None
 
 
-def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int = 180) -> str:
+def _models(primary: str, lite_first: bool) -> list[str]:
+    lite = "gemini-flash-lite-latest"
+    if os.getenv("LLM_PROVIDER", "gemini") != "gemini":
+        return [primary]
+    fb = os.getenv("LLM_FALLBACK_MODEL", lite)
+    chain = [lite, primary] if lite_first else [primary, fb]
+    return list(dict.fromkeys(m for m in chain if m and m.lower() != "none"))
+
+
+def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int = 180, light: bool = False) -> str:
     """One chat completion against the configured free LLM (Gemini OpenAI-compat or any OpenAI-compatible
     endpoint). Retries 429/5xx with exponential backoff, since free tiers are rate limited."""
     ep = _endpoint()
     if not ep:
         raise RuntimeError("No LLM configured (set LLM_PROVIDER + GOOGLE_API_KEY or LLM_BASE_URL)")
-    base, model, headers = ep
-    for attempt in range(retries + 1):
-        r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout,
-                          json={"model": model, "messages": [{"role": "user", "content": prompt}],
-                                "temperature": temperature})
-        if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
-            time.sleep(min(10 * 2 ** attempt, 90))
-            continue
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
-    raise RuntimeError("unreachable")
+    base, primary, headers = ep
+    last: Exception | None = None
+    for model in _models(primary, light):
+        for attempt in range(retries + 1):
+            r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout,
+                              json={"model": model, "messages": [{"role": "user", "content": prompt}],
+                                    "temperature": temperature})
+            if r.status_code == 429 and "PerDay" in r.text:      # daily quota: waiting won't help, try next model
+                last = RuntimeError(f"daily quota exhausted for {model}")
+                break
+            if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
+                time.sleep(min(10 * 2 ** attempt, 90))
+                continue
+            if r.ok:
+                return r.json()["choices"][0]["message"]["content"]
+            last = requests.HTTPError(f"{r.status_code} from {model}")
+            break
+    raise last or RuntimeError("chat failed")
 
 
 def extract_json(text: str):
@@ -108,7 +125,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         f"Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
     )
     try:
-        data = extract_json(chat(prompt))
+        data = extract_json(chat(prompt, light=True))
         return _with_link(Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],

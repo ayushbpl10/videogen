@@ -91,7 +91,16 @@ def sanitize_score(score: dict, visuals: str) -> dict:
     return score
 
 
-def _cli_args(job: Job, out_dir: Path) -> list[str]:
+LITE = "gemini-flash-lite-latest"
+
+
+def fallback_model() -> str | None:
+    """Cheaper model (separate free-tier quota) used to retry a failed run. Disabled with LLM_FALLBACK_MODEL=none."""
+    val = os.getenv("LLM_FALLBACK_MODEL", LITE if os.getenv("LLM_PROVIDER", "gemini") == "gemini" else "none")
+    return None if val.lower() in ("", "none") else val
+
+
+def _cli_args(job: Job, out_dir: Path, model: str | None = None) -> list[str]:
     provider = os.getenv("LLM_PROVIDER", "gemini")
     args = [
         "--provider", provider,
@@ -103,8 +112,8 @@ def _cli_args(job: Job, out_dir: Path) -> list[str]:
         "-o", str(out_dir),
         "--yes",
     ]
-    if os.getenv("LLM_MODEL"):
-        args += ["--llm-model", os.environ["LLM_MODEL"]]
+    if model or os.getenv("LLM_MODEL"):
+        args += ["--llm-model", model or os.environ["LLM_MODEL"]]
     if os.getenv("LLM_BASE_URL"):
         args += ["--llm-base-url", os.environ["LLM_BASE_URL"]]
     if os.getenv("SEARCH_PROVIDER"):
@@ -115,9 +124,10 @@ def _cli_args(job: Job, out_dir: Path) -> list[str]:
         args += ["--pacing", job.pacing]
     if not job.music:
         args.append("--no-music")
-    default_verify = "true" if provider == "gemini" else "false"
-    verify = os.getenv("STOCK_VERIFY", default_verify).lower() in ("1", "true", "yes")
+    verify = os.getenv("STOCK_VERIFY", "false").lower() in ("1", "true", "yes")
     args.append("--stock-verify" if verify else "--no-stock-verify")
+    if verify and provider == "gemini":
+        args += ["--verification-model", os.getenv("VERIFICATION_MODEL", LITE)]
     return args
 
 
@@ -136,6 +146,17 @@ def _find_run_dir(out_dir: Path) -> Path:
 
 
 def generate_video(job: Job, work_root: Path) -> Result:
+    try:
+        return _generate(job, work_root, None)
+    except Exception as e:
+        fb = fallback_model()
+        if not fb:
+            raise
+        log.warning("generation failed (%s); retrying once with fallback model %s", e, fb)
+        return _generate(job, work_root, fb)
+
+
+def _generate(job: Job, work_root: Path, model: str | None) -> Result:
     openreels = os.getenv("OPENREELS_DIR", "/opt/openreels")
     tsx = str(Path(openreels) / "node_modules" / "tsx" / "dist" / "cli.mjs")
     entry = str(Path(openreels) / "src" / "index.ts")
@@ -153,7 +174,7 @@ def generate_video(job: Job, work_root: Path) -> Result:
         direction_path = f.name
 
     base = [os.getenv("NODE_BIN", "node"), tsx, entry]
-    common = _cli_args(job, out_dir)
+    common = _cli_args(job, out_dir, model)
     needs_sanitize = job.visuals in ("stock", "ai")
 
     if needs_sanitize:

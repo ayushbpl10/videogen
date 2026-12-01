@@ -88,7 +88,16 @@ def finalize(video: Path, voiceover: Path | None = None, min_trim: float = 0.35,
             cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-c", "copy",
                    "-movflags", "+faststart", str(out)]
         subprocess.run(cmd, check=True)
-        return out, compliance_issues(probe(out))
+        info = probe(out)
+        if info["pix_fmt"] != "yuv420p":      # e.g. yuvj420p (full-range JPEG colours) is rejected by Instagram
+            log.info("converting pixel format %s -> yuv420p", info["pix_fmt"])
+            fixed = out.with_name("final.fixed.mp4")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(out), "-vf", "scale=out_range=tv,format=yuv420p",
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-c:a", "copy",
+                            "-movflags", "+faststart", str(fixed)], check=True)
+            fixed.replace(out)
+            info = probe(out)
+        return out, compliance_issues(info)
     except Exception as e:
         log.warning("post-processing failed (%s); uploading the original render", e)
         return video, []

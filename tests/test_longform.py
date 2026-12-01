@@ -104,3 +104,22 @@ def test_short_description_gets_link():
     job = Job(category="a", topic="T", link="https://youtu.be/X")
     m = md.generate_metadata(job, {"scenes": [{"script_line": "hi"}]})
     assert m.description.endswith("Full video: https://youtu.be/X")
+
+
+def test_pixabay_rendition_cache_and_attribution(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from videogen.longform import footage
+    vids = {"large": {"url": "u4k", "width": 3840}, "medium": {"url": "u1440", "width": 2560},
+            "small": {"url": "u1080", "width": 1920}, "tiny": {"url": "u720", "width": 1280}}
+    assert footage.Footage._closest_to_1080p(vids)["url"] == "u1080"
+    assert footage.Footage._closest_to_1080p({"x": {"url": "u", "width": 640}}) is None
+    monkeypatch.setenv("PIXABAY_API_KEY", "k")
+    monkeypatch.delenv("PEXELS_API_KEY", raising=False)
+    get = MagicMock(return_value=MagicMock(json=lambda: {"hits": [{"id": 7, "duration": 9, "videos": vids}]}))
+    monkeypatch.setattr(footage.requests, "get", get)
+    f = footage.Footage(tmp_path)
+    assert f._search("sunrise") == [("pixabay-7", "u1080", 9.0)]
+    footage.Footage(tmp_path)._search("sunrise")           # a new instance hits the 24h disk cache
+    assert get.call_count == 1
+    assert "safesearch" in get.call_args.kwargs["params"]
+    assert "Pexels / Pixabay" in md.Metadata("T", "Short desc", ["a"]).youtube_description()
