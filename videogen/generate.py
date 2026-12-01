@@ -98,9 +98,19 @@ def sanitize_score(score: dict, visuals: str) -> dict:
 LITE = "gemini-flash-lite-latest"
 
 
+FULL = "gemini-2.5-flash"
+
+
+def primary_model() -> str | None:
+    """Gemini free tier: the light model has ~500 requests/day, the full Flash only ~20, so Lite goes first."""
+    return os.getenv("LLM_MODEL") or (LITE if os.getenv("LLM_PROVIDER", "gemini") == "gemini" else None)
+
+
 def fallback_model() -> str | None:
-    """Cheaper model (separate free-tier quota) used to retry a failed run. Disabled with LLM_FALLBACK_MODEL=none."""
-    val = os.getenv("LLM_FALLBACK_MODEL", LITE if os.getenv("LLM_PROVIDER", "gemini") == "gemini" else "none")
+    """Second attempt for a failed run. Disabled with LLM_FALLBACK_MODEL=none."""
+    if os.getenv("LLM_PROVIDER", "gemini") != "gemini":
+        return None
+    val = os.getenv("LLM_FALLBACK_MODEL", FULL if primary_model() == LITE else LITE)
     return None if val.lower() in ("", "none") else val
 
 
@@ -157,8 +167,8 @@ def _cli_args(job: Job, out_dir: Path, model: str | None = None) -> list[str]:
         "-o", str(out_dir),
         "--yes",
     ]
-    if model or os.getenv("LLM_MODEL"):
-        args += ["--llm-model", model or os.environ["LLM_MODEL"]]
+    if model or primary_model():
+        args += ["--llm-model", model or primary_model()]
     if os.getenv("LLM_BASE_URL"):
         args += ["--llm-base-url", os.environ["LLM_BASE_URL"]]
     if os.getenv("SEARCH_PROVIDER"):

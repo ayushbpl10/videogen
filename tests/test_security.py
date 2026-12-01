@@ -64,6 +64,9 @@ def test_chat_falls_back_to_lite_on_daily_quota(monkeypatch):
     assert md.chat("x") == "hi" and seen == ["gemini-2.5-flash", "gemini-flash-lite-latest"]
     seen.clear()
     assert md.chat("x", light=True) == "hi" and seen == ["gemini-flash-lite-latest"]
+    seen.clear()
+    monkeypatch.delenv("LLM_MODEL")                       # default: light model first, full Flash second
+    assert md.chat("x") == "hi" and seen == ["gemini-flash-lite-latest"]
 
 
 def test_generate_retries_with_fallback_model(monkeypatch, tmp_path):
@@ -80,7 +83,11 @@ def test_generate_retries_with_fallback_model(monkeypatch, tmp_path):
 
     monkeypatch.setattr(generate, "_generate", fake)
     assert generate.generate_video(Job(category="a", topic="t"), tmp_path) == "ok"
-    assert models == [None, "gemini-flash-lite-latest"]
+    assert models == [None, "gemini-2.5-flash"]            # default primary is Lite, so the retry uses the full Flash
+    assert generate.primary_model() == "gemini-flash-lite-latest"
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
+    assert generate.fallback_model() == "gemini-flash-lite-latest"
+    monkeypatch.delenv("LLM_MODEL")
     monkeypatch.setenv("LLM_FALLBACK_MODEL", "none")
     models.clear()
     try:

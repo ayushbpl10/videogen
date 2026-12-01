@@ -63,9 +63,10 @@ def _auth(key: str) -> dict[str, str]:
 
 
 def _gemini_models(light_first: bool) -> list[str]:
-    primary = os.getenv("LLM_MODEL", "gemini-2.5-flash")
-    fb = os.getenv("LLM_FALLBACK_MODEL", LITE)
-    chain = [LITE, primary] if light_first else [primary, fb]
+    primary = os.getenv("LLM_MODEL") or LITE
+    full = "gemini-2.5-flash" if primary == LITE else primary
+    fb = os.getenv("LLM_FALLBACK_MODEL", full if primary == LITE else LITE)
+    chain = [LITE, full] if light_first else [primary, fb]
     return list(dict.fromkeys(m for m in chain if m and m.lower() != "none"))
 
 

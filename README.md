@@ -120,9 +120,10 @@ Instagram: watch time, likes per reach and, for non-followers, sends per reach):
 * **Fact-check**: after the director writes a Short (and after each long-form chapter) an LLM pass compares every narration
   line with the topic's context/sources and rewrites claims that are unsupported or contradict them (for example it
   fixed an invented "Hanuman lifted the mountain to save the sun" in testing). `FACT_CHECK=false` disables it.
-* **Free-tier resilience**: if a run fails (e.g. daily quota), it is retried once with `LLM_FALLBACK_MODEL`
-  (`gemini-flash-lite-latest`, separate quota); titles/captions use the light model; long-form `chat()` switches model
-  immediately on a daily-quota error.
+* **Free-tier resilience**: OpenReels runs on `gemini-flash-lite-latest` by default (free tier about 500 requests/day);
+  if a run fails it is retried once with `LLM_FALLBACK_MODEL` (default `gemini-2.5-flash`, which only allows about
+  20/day but writes slightly better). Our own calls go Groq first, then Gemini light, and switch backend immediately
+  on a daily-quota error.
 * **Per-platform copy**: short YouTube title with the hook, a different first line for Instagram.
 * **Feedback loop**: `stats` / a 12-hourly job collect Instagram Insights (views, reach, shares, average watch time,
   3-second skip rate) and YouTube Analytics (average view %, engaged views, shares). Each video gets a documented 0-1
@@ -139,7 +140,7 @@ Everything is passed as environment variables (`.env`, never committed).
 ### Which LLM does what
 | Task | Model |
 |---|---|
-| Shorts research, director, critic (inside OpenReels) | Gemini (`LLM_MODEL`, retried once with `gemini-flash-lite-latest`) |
+| Shorts research, director, critic (inside OpenReels) | Gemini `gemini-flash-lite-latest` (`LLM_MODEL`), retried once with `gemini-2.5-flash` |
 | Long-form outline and chapters, titles/captions, stock-search queries, fact-check | Groq `openai/gpt-oss-120b` first (`GROQ_API_KEY`), then Gemini light, then Gemini |
 
 OpenReels cannot use Groq: its director needs schema-enforced JSON, and Groq's gpt-oss rejects the generated object
