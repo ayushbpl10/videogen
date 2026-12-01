@@ -29,44 +29,194 @@
 defaults:
   platform: youtube
   visuals: stock
-  voice: af_heart
   music: true
   upload: [youtube, instagram]
+  cta: send
 
 categories:
-  space:
-    archetype: [cinematic_documentary, moody_cinematic, studio_realism]
-    voice: [af_heart, am_fenrir, bf_emma]
+  mahabharata:
+    archetype: [cinematic_documentary, warm_narrative, moody_cinematic]
+    voice: [bm_george, am_fenrir, bf_emma]
     pacing: cinematic
-    hashtags: [space, astronomy, science]
+    hashtags: [mahabharata, krishna, dharma, lifelessons, storytime, indianculture]
     direction: |
-      Awe and scale. Short, vivid sentences. Open with a surprising fact, end with perspective.
+      Retell one incident from the Mahabharata as a short parable with a single positive takeaway for modern life.
+      Tone: respectful, warm, non-sectarian, like a thoughtful elder telling a story. Stay faithful to the epic; where
+      tellings differ, say "in many tellings". Name the character and the situation in the first sentence, state the lesson
+      plainly at the end. No mockery, no politics, no claims that the events are proven history.
+      Visuals are stock footage, so use symbolic real-world imagery only (sunrise over rivers, forests, temples, diyas and
+      flames, bows and archery practice, horses, chariot-like wheels, dust, mountains, silhouettes, hands giving, a lone dog
+      on a path) and never imply the footage shows the actual characters.
     topics:
-      - topic: "Why Venus is hotter than Mercury"
+      - topic: "Ekalavya: the archer who taught himself"
         context: |
-          Venus's runaway greenhouse effect; surface ~465C; thick CO2 atmosphere; Mercury has almost no atmosphere.
-      - topic: "What happens inside a black hole"
-      - topic: "The Voyager probes, still talking after nearly 50 years"
-      - topic: "How Voyager 1 survived 48 years in interstellar space"
+          Adi Parva. Ekalavya, a Nishada prince, was refused as a student by Drona. He made a clay image of Drona and
+          practised alone for years until his skill matched the best archers. Drona later asked for his right thumb as
+          guru-dakshina and Ekalavya gave it without hesitation. Lesson: self-driven discipline and devotion to craft.
+          Acknowledge honestly that many read this as an injustice done to him.
+      - topic: "Arjuna and the bird's eye: the test of focus"
+        context: |
+          Adi Parva. Drona asked his princes to aim at a wooden bird on a tree and asked each what they saw. Others
+          named the tree, the branches, the bird. Arjuna said he saw only the bird's eye, and was the only one to hit it.
+          Lesson: focus on the one thing that matters and let distractions fall away.
+      - topic: "Karna gave away his armour knowing it would cost him"
+        context: |
+          Vana Parva. Karna was born with golden armour (kavacha) and earrings that made him nearly invincible. The sun god
+          Surya warned him that Indra, disguised as a Brahmin, would ask for them at noon worship. Karna was famous for never
+          refusing a request. He cut them from his own body and gave them. Indra, moved, gave him the Vasavi Shakti
+          weapon in return. Lesson: generosity and keeping your word even at great personal cost.
+      - topic: "The four questions that saved the Pandavas"
+        context: |
+          Vana Parva, Yaksha Prashna. While in exile the four younger Pandavas drank from a lake guarded by a Yaksha without
+          answering his questions and fell lifeless. Yudhishthira answered the Yaksha's questions with calm wisdom. Offered one
+          brother's life, he chose Nakula, saying both of his father Pandu's wives should have a son living, Kunti through
+          himself and Madri through Nakula. The Yaksha, who was Dharma himself, revived all four. Lesson: wisdom
+          and fairness over favouritism.
+      - topic: "Why Yudhishthira refused heaven without his dog"
+        context: |
+          Mahaprasthanika and Svargarohana Parvas. On the final journey only Yudhishthira and a stray dog that had followed him
+          reached the gates of heaven. Indra welcomed him but said the dog could not enter. Yudhishthira refused, saying he
+          would not abandon one who had been loyal to him. The dog was Dharma in disguise. Lesson: compassion and loyalty to
+          those who depend on you.
+      - topic: "Bhima meets an old monkey and learns humility"
+        context: |
+          Vana Parva. Bhima, proud of his strength, found an old monkey lying across a forest path and told it to move its
+          tail. The monkey said Bhima could move it himself. Bhima could not lift it even with all his might. The monkey was
+          Hanuman, Bhima's elder brother in spirit since both are sons of the wind god Vayu. Lesson: real strength is
+          humble; there is always someone stronger.
+      - topic: "Bhishma's vow: the price of keeping a promise"
+        context: |
+          Adi Parva. Devavrata, heir to Hastinapura, gave up the throne and vowed lifelong celibacy so his father Shantanu
+          could marry Satyavati. The gods named him Bhishma for the terrible vow. Lesson: sacrifice and integrity. Add the
+          nuance that a vow kept without wisdom can bind you to silence when you should speak, as in the dice game.
+      - topic: "Abhimanyu in the chakravyuha: courage and half-knowledge"
+        context: |
+          Drona Parva. Sixteen-year-old Abhimanyu, Arjuna's son, entered the chakravyuha battle formation on day thirteen
+          because he had heard how to break in while still in his mother Subhadra's womb, but not how to get out. Cut off from
+          his allies, he fought bravely against several great warriors before he fell. Lesson: courage, and the
+          importance of learning something completely before you commit.
+      - topic: "Krishna's last attempt at peace before Kurukshetra"
+        context: |
+          Udyoga Parva. Before the war Krishna went to Hastinapura as the Pandavas' envoy and asked only for five villages so
+          that war could be avoided. Duryodhana refused to give even land the size of a needle's point. Lesson: try every path
+          to peace before conflict, and ego is what turns small disputes into ruin.
+      - topic: "Vidura: the courtier who spoke truth to a king"
+        context: |
+          Udyoga Parva and Sabha Parva. Vidura, the wise minister of Hastinapura, repeatedly warned King Dhritarashtra to
+          restrain Duryodhana, opposed the dice game, and spoke up when others stayed silent. His teachings are collected as
+          the Vidura Niti. Lesson: honesty and the courage to tell the truth to people in power.
+      - topic: "Why Draupadi asked to spare her sons' killer"
+        context: |
+          Sauptika Parva. Ashwatthama killed Draupadi's five sleeping sons in a night raid. The Pandavas caught him, and
+          Draupadi, in the depth of her grief, asked that he not be killed, saying she did not want his mother Kripi to
+          suffer as she was suffering. Ashwatthama lost the jewel on his forehead. Lesson: compassion and grace
+          even in the worst grief. Note that Bhima disagreed.
+      - topic: "Why Karna refused a kingdom and chose loyalty"
+        context: |
+          Udyoga Parva. Before the war Kunti revealed to Karna that he was her firstborn, and Krishna offered him the throne
+          because that would make him the eldest Pandava. Karna declined, because Duryodhana had befriended him when
+          everyone else mocked his birth. He promised Kunti that she would still have five sons, sparing all
+          except Arjuna. Lesson: loyalty and gratitude, with the honest caution that loyalty to a wrong cause has a cost.
+      - topic: "Arjuna's breakdown and the first lesson of the Bhagavad Gita"
         format: long
+        context: |
+          Bhishma Parva. On the field of Kurukshetra Arjuna put down his bow, overcome by grief at fighting teachers and
+          family. Krishna, his charioteer, answered with the Bhagavad Gita. First lessons: the self is more than the body
+          (chapter 2), do your duty without being attached to the fruit of action (2.47), steady the mind in success and
+          failure (2.48). Cover Arjuna's doubt, Krishna's reframing, and how the ideas apply to stress, decisions and
+          work today. Present it as the epic's teaching, in a respectful non-sectarian tone.
 
-  history:
-    archetype: [warm_editorial, vintage_snapshot, warm_narrative]
+  ramayana:
+    archetype: [warm_narrative, pastoral_watercolor, cinematic_documentary]
+    voice: [bm_george, am_fenrir, bf_emma]
     pacing: moderate
-    voice: [bm_george, bf_emma]
-    hashtags: [history, facts]
+    hashtags: [ramayana, hanuman, dharma, lifelessons, storytime, indianculture]
     direction: |
-      Storyteller tone. Focus on one human moment, not a textbook summary.
+      Retell one incident from the Ramayana as a short parable with a single positive takeaway for modern life.
+      Tone: respectful, warm, non-sectarian, like a thoughtful elder telling a story. Stay faithful to Valmiki's Ramayana;
+      where a detail comes from later retellings or folk tradition, say "in popular tradition". Name the character and the
+      situation in the first sentence, state the lesson plainly at the end. No mockery, no politics, no claims that the
+      events are proven history.
+      Visuals are stock footage, so use symbolic real-world imagery only (sunrise over rivers, forests, boats on a river,
+      temples, diyas and flames, birds in flight, ocean waves, mountains, monkeys, hands giving food, footprints on a path)
+      and never imply the footage shows the actual characters.
     topics:
-      - topic: "The Great Emu War of 1932"
-      - topic: "How the Library of Alexandria really declined"
-        context: "Debunk the single-fire myth; decline was gradual over centuries."
-
-  tech:
-    archetype: infographic
-    pacing: fast
-    visuals: stock
-    hashtags: [tech, ai, explained]
-    topics:
-      - topic: "How does GPS actually know where you are"
-      - topic: "Why your phone battery degrades over time"
+      - topic: "Rama accepted exile with a smile"
+        context: |
+          Ayodhya Kanda. On the eve of his coronation, Kaikeyi asked King Dasharatha to honour two old boons: exile for Rama
+          for fourteen years and the throne for her son Bharata. Rama accepted calmly and left, to keep his father's word.
+          Lesson: grace under unfairness, and keeping your word when it is costly.
+      - topic: "Bharata refused the throne and ruled with Rama's sandals"
+        context: |
+          Ayodhya Kanda. Bharata, returning to find his father dead and his brother exiled, rejected the crown, went to the
+          forest to bring Rama back, and when Rama refused to break his father's word, took Rama's sandals back to Ayodhya.
+          He placed them on the throne and ruled as a caretaker, living simply outside the city at Nandigrama. Lesson:
+          humility and integrity in the face of power.
+      - topic: "Lakshmana chose the forest over the palace"
+        context: |
+          Ayodhya Kanda. When Rama was exiled, Lakshmana insisted on going with him and Sita, leaving the comforts of the
+          palace and serving them through fourteen years of forest life. Lesson: selfless loyalty and supporting someone
+          through hard times.
+      - topic: "Guha: the boatman king who befriended a prince"
+        context: |
+          Ayodhya Kanda. Guha, chief of the Nishadas at Shringaverapura on the Ganga, welcomed Rama, Sita and Lakshmana
+          and arranged their crossing. Rama embraced him as a friend, setting aside differences of rank and tribe.
+          Later retellings, such as Tulsidas's Ramcharitmanas, tell this with a boatman washing Rama's feet. Lesson:
+          friendship across status.
+      - topic: "Jatayu: the old bird who fought Ravana"
+        context: |
+          Aranya Kanda. Hearing Sita's cries as Ravana carried her away, the aged vulture Jatayu attacked him despite his
+          age and fought fiercely until Ravana cut his wings. He lived long enough to tell Rama which way Sita was taken, and
+          Rama performed his funeral rites as a son would. Lesson: do what is right even when you cannot win.
+      - topic: "Shabari waited years for one visitor"
+        context: |
+          Aranya Kanda. Shabari, an elderly ascetic and disciple of Sage Matanga, waited for years for Rama to visit her
+          hermitage. She received him with fruits and care, and Rama honoured her devotion and sent her blessed. In popular
+          retellings she tastes each berry first to make sure it is sweet. Lesson: patience and sincerity matter more
+          than status or ritual.
+      - topic: "Jambavan reminded Hanuman of his strength"
+        context: |
+          Kishkindha Kanda. The vanaras stood at the southern shore with no one willing to attempt the leap of a hundred
+          yojanas to Lanka. Hanuman sat quiet, unaware of his own power until the wise Jambavan reminded him of what he was
+          capable of. Lesson: self-belief, and the value of mentors who remind you of what you can do.
+      - topic: "Hanuman and the tests on the way to Lanka"
+        context: |
+          Sundara Kanda. On his leap across the ocean, the mountain Mainaka rose from the sea offering rest, and Hanuman
+          touched it respectfully but did not stop. The sea-serpent Surasa then blocked his path to test him, and rather than
+          fight, Hanuman cleverly shrank, slipped in and out of her mouth, and went on. Lesson: stay focused on the mission and
+          solve problems with intelligence, not force.
+      - topic: "Sita under the Ashoka tree: courage in captivity"
+        context: |
+          Sundara Kanda. Held by Ravana in the Ashoka grove, Sita refused every offer and threat. In Valmiki's telling she
+          placed a blade of grass between herself and Ravana when she spoke to him, a symbol of her dignity. She never gave up hope
+          of rescue. Lesson: resilience and dignity under pressure.
+      - topic: "The squirrel who helped build Rama's bridge"
+        context: |
+          Popular tradition, not in Valmiki's text. While the vanaras carried boulders to build the bridge to Lanka, a small
+          squirrel rolled in the sand and shook it into the gaps between stones. Some tried to shoo it away, but Rama
+          praised it and stroked its back, which is why squirrels have stripes in the story. Lesson: every small
+          contribution counts.
+      - topic: "Vibhishana chose what was right over his own brother"
+        context: |
+          Yuddha Kanda. Vibhishana repeatedly advised his brother Ravana to return Sita. Insulted and driven out, he joined
+          Rama. Some in Rama's camp doubted him but Rama welcomed him, declaring he would never turn away someone who comes
+          seeking refuge. Lesson: the courage to stand for what is right even against your own family, and the grace to
+          trust someone who does.
+      - topic: "Rama honoured his greatest enemy in death"
+        context: |
+          Yuddha Kanda. After Ravana fell, Vibhishana hesitated to perform his brother's funeral. Rama told him that enmity
+          ends with death, and that Ravana was as much Vibhishana's brother as Rama's, so the rites must be done with honour.
+          Lesson: magnanimity; let go of hatred once the conflict is over.
+      - topic: "Ravana: the genius undone by ego"
+        context: |
+          Across the Ramayana. Ravana was a learned scholar, a master of music and the Vedas and a great devotee of Shiva.
+          Pride and desire led him to abduct Sita, and he ignored the counsel of his wife Mandodari and his brother Vibhishana
+          and his advisers. Lesson, taught by contrast: talent without humility destroys, and wise people are those who listen.
+      - topic: "Hanuman's journey to Lanka: lessons in courage and humility"
+        format: long
+        context: |
+          Kishkindha Kanda and Sundara Kanda. Cover the vanaras' despair at the shore, Jambavan reminding Hanuman of his
+          strength, the leap across the sea, Mainaka, Surasa and Simhika, finding Sita in the Ashoka grove, the meeting where he
+          gives her Rama's ring, the burning of Lanka, and his return. Draw out lessons: self-belief,
+          focus, resourcefulness, humility in service, and delivering the message with calm. Respectful non-sectarian tone,
+          faithful to Valmiki.
