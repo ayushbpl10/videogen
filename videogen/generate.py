@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -11,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import postprocess
+from .metadata import chat, extract_json
 from .secure import child_env, safe_arg
 from .topics import Job
 
@@ -19,8 +21,9 @@ log = logging.getLogger("videogen.generate")
 STOCK_TYPES = ("stock_video", "stock_image")
 STOCK_ONLY_DIRECTION = (
     "VISUAL CONSTRAINT: use ONLY stock_video, stock_image and text_card scenes. "
-    "Never use ai_image or ai_video. Write stock-search-friendly visual prompts "
-    "(concrete real-world subjects that exist in stock libraries)."
+    "Never use ai_image or ai_video. Write stock-search-friendly visual prompts: 2-4 words naming concrete "
+    "real-world things that exist in stock libraries (landscapes, water, fire, sky, architecture, objects, hands, "
+    "animals). Never describe people or characters in a visual prompt."
 )
 
 
@@ -98,6 +101,38 @@ def fallback_model() -> str | None:
     """Cheaper model (separate free-tier quota) used to retry a failed run. Disabled with LLM_FALLBACK_MODEL=none."""
     val = os.getenv("LLM_FALLBACK_MODEL", LITE if os.getenv("LLM_PROVIDER", "gemini") == "gemini" else "none")
     return None if val.lower() in ("", "none") else val
+
+
+QUERY_PROMPT = """You choose stock-footage search queries (Pexels/Pixabay) for a short narrated video.
+For each scene give ONE query of 2-4 words that a stock library surely contains and that matches the meaning or mood of the narration.
+Rules: concrete, filmable things only (landscapes, forests, rivers, fire and flames, sky, mountains, temples and ancient architecture,
+animals, objects, close-ups of hands, silhouettes, weather). Never describe people (no age, ethnicity, titles like king or prince,
+no character names) because stock libraries return unrelated modern portraits. No words like vertical, composition, cinematic.
+Vary the queries between scenes. Reply with JSON only: [{{"i": 0, "query": "..."}}]
+Topic: {topic}
+Scenes:
+{scenes}"""
+_BOILERPLATE = re.compile(r",?\s*(vertical|portrait)\s*(video|composition|shot)?\b", re.I)
+
+
+def refine_stock_queries(score: dict, topic: str) -> dict:
+    """Replace long descriptive visual prompts of stock scenes with short searchable queries (1 light-model call).
+    On any failure the original prompts are kept (with boilerplate such as 'vertical video' removed)."""
+    idx = [i for i, sc in enumerate(score["scenes"]) if sc["visual_type"] in STOCK_TYPES]
+    for i in idx:
+        score["scenes"][i]["visual_prompt"] = _BOILERPLATE.sub("", score["scenes"][i]["visual_prompt"]).strip()
+    if not idx:
+        return score
+    try:
+        scenes = "\n".join(f'{i}: narration="{score["scenes"][i]["script_line"]}" idea="{score["scenes"][i]["visual_prompt"]}"' for i in idx)
+        data = extract_json(chat(QUERY_PROMPT.format(topic=topic, scenes=scenes), temperature=0.4, light=True))
+        for item in data:
+            i, q = int(item["i"]), re.sub(r"\s+", " ", str(item["query"])).strip()[:60]
+            if i in idx and 1 <= len(q.split()) <= 6:
+                score["scenes"][i]["visual_prompt"] = q
+    except Exception as e:
+        log.warning("stock query refinement failed (%s); keeping original prompts", e)
+    return score
 
 
 def _cli_args(job: Job, out_dir: Path, model: str | None = None) -> list[str]:
@@ -181,6 +216,8 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
         _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
         score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals)
+        if job.visuals == "stock":
+            score = refine_stock_queries(score, job.topic)
         score_path = out_dir / "score.sanitized.json"
         score_path.write_text(json.dumps(score, indent=2))
         _run(base + [safe_arg(job.topic), "--score", str(score_path)] + common, env, openreels)

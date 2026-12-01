@@ -102,3 +102,18 @@ def test_cta_and_hook_in_direction(cfg):
     assert "one-word comment" in build_direction(build_job(cfg, "a", "A2", {"cta": "comment"}))
     with pytest.raises(ValueError):
         build_job(cfg, "a", "A2", {"cta": "bogus"})
+
+
+def test_refine_stock_queries(monkeypatch):
+    from videogen import generate
+    score = {"scenes": [
+        {"visual_type": "stock_video", "visual_prompt": "Ancient forest, sun dapples, vertical video", "script_line": "a"},
+        {"visual_type": "text_card", "visual_prompt": "The Price of Mastery", "script_line": "b"},
+        {"visual_type": "stock_image", "visual_prompt": "Stern old man rejecting a student, vertical composition", "script_line": "c"}]}
+    monkeypatch.setattr(generate, "chat", lambda *a, **k: '[{"i": 0, "query": "misty forest"}, {"i": 2, "query": "setting sun silhouette"}, {"i": 1, "query": "ignored"}]')
+    out = generate.refine_stock_queries(score, "T")
+    assert [s["visual_prompt"] for s in out["scenes"]] == ["misty forest", "The Price of Mastery", "setting sun silhouette"]
+    score["scenes"][0]["visual_prompt"] = "Forest at dawn, vertical video"
+    monkeypatch.setattr(generate, "chat", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
+    out = generate.refine_stock_queries(score, "T")
+    assert out["scenes"][0]["visual_prompt"] == "Forest at dawn"   # boilerplate stripped even on failure
