@@ -66,7 +66,7 @@ def cmd_run(a: argparse.Namespace) -> None:
         "upload": a.upload.split(",") if a.upload else None, "direction": a.direction, "format": a.format,
     }
     res = pipeline.run_once(_topics_file(), a.category, a.topic, overrides, upload=not a.no_upload)
-    print(f"video: {res['video']}\nuploads: {res['done']}")
+    print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
 
 
 def cmd_list(_: argparse.Namespace) -> None:

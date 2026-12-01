@@ -72,6 +72,7 @@ def test_write_script(fake_llm):
 def test_pipeline_long_format_queues_shorts(tmp_path, monkeypatch):
     (tmp_path / "t.yaml").write_text("categories:\n  a:\n    format: long\n    topics: [Big topic]\n")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("PEXELS_API_KEY", "test")
     calls = []
 
     def fake_long(job, runs):

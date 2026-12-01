@@ -53,7 +53,7 @@ Handy commands (all via `docker compose run --rm videogen ...`):
 | `stats` | collects metrics for videos older than 48h and shows scores + best-performing styles |
 | `auth-youtube` | one-time OAuth to get `YOUTUBE_REFRESH_TOKEN` |
 
-Copy a finished video out: `docker compose cp videogen:/data/runs ./runs` (the last `KEEP_RUNS`, default 7, are kept).
+Every finished video is archived permanently in the data volume under `library/<date>-<time>-<topic>/` (`short.mp4` or `long.mp4`, `thumbnail.jpg`/`captions.srt` for long-form, and `meta.json` with title, description, Instagram caption, hashtags and upload status). Without upload credentials videos are simply saved there. Copy them out with `docker compose cp videogen:/data/library ./library`. Working folders in `runs/` are pruned to the last `KEEP_RUNS` (default 7); `library/` is never pruned, so watch disk space (a Short is a few MB, a long video roughly 30-100 MB at 720p).
 
 ## Windows host without Docker (native install)
 
@@ -71,7 +71,7 @@ powershell -File C:\videogen\run.ps1 check                                # veri
 Start-ScheduledTask videogen                                              # start the daily scheduler
 ```
 
-Logs: `C:\videogen\logs\videogen.log`; data and rendered videos: `C:\videogen\data`. Re-running the installer upgrades
+Logs: `C:\videogen\logs\videogen.log`; finished videos: `C:\videogen\data\library`. Re-running the installer upgrades
 in place and keeps `.env` and `topics.yaml`. `run.ps1` accepts every command and flag documented here.
 
 ## Topics file and per-category options

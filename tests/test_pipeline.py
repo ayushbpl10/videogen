@@ -31,6 +31,7 @@ class FakeUploader:
 def env(tmp_path, monkeypatch):
     (tmp_path / "t.yaml").write_text(YAML)
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("PEXELS_API_KEY", "test")
     gen_calls = []
 
     def fake_generate(job, runs):
@@ -73,3 +74,28 @@ def test_manual_topic_no_upload(env):
     r = pipeline.run_once(env.topics, topic="Adhoc", overrides={"visuals": "stock"}, upload=False)
     assert env.gen == ["Adhoc"] and Path(r["video"]).exists()
     assert State(env.tmp / "data" / "state.json").data["cursor"] == 0
+
+
+def test_videos_archived_without_credentials(env, monkeypatch):
+    nocreds = SimpleNamespace(configured=lambda: False)
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", nocreds)
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", nocreds)
+    r = pipeline.run_once(env.topics)
+    lib = Path(r["archive"])
+    assert (lib / "short.mp4").read_bytes() == b"v" and lib.parent.name == "library"
+    meta = __import__("json").loads((lib / "meta.json").read_text())
+    assert meta["topic"] == "A1" and meta["uploaded"] == {"youtube": "SKIPPED:not-configured", "instagram": "SKIPPED:not-configured"}
+    for i in range(8):                       # runs/ pruning must never touch library/
+        pipeline.run_once(env.topics)
+    assert len(list((env.tmp / "data" / "library").iterdir())) == 9
+
+
+def test_missing_footage_key_fails_fast(env, monkeypatch):
+    monkeypatch.delenv("PEXELS_API_KEY")
+    monkeypatch.delenv("PIXABAY_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="PEXELS_API_KEY"):
+        pipeline.run_once(env.topics)
+    assert env.gen == []
+    monkeypatch.setenv("ALLOW_NO_FOOTAGE", "true")
+    pipeline.run_once(env.topics, upload=False)
+    assert env.gen == ["A1"]

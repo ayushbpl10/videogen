@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
+import re
 import os
 import shutil
 import threading
@@ -36,6 +38,42 @@ def _duration(video: Path) -> float:
         return postprocess.probe(video)["duration"]
     except Exception:
         return 0.0
+
+
+def require_footage(job: Job) -> None:
+    """Stock-footage videos without a Pexels/Pixabay key render as blank frames (OpenReels' AI-image fallback has
+    no free quota), so fail fast instead of saving useless videos. Bypass with ALLOW_NO_FOOTAGE=true."""
+    if job.visuals != "stock" or os.getenv("ALLOW_NO_FOOTAGE", "false").lower() in ("1", "true", "yes"):
+        return
+    if not (os.getenv("PEXELS_API_KEY") or os.getenv("PIXABAY_API_KEY")):
+        raise RuntimeError("PEXELS_API_KEY (or PIXABAY_API_KEY) is required for stock visuals: without it videos "
+                           "render as blank frames. Get a free key at https://www.pexels.com/api/")
+
+
+def archive(pending: dict[str, Any]) -> Path:
+    """Copy the finished video (+ thumbnail/captions and metadata) into DATA_DIR/library, which is never pruned,
+    so videos persist on disk even when no upload credentials are configured."""
+    job, meta = pending["job"], pending["meta"]
+    slug = re.sub(r"[^a-z0-9]+", "-", job["topic"].lower()).strip("-")[:50] or "video"
+    base = data_dir() / "library" / f"{pending['created'][:10]}-{pending['created'][11:13]}{pending['created'][14:16]}-{slug}"
+    dest, n = base, 1
+    while dest.exists():
+        n += 1
+        dest = base.with_name(f"{base.name}-{n}")
+    dest.mkdir(parents=True)
+    name = "long" if job.get("format") == "long" else "short"
+    shutil.copy2(pending["video"], dest / f"{name}.mp4")
+    for key, fname in (("thumbnail", "thumbnail.jpg"), ("captions", "captions.srt")):
+        src = pending.get("opts", {}).get("youtube", {}).get(key)
+        if src and Path(src).exists():
+            shutil.copy2(src, dest / fname)
+    (dest / "meta.json").write_text(json.dumps({
+        "topic": job["topic"], "category": job["category"], "format": job.get("format", "short"),
+        "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
+        "instagram_caption": metadata.Metadata(**meta).instagram_caption(),
+        "created": pending["created"], "targets": pending["targets"], "uploaded": pending["done"],
+    }, indent=2, ensure_ascii=False), encoding="utf-8")
+    return dest
 
 
 def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
@@ -104,6 +142,7 @@ def _run_once(
         log.info("category=%s topic=%r format=%s visuals=%s platform=%s",
                  job.category, job.topic, job.format, job.visuals, job.platform)
 
+        require_footage(job)
         runs = data_dir() / "runs"
         runs.mkdir(parents=True, exist_ok=True)
         if job.format == "long":
@@ -140,6 +179,8 @@ def _run_once(
             state.mark_used(job.category, job.topic)
             if not manual:
                 advance(cfg, state, job.category)
+        pending["archive"] = str(archive(pending))
+        log.info("saved to %s", pending["archive"])
         state.data["pending"] = pending if upload else None
         state.save()
 
@@ -153,6 +194,12 @@ def _run_once(
             item["entry"]["link"] = f"https://youtu.be/{yt_id}"
         state.data.setdefault("queue", []).extend(pending["queue_after"])
         log.info("queued %d derived short(s)", len(pending["queue_after"]))
+    if pending.get("archive"):
+        meta_path = Path(pending["archive"]) / "meta.json"
+        if meta_path.exists():
+            m = json.loads(meta_path.read_text(encoding="utf-8"))
+            m["uploaded"] = pending["done"]
+            meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
     state.data["pending"] = None
     state.add_history({k: pending[k] for k in ("created", "video", "done", "style", "hook", "duration")}
                       | {"topic": pending["job"]["topic"], "category": pending["job"]["category"]})
