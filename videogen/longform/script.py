@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 
+from .. import factcheck
 from .. import metadata as md
 from .research import Sources
 from ..topics import Job
@@ -136,6 +137,8 @@ def write_script(job: Job, sources: Sources) -> Script:
         lines, dropped = ground(lines, sources.text)
         if dropped:
             log.info("fact-check dropped %d line(s) in %r", dropped, title)
+        for i, text in factcheck.check([ln.text for ln in lines], sources.text, job.topic, "documentary").items():
+            lines[i].text = text
         sections.append(Section(kind, title, lines, open_loop))
 
     add("cold_open", "Cold open",

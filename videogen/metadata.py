@@ -53,49 +53,84 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
     )
 
 
-def _endpoint() -> tuple[str, str, dict[str, str]] | None:
-    provider = os.getenv("LLM_PROVIDER", "gemini")
-    if provider == "gemini" and os.getenv("GOOGLE_API_KEY"):
-        return (GEMINI_OPENAI_URL, os.getenv("LLM_MODEL", "gemini-2.5-flash"),
-                {"Authorization": f"Bearer {os.environ['GOOGLE_API_KEY']}"})
-    if provider == "openai-compatible" and os.getenv("LLM_BASE_URL"):
-        headers = {"Authorization": f"Bearer {os.environ['OPENREELS_LLM_API_KEY']}"} if os.getenv("OPENREELS_LLM_API_KEY") else {}
-        return os.environ["LLM_BASE_URL"].rstrip("/"), os.getenv("LLM_MODEL", ""), headers
-    return None
+GROQ_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "openai/gpt-oss-120b"
+LITE = "gemini-flash-lite-latest"
 
 
-def _models(primary: str, lite_first: bool) -> list[str]:
-    lite = "gemini-flash-lite-latest"
-    if os.getenv("LLM_PROVIDER", "gemini") != "gemini":
-        return [primary]
-    fb = os.getenv("LLM_FALLBACK_MODEL", lite)
-    chain = [lite, primary] if lite_first else [primary, fb]
+def _auth(key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}"}
+
+
+def _gemini_models(light_first: bool) -> list[str]:
+    primary = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+    fb = os.getenv("LLM_FALLBACK_MODEL", LITE)
+    chain = [LITE, primary] if light_first else [primary, fb]
     return list(dict.fromkeys(m for m in chain if m and m.lower() != "none"))
 
 
-def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int = 180, light: bool = False) -> str:
-    """One chat completion against the configured free LLM (Gemini OpenAI-compat or any OpenAI-compatible
-    endpoint). Retries 429/5xx with exponential backoff, since free tiers are rate limited."""
-    ep = _endpoint()
-    if not ep:
-        raise RuntimeError("No LLM configured (set LLM_PROVIDER + GOOGLE_API_KEY or LLM_BASE_URL)")
-    base, primary, headers = ep
+def backends(light: bool = False) -> list[tuple[str, str, str, dict[str, str]]]:
+    """Ordered (name, base_url, model, headers) candidates for our own LLM calls (scripts, titles, fact-checks).
+    TEXT_LLM_PROVIDER=auto (default) prefers Groq when GROQ_API_KEY is set, then Gemini, then a custom endpoint."""
+    pref = os.getenv("TEXT_LLM_PROVIDER", "auto").lower()
+    out: list[tuple[str, str, str, dict[str, str]]] = []
+    if os.getenv("GROQ_API_KEY") and pref in ("auto", "groq"):
+        out.append(("groq", GROQ_URL, os.getenv("GROQ_MODEL", GROQ_MODEL), _auth(os.environ["GROQ_API_KEY"])))
+    if os.getenv("GOOGLE_API_KEY") and os.getenv("LLM_PROVIDER", "gemini") == "gemini" and pref in ("auto", "groq", "gemini"):
+        light_first = light or bool(out)     # behind Groq, try the high-quota light model before the 20/day one
+        out += [("gemini", GEMINI_OPENAI_URL, m, _auth(os.environ["GOOGLE_API_KEY"])) for m in _gemini_models(light_first)]
+    if os.getenv("LLM_PROVIDER") == "openai-compatible" and os.getenv("LLM_BASE_URL"):
+        key = os.getenv("OPENREELS_LLM_API_KEY")
+        out.append(("custom", os.environ["LLM_BASE_URL"].rstrip("/"), os.getenv("LLM_MODEL", ""), _auth(key) if key else {}))
+    return out
+
+
+def _endpoint() -> bool:
+    return bool(backends())
+
+
+def _daily_quota(text: str) -> bool:
+    return any(x in text for x in ("PerDay", "per day", "(TPD)", "(RPD)"))
+
+
+def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int = 180, light: bool = False,
+         reasoning: str = "low", max_tokens: int | None = None) -> str:
+    """One chat completion across the configured backends (Groq -> Gemini -> custom). Waits out per-minute 429s
+    using Retry-After, skips to the next backend on daily-quota / oversized-request errors."""
+    chain = backends(light)
+    if not chain:
+        raise RuntimeError("No LLM configured (set GROQ_API_KEY or GOOGLE_API_KEY, or LLM_BASE_URL)")
     last: Exception | None = None
-    for model in _models(primary, light):
+    for name, base, model, headers in chain:
+        body: dict = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": temperature}
+        if name == "groq":     # TPM (8k on the free tier) counts max_tokens, so size it to the prompt
+            body["max_tokens"] = max_tokens or max(800, min(4000, 7500 - len(prompt) // 3))
+            body["response_format"] = {"type": "json_object"}
+            if "gpt-oss" in model:
+                body["reasoning_effort"] = reasoning
+        elif max_tokens:
+            body["max_tokens"] = max_tokens
         for attempt in range(retries + 1):
-            r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout,
-                              json={"model": model, "messages": [{"role": "user", "content": prompt}],
-                                    "temperature": temperature})
-            if r.status_code == 429 and "PerDay" in r.text:      # daily quota: waiting won't help, try next model
-                last = RuntimeError(f"daily quota exhausted for {model}")
+            r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout, json=body)
+            if r.status_code == 413 or (r.status_code == 429 and _daily_quota(r.text)):
+                last = RuntimeError(f"{name}/{model}: quota or request size exceeded")
                 break
             if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
-                time.sleep(min(10 * 2 ** attempt, 90))
+                try:
+                    wait = float(r.headers.get("retry-after", ""))
+                except ValueError:
+                    wait = min(10 * 2 ** attempt, 90)
+                time.sleep(min(wait + 1, 90))
                 continue
             if r.ok:
-                return r.json()["choices"][0]["message"]["content"]
-            last = requests.HTTPError(f"{r.status_code} from {model}")
+                text = r.json()["choices"][0]["message"].get("content") or ""
+                if text.strip():
+                    return text
+                last = RuntimeError(f"{name}/{model}: empty reply")
+                break
+            last = requests.HTTPError(f"{r.status_code} from {name}/{model}")
             break
+        log.warning("LLM backend %s/%s failed (%s); trying next", name, model, last)
     raise last or RuntimeError("chat failed")
 
 

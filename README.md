@@ -117,6 +117,9 @@ Instagram: watch time, likes per reach and, for non-followers, sends per reach):
   (duration 3s-15min, 300MB, 23-60fps) before upload. Cover frame via `IG_THUMB_OFFSET_MS`.
 * **Stock relevance check** (vision model) is opt-in (`STOCK_VERIFY=true`): it costs about one LLM call per scene, which
   the Gemini free tier cannot afford (`gemini-2.5-flash` allows ~20 requests/day). When enabled it uses a light model.
+* **Fact-check**: after the director writes a Short (and after each long-form chapter) an LLM pass compares every narration
+  line with the topic's context/sources and rewrites claims that are unsupported or contradict them (for example it
+  fixed an invented "Hanuman lifted the mountain to save the sun" in testing). `FACT_CHECK=false` disables it.
 * **Free-tier resilience**: if a run fails (e.g. daily quota), it is retried once with `LLM_FALLBACK_MODEL`
   (`gemini-flash-lite-latest`, separate quota); titles/captions use the light model; long-form `chat()` switches model
   immediately on a daily-quota error.
@@ -132,6 +135,16 @@ These are practitioner-consensus tactics, not guarantees: neither platform publi
 ## Credentials
 
 Everything is passed as environment variables (`.env`, never committed).
+
+### Which LLM does what
+| Task | Model |
+|---|---|
+| Shorts research, director, critic (inside OpenReels) | Gemini (`LLM_MODEL`, retried once with `gemini-flash-lite-latest`) |
+| Long-form outline and chapters, titles/captions, stock-search queries, fact-check | Groq `openai/gpt-oss-120b` first (`GROQ_API_KEY`), then Gemini light, then Gemini |
+
+OpenReels cannot use Groq: its director needs schema-enforced JSON, and Groq's gpt-oss rejects the generated object
+("Failed to validate JSON") even with structured outputs on. Groq is therefore used only where this repo makes the call.
+Groq's free tier (about 1000 requests/day and 8000 tokens/minute on gpt-oss-120b) is paced automatically via `Retry-After`.
 
 ### Gemini (LLM + research) and Pexels (footage)
 * `GOOGLE_API_KEY`: https://aistudio.google.com/apikey (free tier; rate-limited, a daily video fits comfortably).

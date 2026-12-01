@@ -6,11 +6,11 @@ from videogen.uploaders import instagram
 
 
 def test_child_env_strips_upload_credentials(monkeypatch):
-    for k in ("YOUTUBE_REFRESH_TOKEN", "IG_ACCESS_TOKEN", "OPENREELS_LLM_API_KEY"):
+    for k in ("YOUTUBE_REFRESH_TOKEN", "IG_ACCESS_TOKEN", "OPENREELS_LLM_API_KEY", "GROQ_API_KEY"):
         monkeypatch.setenv(k, "secret")
     monkeypatch.setenv("GOOGLE_API_KEY", "needed")
     env = secure.child_env({"X": "1"})
-    assert not any(k.startswith(("YOUTUBE_", "IG_")) or k == "OPENREELS_LLM_API_KEY" for k in env)
+    assert not any(k.startswith(("YOUTUBE_", "IG_")) or k in ("OPENREELS_LLM_API_KEY", "GROQ_API_KEY") for k in env)
     assert env["GOOGLE_API_KEY"] == "needed" and env["X"] == "1"
 
 

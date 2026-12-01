@@ -4,12 +4,14 @@ from __future__ import annotations
 import os
 import re
 
-SECRET_PREFIXES = ("YOUTUBE_", "IG_", "OPENREELS_LLM_API_KEY")
+# Credentials the OpenReels / Node subprocesses never need: upload tokens and the key of the LLM used only by our own code.
+STRIPPED_PREFIXES = ("YOUTUBE_", "IG_")
+STRIPPED_NAMES = {"OPENREELS_LLM_API_KEY", "GROQ_API_KEY"}
 
 
 def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
-    """Environment for third-party subprocesses (OpenReels / Node): everything except upload credentials."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(SECRET_PREFIXES[:2]) and k != SECRET_PREFIXES[2]}
+    """Environment for third-party subprocesses (OpenReels / Node): everything except credentials they do not use."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(STRIPPED_PREFIXES) and k not in STRIPPED_NAMES}
     env.update(extra or {})
     return env
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import postprocess
+from . import factcheck
 from .metadata import chat, extract_json
 from .secure import child_env, safe_arg
 from .topics import Job
@@ -135,6 +136,15 @@ def refine_stock_queries(score: dict, topic: str) -> dict:
     return score
 
 
+def ground_score(score: dict, job: Job) -> dict:
+    """Fact-check the narration against the topic's context and fix unsupported claims (text_card scenes included)."""
+    sources = "\n".join(x for x in (job.context, job.direction) if x)
+    fixes = factcheck.check([sc["script_line"] for sc in score["scenes"]], sources, job.topic)
+    for i, text in fixes.items():
+        score["scenes"][i]["script_line"] = text
+    return score
+
+
 def _cli_args(job: Job, out_dir: Path, model: str | None = None) -> list[str]:
     provider = os.getenv("LLM_PROVIDER", "gemini")
     args = [
@@ -216,6 +226,7 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
         _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
         score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals)
+        score = ground_score(score, job)
         if job.visuals == "stock":
             score = refine_stock_queries(score, job.topic)
         score_path = out_dir / "score.sanitized.json"
