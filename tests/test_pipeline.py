@@ -20,7 +20,7 @@ class FakeUploader:
     def configured(self):
         return True
 
-    def upload(self, video, meta):
+    def upload(self, video, meta, **kw):
         self.calls += 1
         if self.calls <= self.fail:
             raise RuntimeError("boom")

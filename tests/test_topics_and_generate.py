@@ -84,3 +84,21 @@ def test_direction_contains_context_and_constraint(cfg):
     d = build_direction(j)
     assert "ctx1" in d and "ONLY stock_video" in d
     assert "ONLY stock_video" not in build_direction(build_job(cfg, "b", "B1"))
+
+
+def test_rotation_lists(tmp_path):
+    p = tmp_path / "t.yaml"
+    p.write_text("categories:\n  a:\n    archetype: [x, y, z]\n    voice: [v1, v2]\n    topics: [T]\n")
+    cfg = load_topics(p)
+    picks = [build_job(cfg, "a", "T", rotation=i) for i in range(4)]
+    assert [j.archetype for j in picks] == ["x", "y", "z", "x"]
+    assert [j.voice for j in picks] == ["v1", "v2", "v1", "v2"]
+    assert build_job(cfg, "a", "T", {"archetype": "q"}, rotation=1).archetype == "q"
+
+
+def test_cta_and_hook_in_direction(cfg):
+    send = build_direction(build_job(cfg, "a", "A2"))
+    assert "Send this to someone" in send and "no greeting" in send
+    assert "one-word comment" in build_direction(build_job(cfg, "a", "A2", {"cta": "comment"}))
+    with pytest.raises(ValueError):
+        build_job(cfg, "a", "A2", {"cta": "bogus"})

@@ -18,6 +18,12 @@
 #   upload:    list of targets: [youtube, instagram]
 #   direction: free-text creative brief for the whole category
 #   hashtags:  extra hashtags always added
+#   cta:       send (default; "send this to someone who..." - sends are Instagram's top signal for new reach)
+#              | comment | follow | none
+#   instagram_trial: true publishes a Trial Reel (non-followers first, auto-graduates if it performs)
+#
+# archetype / voice / pacing may be LISTS. Videos in that category rotate through them, which keeps the
+# channel from looking templated (YouTube demonetises "mass-produced, repetitive" content).
 defaults:
   platform: youtube
   visuals: stock
@@ -27,7 +33,8 @@ defaults:
 
 categories:
   space:
-    archetype: cinematic_documentary
+    archetype: [cinematic_documentary, moody_cinematic, studio_realism]
+    voice: [af_heart, am_fenrir, bf_emma]
     pacing: cinematic
     hashtags: [space, astronomy, science]
     direction: |
@@ -40,9 +47,9 @@ categories:
       - topic: "The Voyager probes, still talking after nearly 50 years"
 
   history:
-    archetype: warm_editorial
+    archetype: [warm_editorial, vintage_snapshot, warm_narrative]
     pacing: moderate
-    voice: bm_george
+    voice: [bm_george, bf_emma]
     hashtags: [history, facts]
     direction: |
       Storyteller tone. Focus on one human moment, not a textbook summary.

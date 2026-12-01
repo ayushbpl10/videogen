@@ -50,6 +50,7 @@ Handy commands (all via `docker compose run --rm videogen ...`):
 | `run` | generate + upload one video now. Flags below |
 | `list` | categories, how many topics used, and what is next |
 | `check` | validates YouTube / Instagram credentials |
+| `stats` | collects metrics for videos older than 48h and shows scores + best-performing styles |
 | `auth-youtube` | one-time OAuth to get `YOUTUBE_REFRESH_TOKEN` |
 
 Copy a finished video out: `docker compose cp videogen:/data/runs ./runs` (the last `KEEP_RUNS`, default 7, are kept).
@@ -92,11 +93,37 @@ Every option can be set per topic, per category, in `defaults`, or at start time
 | `music` / `--no-music` | `true` / `false` |
 | `upload` / `--upload` | `[youtube, instagram]` |
 | `direction` / `--direction` | free-text creative brief |
+| `cta` | `send` (default), `comment`, `follow`, `none`: how the last scene ends |
+| `instagram_trial` | `true` publishes a Trial Reel (non-followers first, auto-graduates if it performs) |
+
+`archetype`, `voice` and `pacing` may be lists. Videos rotate through the list (or, once enough analytics exist, favour
+the best performer with 25% exploration), so the channel does not look templated.
 
 Ad-hoc: `docker compose run --rm videogen run --topic "How vaccines train the immune system" --category tech --visuals stock --pacing fast`.
 
 > Format note: OpenReels renders vertical 1080x1920 only (the right format for Shorts and Reels). Landscape 16:9
 > is not supported by the upstream renderer.
+
+## Built for retention (what the system does and why)
+
+Grounded in YouTube's and Instagram's public guidance (YouTube: appeal / engagement / satisfaction, the opening seconds decide;
+Instagram: watch time, likes per reach and, for non-followers, sends per reach):
+
+* **Hook-first scripts**: every brief tells the director to open on the result/problem (no greeting or title card,
+  first sentence under 10 words), plant a second curiosity beat by about 7s, and change visuals every ~3s.
+* **Send-oriented ending** (`cta: send`): "send this to someone who..." because sends drive Instagram reach to non-followers.
+* **Dead-air trim**: silence before the first spoken word is trimmed (only when 0.35s or more, max 0.8s).
+* **Instagram-ready file**: H.264/yuv420p/AAC, moov atom first (`+faststart`), validated against Meta's Reel spec
+  (duration 3s-15min, 300MB, 23-60fps) before upload. Cover frame via `IG_THUMB_OFFSET_MS`.
+* **Stock relevance check** (vision model) is on by default with Gemini; failures degrade to unverified footage.
+* **Per-platform copy**: short YouTube title with the hook, a different first line for Instagram.
+* **Feedback loop**: `stats` / a 12-hourly job collect Instagram Insights (views, reach, shares, average watch time,
+  3-second skip rate) and YouTube Analytics (average view %, engaged views, shares). Each video gets a documented 0-1
+  score (60% retention, 40% share rate, minus skip rate) used to choose among list-valued options
+  (`LEARN_FROM_ANALYTICS=false` disables). Enable the **YouTube Analytics API** in your Google Cloud project; without it
+  only public counters are used. "Stayed to watch" is not available through the API.
+
+These are practitioner-consensus tactics, not guarantees: neither platform publishes ranking weights.
 
 ## Credentials
 

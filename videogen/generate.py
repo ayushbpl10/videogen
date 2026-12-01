@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import postprocess
 from .topics import Job
 
 log = logging.getLogger("videogen.generate")
@@ -29,8 +30,25 @@ class Result:
     run_dir: Path
 
 
+HOOK_RULES = (
+    "Viewers decide in about one second. Scene 1 must open on the surprising result, the problem, or the "
+    "bold claim itself: no greeting, no intro, no title card, no 'did you know'. Keep the first sentence under "
+    "10 words and start speaking immediately. Plant a second curiosity beat by about 7 seconds. "
+    "Keep a visual change at least every 3 seconds."
+)
+CTA_RULES = {
+    "send": "The FINAL scene must be a send-prompt that makes people share it privately, such as 'Send this to "
+            "someone who still believes X.' (shares/sends are Instagram's strongest signal for reaching new people). "
+            "Do NOT use 'drop your answer below' or 'follow for more'.",
+    "comment": "The FINAL scene must be a specific, easy-to-answer question that invites a one-word comment.",
+    "follow": "The FINAL scene must tease the next video in the series and invite a follow.",
+    "none": "The FINAL scene must end on a strong closing line that loops back to the opening hook. No call-to-action.",
+}
+
+
 def build_direction(job: Job) -> str:
     parts = [f"# Creative Brief: {job.topic}", f"Category: {job.category}"]
+    parts += ["", "## Hook", HOOK_RULES, "", "## Ending", CTA_RULES[job.cta]]
     if job.direction:
         parts += ["", "## Direction", job.direction]
     if job.context:
@@ -96,7 +114,8 @@ def _cli_args(job: Job, out_dir: Path) -> list[str]:
         args += ["--pacing", job.pacing]
     if not job.music:
         args.append("--no-music")
-    verify = os.getenv("STOCK_VERIFY", "false").lower() in ("1", "true", "yes")
+    default_verify = "true" if provider == "gemini" else "false"
+    verify = os.getenv("STOCK_VERIFY", default_verify).lower() in ("1", "true", "yes")
     args.append("--stock-verify" if verify else "--no-stock-verify")
     return args
 
@@ -151,4 +170,7 @@ def generate_video(job: Job, work_root: Path) -> Result:
         raise RuntimeError("OpenReels finished but no final.mp4 was found")
     run_dir = max(run_dirs, key=lambda p: p.stat().st_mtime)
     score = json.loads((run_dir / "score.json").read_text())
-    return Result(video=run_dir / "final.mp4", score=score, run_dir=run_dir)
+    video, issues = postprocess.finalize(run_dir / "final.mp4", run_dir / "assets" / "voiceover.mp3")
+    for issue in issues:
+        log.warning("compliance: %s", issue)
+    return Result(video=video, score=score, run_dir=run_dir)

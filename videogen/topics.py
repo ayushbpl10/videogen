@@ -6,7 +6,7 @@ import os
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 
@@ -24,7 +24,11 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     "upload": ["youtube", "instagram"],
     "direction": "",
     "hashtags": [],
+    "cta": "send",
+    "instagram_trial": False,
 }
+CTAS = ("send", "comment", "follow", "none")
+ROTATABLE = ("archetype", "voice", "pacing")
 
 
 @dataclass
@@ -41,12 +45,16 @@ class Job:
     upload: list[str] = field(default_factory=list)
     direction: str = ""
     hashtags: list[str] = field(default_factory=list)
+    cta: str = "send"
+    instagram_trial: bool = False
 
     def validate(self) -> None:
         if self.visuals not in VISUALS:
             raise ValueError(f"visuals must be one of {VISUALS}, got {self.visuals!r}")
         if self.platform not in PLATFORMS:
             raise ValueError(f"platform must be one of {PLATFORMS}, got {self.platform!r}")
+        if self.cta not in CTAS:
+            raise ValueError(f"cta must be one of {CTAS}, got {self.cta!r}")
         bad = [u for u in self.upload if u not in UPLOAD_TARGETS]
         if bad:
             raise ValueError(f"unknown upload targets {bad}; allowed: {UPLOAD_TARGETS}")
@@ -72,14 +80,26 @@ def _normalize_entry(entry: Any) -> dict[str, Any]:
     raise ValueError(f"invalid topic entry: {entry!r}")
 
 
-def build_job(cfg: dict[str, Any], category: str, entry: Any, overrides: dict[str, Any] | None = None) -> Job:
-    """Precedence: CLI overrides > topic entry > category > file defaults > built-ins."""
+def build_job(
+    cfg: dict[str, Any], category: str, entry: Any, overrides: dict[str, Any] | None = None, rotation: int = 0,
+    chooser: Callable[[str, list], Any] | None = None,
+) -> Job:
+    """Precedence: CLI overrides > topic entry > category > file defaults > built-ins.
+
+    `archetype`, `voice` and `pacing` may be lists; the item used is `rotation % len(list)` so a category
+    does not look templated (YouTube's "inauthentic content" policy targets repetitive, template-like channels).
+    A `chooser(dimension, options)` (see analytics.make_chooser) can replace plain round-robin.
+    """
     cat = cfg["categories"].get(category, {})
     entry = _normalize_entry(entry)
     merged = dict(BUILTIN_DEFAULTS)
     for layer in (cfg.get("defaults", {}), {k: v for k, v in cat.items() if k != "topics"}, entry):
         merged.update({k: v for k, v in layer.items() if v is not None})
     merged.update({k: v for k, v in (overrides or {}).items() if v is not None})
+    for key in ROTATABLE:
+        if isinstance(merged[key], list):
+            opts = merged[key]
+            merged[key] = (chooser(key, opts) if chooser else opts[rotation % len(opts)]) if opts else None
     job = Job(
         category=category,
         topic=str(merged["topic"]).strip(),
@@ -93,6 +113,8 @@ def build_job(cfg: dict[str, Any], category: str, entry: Any, overrides: dict[st
         upload=list(merged["upload"] or []),
         direction=str(merged.get("direction") or "").strip(),
         hashtags=[str(h).lstrip("#") for h in merged.get("hashtags") or []],
+        cta=merged["cta"],
+        instagram_trial=bool(merged["instagram_trial"]),
     )
     job.validate()
     return job

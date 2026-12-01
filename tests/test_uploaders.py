@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -45,3 +46,25 @@ def test_fallback_metadata_and_caption():
     m = fallback_metadata(job, {"scenes": [{"script_line": "Venus is hot."}]})
     assert m.title == "Why Venus is hot" and "science" in m.hashtags
     assert len(Metadata("T", "d" * 5000, ["a"]).instagram_caption()) <= 2200
+
+
+def test_instagram_trial_and_cover(tmp_path, monkeypatch):
+    monkeypatch.setenv("IG_USER_ID", "1")
+    monkeypatch.setenv("IG_ACCESS_TOKEN", "t")
+    monkeypatch.setenv("IG_TRIAL_STRATEGY", "MANUAL")
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    with patch.object(instagram.requests, "post") as post, patch.object(instagram.requests, "get") as get:
+        post.side_effect = [_resp({"id": "C"}), _resp({"success": True}), _resp({"id": "M"})]
+        get.return_value = _resp({"status_code": "FINISHED"})
+        instagram.upload(video, Metadata("T", "D"), trial=True, poll_interval=0)
+        data = post.call_args_list[0].kwargs["data"]
+        assert data["thumb_offset"] == "1500" and json.loads(data["trial_params"]) == {"graduation_strategy": "MANUAL"}
+        post.side_effect = [_resp({"id": "C"}), _resp({"success": True}), _resp({"id": "M"})]
+        instagram.upload(video, Metadata("T", "D"), poll_interval=0)
+        assert "trial_params" not in post.call_args_list[3].kwargs["data"]
+
+
+def test_instagram_caption_uses_hook():
+    m = Metadata("Title", "Desc", ["a"], ig_hook="Hook line")
+    assert m.instagram_caption().startswith("Hook line")

@@ -6,7 +6,7 @@ import os
 import sys
 import time
 
-from . import pipeline
+from . import analytics, pipeline
 from .topics import State, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -52,6 +52,8 @@ def cmd_serve(_: argparse.Namespace) -> None:
     sched.add_job(_run_with_retries, CronTrigger.from_crontab(cron, timezone=os.getenv("TZ", "UTC")),
                   max_instances=1, coalesce=True, misfire_grace_time=3600)
     log.info("scheduler started: cron=%r tz=%s", cron, os.getenv("TZ", "UTC"))
+    sched.add_job(pipeline.collect_metrics, CronTrigger.from_crontab(os.getenv("ANALYTICS_CRON", "0 */12 * * *"),
+                  timezone=os.getenv("TZ", "UTC")), max_instances=1, coalesce=True)
     if os.getenv("RUN_ON_START", "false").lower() in ("1", "true", "yes"):
         _run_with_retries()
     sched.start()
@@ -76,6 +78,12 @@ def cmd_list(_: argparse.Namespace) -> None:
         print(f"[{name}] {len(cat['topics'])} topics, {len(used)} used" + ("  <- next" if name == nxt_cat else ""))
     print(f"\nnext: {nxt_cat}: {nxt if isinstance(nxt, str) else nxt['topic']}")
     print(f"pending uploads: {bool(state.data.get('pending'))}")
+
+
+def cmd_stats(_: argparse.Namespace) -> None:
+    n = pipeline.collect_metrics()
+    print(f"collected metrics for {n} video(s)\n")
+    print(analytics.report(State(pipeline.data_dir() / "state.json")))
 
 
 def cmd_check(_: argparse.Namespace) -> None:
@@ -114,6 +122,7 @@ def main() -> None:
     r.set_defaults(fn=cmd_run)
 
     sub.add_parser("list", help="show categories and the next topic").set_defaults(fn=cmd_list)
+    sub.add_parser("stats", help="collect and show performance metrics + best-performing styles").set_defaults(fn=cmd_stats)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     sub.add_parser("auth-youtube", help="one-time OAuth to get YOUTUBE_REFRESH_TOKEN").set_defaults(
         fn=lambda _: youtube.authorize())

@@ -5,16 +5,18 @@ import dataclasses
 import logging
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
-from . import generate, metadata
+from . import analytics, generate, metadata, postprocess
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
 
 log = logging.getLogger("videogen.pipeline")
 UPLOADERS = {"youtube": youtube, "instagram": instagram}
+STATE_LOCK = threading.RLock()
 
 
 def data_dir() -> Path:
@@ -27,6 +29,13 @@ def _cleanup_runs(runs_dir: Path, keep: int, protect: Path | None) -> None:
         if protect and protect.is_relative_to(d):
             continue
         shutil.rmtree(d, ignore_errors=True)
+
+
+def _duration(video: Path) -> float:
+    try:
+        return postprocess.probe(video)["duration"]
+    except Exception:
+        return 0.0
 
 
 def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
@@ -43,7 +52,7 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             pending["done"][target] = "SKIPPED:not-configured"
             continue
         try:
-            pending["done"][target] = mod.upload(video, meta)
+            pending["done"][target] = mod.upload(video, meta, **pending.get("opts", {}).get(target, {}))
         except Exception:
             log.exception("%s upload failed", target)
             failed.append(target)
@@ -52,7 +61,17 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
     return failed
 
 
-def run_once(
+def run_once(*args, **kwargs) -> dict[str, Any]:
+    with STATE_LOCK:
+        return _run_once(*args, **kwargs)
+
+
+def collect_metrics() -> int:
+    with STATE_LOCK:
+        return analytics.collect(State(data_dir() / "state.json"))
+
+
+def _run_once(
     topics_file: str,
     category: str | None = None,
     topic: str | None = None,
@@ -74,7 +93,9 @@ def run_once(
         else:
             category, entry = pick_next(cfg, state, category)
             from_file = True
-        job = build_job(cfg, category, entry, overrides)
+        rotation = sum(1 for h in state.data["history"] if h.get("category") == category)
+        chooser = analytics.make_chooser(state.data["history"], rotation) if analytics.learning_enabled() else None
+        job = build_job(cfg, category, entry, overrides, rotation, chooser)
         log.info("category=%s topic=%r visuals=%s platform=%s", job.category, job.topic, job.visuals, job.platform)
 
         runs = data_dir() / "runs"
@@ -87,8 +108,12 @@ def run_once(
             "video": str(result.video),
             "meta": dataclasses.asdict(meta),
             "targets": job.upload,
+            "opts": {"instagram": {"trial": job.instagram_trial}},
             "done": {},
             "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "style": {k: getattr(job, k) for k in ("archetype", "voice", "pacing", "visuals", "cta")},
+            "hook": (result.score.get("scenes") or [{}])[0].get("script_line", ""),
+            "duration": _duration(result.video),
         }
         if from_file:
             state.mark_used(job.category, job.topic)
@@ -102,8 +127,8 @@ def run_once(
         raise RuntimeError(f"uploads failed for: {', '.join(failed)} (will be retried)")
 
     state.data["pending"] = None
-    state.add_history({k: pending[k] for k in ("created", "video", "done")} | {"topic": pending["job"]["topic"],
-                                                                              "category": pending["job"]["category"]})
+    state.add_history({k: pending[k] for k in ("created", "video", "done", "style", "hook", "duration")}
+                      | {"topic": pending["job"]["topic"], "category": pending["job"]["category"]})
     state.save()
     _cleanup_runs(data_dir() / "runs", int(os.getenv("KEEP_RUNS", "7")), None)
     return pending

@@ -20,14 +20,15 @@ class Metadata:
     title: str
     description: str
     hashtags: list[str] = field(default_factory=list)
+    ig_hook: str = ""
 
     def youtube_description(self) -> str:
-        tags = " ".join(f"#{t}" for t in self.hashtags[:15])
+        tags = " ".join(f"#{t}" for t in self.hashtags[:10])
         return f"{self.description}\n\n{tags}".strip()
 
     def instagram_caption(self) -> str:
-        tags = " ".join(f"#{t}" for t in self.hashtags[:20])
-        return f"{self.title}\n\n{self.description}\n\n{tags}".strip()[:2200]
+        tags = " ".join(f"#{t}" for t in self.hashtags[:8])
+        return f"{self.ig_hook or self.title}\n\n{self.description}\n\n{tags}".strip()[:2200]
 
 
 def _clean_tags(tags: list[str]) -> list[str]:
@@ -69,8 +70,9 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
     script = "\n".join(s["script_line"] for s in score.get("scenes", []))
     prompt = (
         "Write upload metadata for a short vertical video. Reply with JSON only: "
-        '{"title": "<=70 chars, curiosity-driven, no clickbait lies", '
-        '"description": "2-3 sentences, <=350 chars", "hashtags": ["8-12 relevant tags without #"]}\n\n'
+        '{"title": "<=60 chars for YouTube Shorts: put the hook in the title, curiosity-driven, never promise something the video does not deliver", '
+        '"ig_hook": "first line of the Instagram caption, <=90 chars, different wording from the title, makes people want to watch", '
+        '"description": "2-3 sentences, <=350 chars", "hashtags": ["6-10 relevant tags without #"]}\n\n'
         f"Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
     )
     try:
@@ -85,6 +87,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
         return Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
+            ig_hook=str(data.get("ig_hook", "")).strip()[:150],
             description=str(data["description"]).strip()[:1000] or fb.description,
             hashtags=_clean_tags(["shorts", "reels", *data.get("hashtags", []), *job.hashtags]),
         )

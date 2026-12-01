@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import date
 from pathlib import Path
 
 from google.oauth2.credentials import Credentials
@@ -20,8 +21,8 @@ def configured() -> bool:
     return all(os.getenv(k) for k in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"))
 
 
-def _service():
-    creds = Credentials(
+def _creds() -> Credentials:
+    return Credentials(
         None,
         refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
         token_uri=TOKEN_URI,
@@ -29,12 +30,32 @@ def _service():
         client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
         scopes=SCOPES,
     )
-    return build("youtube", "v3", credentials=creds, cache_discovery=False)
+
+
+def _service():
+    return build("youtube", "v3", credentials=_creds(), cache_discovery=False)
 
 
 def check() -> str:
     resp = _service().channels().list(part="snippet", mine=True).execute()
     return resp["items"][0]["snippet"]["title"]
+
+
+def metrics(video_id: str, since: date) -> dict:
+    """YouTube Analytics (retention, engaged views, shares). Falls back to Data API public counters if the
+    Analytics API is not enabled for the project. 'Stayed to watch' is not exposed by the API."""
+    try:
+        svc = build("youtubeAnalytics", "v2", credentials=_creds(), cache_discovery=False)
+        cols = "views,engagedViews,averageViewDuration,averageViewPercentage,shares,likes,comments,subscribersGained"
+        resp = svc.reports().query(ids="channel==MINE", startDate=since.isoformat(), endDate=date.today().isoformat(),
+                                   metrics=cols, filters=f"video=={video_id}").execute()
+        row = (resp.get("rows") or [[0] * len(cols.split(","))])[0]
+        return dict(zip(cols.split(","), row))
+    except Exception as e:
+        log.warning("YouTube Analytics API unavailable (%s); using public counters", e)
+        item = _service().videos().list(part="statistics", id=video_id).execute()["items"][0]["statistics"]
+        return {"views": int(item.get("viewCount", 0)), "likes": int(item.get("likeCount", 0)),
+                "comments": int(item.get("commentCount", 0))}
 
 
 def upload(video: Path, meta: Metadata) -> str:

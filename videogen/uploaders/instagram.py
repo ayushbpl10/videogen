@@ -2,9 +2,11 @@
 so no public hosting of the video file is required."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
+from datetime import date
 from pathlib import Path
 
 import requests
@@ -42,15 +44,36 @@ def check() -> str:
     return _check(r)["username"]
 
 
-def upload(video: Path, meta: Metadata, poll_interval: float = 5, timeout: float = 600) -> str:
+FULL_METRICS = "views,reach,shares,saved,likes,comments,total_interactions,ig_reels_avg_watch_time,reels_skip_rate"
+CORE_METRICS = "views,reach,shares,saved,likes,comments"
+
+
+def metrics(media_id: str, since: date | None = None) -> dict:
+    """Reel insights (lifetime). ig_reels_avg_watch_time is in ms; reels_skip_rate = share skipping in first 3s."""
+    token = os.environ["IG_ACCESS_TOKEN"]
+    for names in (FULL_METRICS, CORE_METRICS):
+        r = requests.get(_graph(f"{media_id}/insights"), params={"metric": names, "access_token": token}, timeout=30)
+        if r.ok:
+            return {d["name"]: d["values"][0]["value"] for d in r.json().get("data", [])}
+        last = r.text
+    raise RuntimeError(f"Instagram insights failed: {last}")
+
+
+def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: float = 5, timeout: float = 600) -> str:
+    """Publish a Reel. `trial=True` publishes a Trial Reel (shown to non-followers first; graduates to
+    followers per IG_TRIAL_STRATEGY: SS_PERFORMANCE (automatic, default) or MANUAL)."""
     ig_id, token = os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"]
-    r = requests.post(_graph(f"{ig_id}/media"), timeout=60, data={
+    data = {
         "media_type": "REELS",
         "upload_type": "resumable",
         "caption": meta.instagram_caption(),
         "share_to_feed": "true",
+        "thumb_offset": os.getenv("IG_THUMB_OFFSET_MS", "1500"),
         "access_token": token,
-    })
+    }
+    if trial:
+        data["trial_params"] = json.dumps({"graduation_strategy": os.getenv("IG_TRIAL_STRATEGY", "SS_PERFORMANCE")})
+    r = requests.post(_graph(f"{ig_id}/media"), timeout=60, data=data)
     container = _check(r)["id"]
 
     size = video.stat().st_size
