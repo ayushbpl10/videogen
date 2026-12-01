@@ -1,0 +1,77 @@
+"""Long-form (16:9, ~6-15 min) generation: sources -> outline/chapters -> Kokoro -> stock footage -> ffmpeg
+render -> thumbnail + chapters + SRT, plus Short ideas derived from the same research."""
+from __future__ import annotations
+
+import dataclasses
+import json
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .. import metadata as md
+from ..topics import Job
+from . import cards, render, research, script as script_mod, voice
+from .footage import Footage
+
+log = logging.getLogger("videogen.longform")
+
+
+@dataclass
+class LongResult:
+    video: Path
+    thumbnail: Path
+    srt: Path
+    meta: md.Metadata
+    shorts: list[dict]
+    duration: float
+    script: script_mod.Script
+
+
+def build_metadata(job: Job, sc: script_mod.Script, chapters: list[tuple[float, str]],
+                   sources: research.Sources) -> md.Metadata:
+    parts = [sc.promise]
+    ch = render.chapter_lines(chapters)
+    if ch:
+        parts += ["", "Chapters:", *ch]
+    if sources.credits:
+        parts += ["", "Sources:", *[f"- {t}: {u}" for t, u in sources.credits]]
+    parts += ["", "Narration is AI-generated. Footage: Pexels / Pixabay contributors."]
+    return md.Metadata(title=sc.title_options[0][:100], description="\n".join(parts),
+                       hashtags=sc.hashtags, title_options=sc.title_options)
+
+
+def derive_shorts(job: Job, sc: script_mod.Script, count: int = 3) -> list[dict]:
+    """Short-form topics (with context) taken from the strongest chapters of the same research."""
+    out = []
+    for ch in sc.chapters[:count]:
+        context = " ".join(ln.text for ln in ch.lines)
+        if ch.open_loop:
+            context += f"\nOpen question to build the hook around: {ch.open_loop}"
+        out.append({"topic": f"{job.topic}: {ch.title}", "context": context, "format": "short"})
+    return out
+
+
+def prune_cache(cache: Path, days: int = 14) -> None:
+    cutoff = time.time() - days * 86400
+    for f in cache.glob("*"):
+        if f.is_file() and f.stat().st_mtime < cutoff:
+            f.unlink(missing_ok=True)
+
+
+def generate_long(job: Job, work_root: Path) -> LongResult:
+    out_dir = work_root / ("long-" + time.strftime("%Y%m%d-%H%M%S"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sources = research.gather(job)
+    sc = script_mod.write_script(job, sources)
+    (out_dir / "script.json").write_text(json.dumps(dataclasses.asdict(sc), indent=2), encoding="utf-8")
+    lines = [ln for s in sc.sections for ln in s.lines]
+    log.info("script ready: %d sections, %d lines, ~%d words", len(sc.sections), len(lines),
+             sum(len(ln.text.split()) for ln in lines))
+    audio = voice.synthesize([ln.text for ln in lines], job.voice, out_dir / "tts")
+    cache = work_root / "footage-cache"
+    res = render.render(sc, audio, Footage(cache), out_dir, with_music=job.music)
+    prune_cache(cache)
+    thumb = cards.thumbnail(out_dir / "thumbnail.jpg", sc.thumbnail_text, res.thumb_frame)
+    meta = build_metadata(job, sc, res.chapters, sources)
+    return LongResult(res.video, thumb, res.srt, meta, derive_shorts(job, sc), res.duration, sc)

@@ -26,7 +26,10 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     "hashtags": [],
     "cta": "send",
     "instagram_trial": False,
+    "format": "short",
+    "link": "",
 }
+FORMATS = ("short", "long")
 CTAS = ("send", "comment", "follow", "none")
 ROTATABLE = ("archetype", "voice", "pacing")
 
@@ -47,12 +50,16 @@ class Job:
     hashtags: list[str] = field(default_factory=list)
     cta: str = "send"
     instagram_trial: bool = False
+    format: str = "short"
+    link: str = ""
 
     def validate(self) -> None:
         if self.visuals not in VISUALS:
             raise ValueError(f"visuals must be one of {VISUALS}, got {self.visuals!r}")
         if self.platform not in PLATFORMS:
             raise ValueError(f"platform must be one of {PLATFORMS}, got {self.platform!r}")
+        if self.format not in FORMATS:
+            raise ValueError(f"format must be one of {FORMATS}, got {self.format!r}")
         if self.cta not in CTAS:
             raise ValueError(f"cta must be one of {CTAS}, got {self.cta!r}")
         bad = [u for u in self.upload if u not in UPLOAD_TARGETS]
@@ -115,7 +122,11 @@ def build_job(
         hashtags=[str(h).lstrip("#") for h in merged.get("hashtags") or []],
         cta=merged["cta"],
         instagram_trial=bool(merged["instagram_trial"]),
+        format=merged["format"],
+        link=str(merged.get("link") or ""),
     )
+    if job.format == "long":
+        job.upload = [u for u in job.upload if u == "youtube"]
     job.validate()
     return job
 

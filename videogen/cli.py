@@ -63,7 +63,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     overrides = {
         "visuals": a.visuals, "platform": a.platform, "archetype": a.archetype, "pacing": a.pacing,
         "voice": a.voice, "music": False if a.no_music else None,
-        "upload": a.upload.split(",") if a.upload else None, "direction": a.direction,
+        "upload": a.upload.split(",") if a.upload else None, "direction": a.direction, "format": a.format,
     }
     res = pipeline.run_once(_topics_file(), a.category, a.topic, overrides, upload=not a.no_upload)
     print(f"video: {res['video']}\nuploads: {res['done']}")
@@ -110,6 +110,7 @@ def main() -> None:
     r = sub.add_parser("run", help="generate (+upload) one video now")
     r.add_argument("--category")
     r.add_argument("--topic", help="ad-hoc topic (not taken from topics file)")
+    r.add_argument("--format", choices=["short", "long"], help="long = 16:9 documentary (YouTube only)")
     r.add_argument("--visuals", choices=["stock", "mixed", "ai"])
     r.add_argument("--platform", choices=["youtube", "instagram", "tiktok"])
     r.add_argument("--archetype")

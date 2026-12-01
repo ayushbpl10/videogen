@@ -1,0 +1,159 @@
+"""Long-form scripting: outline -> cold open -> chapters that end on open loops -> payoff, with a
+deterministic number check that drops claims whose figures are not in the sources."""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+
+from .. import metadata as md
+from .research import Sources
+from ..topics import Job
+
+log = logging.getLogger("videogen.longform.script")
+WPM = 150
+MOODS = ("epic_cinematic", "tense_electronic", "chill_lofi", "uplifting_pop",
+         "mysterious_ambient", "warm_acoustic", "dark_cinematic", "dreamy_ethereal")
+
+
+@dataclass
+class Line:
+    text: str
+    query: str = ""
+
+
+@dataclass
+class Section:
+    kind: str                   # cold_open | chapter | payoff
+    title: str
+    lines: list[Line] = field(default_factory=list)
+    open_loop: str = ""
+
+
+@dataclass
+class Script:
+    title_options: list[str]
+    thumbnail_text: str
+    promise: str
+    hashtags: list[str]
+    music_mood: str
+    sections: list[Section]
+
+    @property
+    def chapters(self) -> list[Section]:
+        return [s for s in self.sections if s.kind == "chapter"]
+
+
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set[str]:
+    return {m.group(0).replace(",", "").rstrip(".") for m in _NUM.finditer(text)}
+
+
+def unsupported_numbers(line: str, source: str) -> set[str]:
+    """Numbers/years in `line` (11 and above, or any year-like value) that never occur in `source`."""
+    src = _numbers(source)
+    return {n for n in _numbers(line) if (len(n.split(".")[0]) >= 2 and int(float(n)) > 10) and n not in src}
+
+
+def ground(lines: list[Line], source: str) -> tuple[list[Line], int]:
+    if not source.strip():
+        return lines, 0
+    kept = [ln for ln in lines if not unsupported_numbers(ln.text, source)]
+    dropped = len(lines) - len(kept)
+    return (kept if len(kept) >= max(3, len(lines) // 2) else lines), dropped
+
+
+def _target_minutes() -> float:
+    import os
+    return min(max(float(os.getenv("LONGFORM_MINUTES", "8")), 3.0), 15.0)
+
+
+def _mood(value: str) -> str:
+    return value if value in MOODS else "mysterious_ambient"
+
+
+OUTLINE_PROMPT = """You are the head writer of a documentary-style YouTube channel. Plan ONE video.
+Reply with JSON only:
+{{"title_options": ["3 distinct titles, <=65 chars, curiosity-driven, each must be true to the video"],
+ "thumbnail_text": "<=4 words, NOT a repeat of the title, creates a question or tension",
+ "promise": "one sentence: the specific thing the viewer will know by the end",
+ "hashtags": ["6-10 tags without #"],
+ "music_mood": "one of {moods}",
+ "chapters": [{{"title": "short chapter title", "points": ["2-4 concrete facts from SOURCES"], "open_loop": "a question this chapter ends on that the next chapter answers"}}]}}
+Use exactly {n} chapters. Topic: {topic}
+{direction}
+SOURCES (only use facts found here):
+{sources}"""
+
+SECTION_PROMPT = """Write the narration for the {kind} of a YouTube documentary about: {topic}
+Video promise: {promise}
+{role}
+Rules: spoken English, short clear sentences, no greetings ("hey guys", "welcome back"), no filler, no "in this video".
+Use ONLY facts and figures that appear in SOURCES; if unsure, leave the number out. About {words} words in total.
+Each sentence becomes one shot: give each a concrete stock-footage search query (2-4 words, something that physically exists
+and can be filmed; never abstract words like "concept" or "success").
+Reply with JSON only: {{"lines": [{{"text": "one sentence", "query": "stock footage query"}}]}}
+Outline context: {outline}
+SOURCES:
+{sources}"""
+
+
+def _lines(data) -> list[Line]:
+    items = data["lines"] if isinstance(data, dict) else data
+    return [Line(str(i["text"]).strip(), str(i.get("query", "")).strip()) for i in items if str(i.get("text", "")).strip()]
+
+
+def _section(kind, title, topic, promise, role, words, outline, sources) -> list[Line]:
+    prompt = SECTION_PROMPT.format(kind=kind, topic=topic, promise=promise, role=role, words=words,
+                                   outline=outline, sources=sources[:9000] or "(none)")
+    for attempt in range(3):
+        try:
+            return _lines(md.extract_json(md.chat(prompt, temperature=0.6)))
+        except Exception as e:
+            log.warning("section %r attempt %d failed: %s", title, attempt + 1, e)
+    raise RuntimeError(f"could not write section {title!r}")
+
+
+def write_script(job: Job, sources: Sources) -> Script:
+    minutes = _target_minutes()
+    n = max(4, min(7, round(minutes / 1.4)))
+    direction = f"Creative direction: {job.direction}" if job.direction else ""
+    outline = md.extract_json(md.chat(OUTLINE_PROMPT.format(
+        moods=", ".join(MOODS), n=n, topic=job.topic, direction=direction, sources=sources.text[:12000] or "(none)")))
+    chapters = outline["chapters"][:n]
+    if len(chapters) < 3:
+        raise RuntimeError("outline has fewer than 3 chapters")
+    promise = str(outline["promise"]).strip()
+    brief = "; ".join(f"{i + 1}. {c['title']}" for i, c in enumerate(chapters))
+    total_words = int(minutes * WPM)
+    per_chapter = int(total_words * 0.78 / len(chapters))
+    sections: list[Section] = []
+
+    def add(kind, title, role, words, open_loop=""):
+        lines = _section(kind, title, job.topic, promise, role, words, brief, sources.text)
+        lines, dropped = ground(lines, sources.text)
+        if dropped:
+            log.info("fact-check dropped %d line(s) in %r", dropped, title)
+        sections.append(Section(kind, title, lines, open_loop))
+
+    add("cold_open", "Cold open",
+        "Open on the single most surprising consequence or question from the topic, state the stakes, then promise the "
+        f"payoff in one sentence ('{promise}'). End by pulling the viewer into chapter 1.", int(total_words * 0.07))
+    for i, c in enumerate(chapters):
+        nxt = chapters[i + 1]["title"] if i + 1 < len(chapters) else "the final answer"
+        role = (f"Chapter {i + 1}: {c['title']}. Cover: {'; '.join(map(str, c.get('points', [])))}. "
+                f"End on this open loop so the viewer must continue: {c.get('open_loop', '')} (next: {nxt}).")
+        add("chapter", c["title"], role, per_chapter, str(c.get("open_loop", "")))
+    add("payoff", "Payoff", f"Answer the opening question in full and land the promise. End with one sentence "
+        "pointing to a related next video, not a generic 'like and subscribe'.", int(total_words * 0.12))
+
+    return Script(
+        title_options=[str(t).strip() for t in outline["title_options"]][:3] or [job.topic],
+        thumbnail_text=str(outline.get("thumbnail_text") or job.topic)[:40],
+        promise=promise,
+        hashtags=md._clean_tags(["documentary", "explained", job.category, *outline.get("hashtags", []), *job.hashtags]),
+        music_mood=_mood(str(outline.get("music_mood", ""))),
+        sections=sections,
+    )

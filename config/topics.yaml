@@ -18,6 +18,8 @@
 #   upload:    list of targets: [youtube, instagram]
 #   direction: free-text creative brief for the whole category
 #   hashtags:  extra hashtags always added
+#   format:    short (default, 9:16 Shorts/Reels) | long (16:9 documentary, YouTube only, 6-15 min, see LONGFORM_* in .env)
+#              A long video also queues 3 Shorts built from its best chapters, linking back to it.
 #   cta:       send (default; "send this to someone who..." - sends are Instagram's top signal for new reach)
 #              | comment | follow | none
 #   instagram_trial: true publishes a Trial Reel (non-followers first, auto-graduates if it performs)
@@ -45,6 +47,8 @@ categories:
           Venus's runaway greenhouse effect; surface ~465C; thick CO2 atmosphere; Mercury has almost no atmosphere.
       - topic: "What happens inside a black hole"
       - topic: "The Voyager probes, still talking after nearly 50 years"
+      - topic: "How Voyager 1 survived 48 years in interstellar space"
+        format: long
 
   history:
     archetype: [warm_editorial, vintage_snapshot, warm_narrative]

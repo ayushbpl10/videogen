@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
 import requests
@@ -21,6 +22,7 @@ class Metadata:
     description: str
     hashtags: list[str] = field(default_factory=list)
     ig_hook: str = ""
+    title_options: list[str] = field(default_factory=list)
 
     def youtube_description(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:10])
@@ -61,12 +63,42 @@ def _endpoint() -> tuple[str, str, dict[str, str]] | None:
     return None
 
 
-def generate_metadata(job: Job, score: dict) -> Metadata:
-    fb = fallback_metadata(job, score)
+def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int = 180) -> str:
+    """One chat completion against the configured free LLM (Gemini OpenAI-compat or any OpenAI-compatible
+    endpoint). Retries 429/5xx with exponential backoff, since free tiers are rate limited."""
     ep = _endpoint()
     if not ep:
-        return fb
+        raise RuntimeError("No LLM configured (set LLM_PROVIDER + GOOGLE_API_KEY or LLM_BASE_URL)")
     base, model, headers = ep
+    for attempt in range(retries + 1):
+        r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout,
+                          json={"model": model, "messages": [{"role": "user", "content": prompt}],
+                                "temperature": temperature})
+        if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
+            time.sleep(min(10 * 2 ** attempt, 90))
+            continue
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+    raise RuntimeError("unreachable")
+
+
+def extract_json(text: str):
+    m = re.search(r"(\{.*\}|\[.*\])", text, re.S)
+    if not m:
+        raise ValueError("no JSON in LLM reply")
+    return json.loads(m.group(1))
+
+
+def _with_link(meta: Metadata, job: Job) -> Metadata:
+    if job.link:
+        meta.description = f"{meta.description}\n\nFull video: {job.link}".strip()
+    return meta
+
+
+def generate_metadata(job: Job, score: dict) -> Metadata:
+    fb = _with_link(fallback_metadata(job, score), job)
+    if not _endpoint():
+        return fb
     script = "\n".join(s["script_line"] for s in score.get("scenes", []))
     prompt = (
         "Write upload metadata for a short vertical video. Reply with JSON only: "
@@ -76,21 +108,13 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         f"Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
     )
     try:
-        r = requests.post(
-            f"{base}/chat/completions",
-            headers=headers,
-            json={"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.7},
-            timeout=90,
-        )
-        r.raise_for_status()
-        text = r.json()["choices"][0]["message"]["content"]
-        data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
-        return Metadata(
+        data = extract_json(chat(prompt))
+        return _with_link(Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],
-            description=str(data["description"]).strip()[:1000] or fb.description,
+            description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
             hashtags=_clean_tags(["shorts", "reels", *data.get("hashtags", []), *job.hashtags]),
-        )
+        ), job)
     except Exception as e:  # metadata must never block an upload
         log.warning("LLM metadata failed (%s); using fallback", e)
         return fb

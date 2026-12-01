@@ -14,7 +14,8 @@ from ..metadata import Metadata
 
 log = logging.getLogger("videogen.youtube")
 TOKEN_URI = "https://oauth2.googleapis.com/token"
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/youtube.force-ssl"]
 
 
 def configured() -> bool:
@@ -58,10 +59,11 @@ def metrics(video_id: str, since: date) -> dict:
                 "comments": int(item.get("commentCount", 0))}
 
 
-def upload(video: Path, meta: Metadata) -> str:
-    # Shorts are detected from vertical aspect + <=3min; #Shorts in the text helps discovery.
+def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | None = None,
+           captions: str | None = None) -> str:
+    """Upload a Short (default) or a long-form video (shorts=False) with optional custom thumbnail and SRT captions."""
     description = meta.youtube_description()
-    if "#shorts" not in description.lower():
+    if shorts and "#shorts" not in description.lower():
         description += " #Shorts"
     body = {
         "snippet": {
@@ -83,8 +85,21 @@ def upload(video: Path, meta: Metadata) -> str:
         status, resp = req.next_chunk()
         if status:
             log.info("youtube upload %d%%", int(status.progress() * 100))
-    log.info("youtube uploaded: https://youtu.be/%s", resp["id"])
-    return resp["id"]
+    vid = resp["id"]
+    log.info("youtube uploaded: https://youtu.be/%s", vid)
+    svc = _service()
+    if thumbnail:
+        try:
+            svc.thumbnails().set(videoId=vid, media_body=MediaFileUpload(thumbnail, mimetype="image/jpeg")).execute()
+        except Exception as e:  # needs a verified channel; never fail the upload for it
+            log.warning("custom thumbnail not set: %s", e)
+    if captions:
+        try:
+            svc.captions().insert(part="snippet", body={"snippet": {"videoId": vid, "language": "en", "name": "English"}},
+                                  media_body=MediaFileUpload(captions, mimetype="application/octet-stream")).execute()
+        except Exception as e:  # needs the youtube.force-ssl scope (re-run auth-youtube)
+            log.warning("captions not uploaded: %s", e)
+    return vid
 
 
 def authorize() -> None:

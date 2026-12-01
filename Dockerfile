@@ -3,7 +3,7 @@ FROM node:22-bookworm-slim
 ARG OPENREELS_REF=edc1c973634a3e179a527d00857b85de7b52a1dd
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg git ca-certificates tini \
+    ffmpeg git ca-certificates tini fonts-dejavu-core \
     python3 python3-venv python3-pip \
     libnss3 libdbus-1-3 libatk1.0-0 libgbm-dev libasound2 libxrandr2 \
     libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1 libatk-bridge2.0-0 libcups2 \
