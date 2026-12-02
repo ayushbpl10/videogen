@@ -30,6 +30,14 @@ OUT = "/kaggle/working"
 status = {"mode": P["mode"], "ok": [], "failed": {}}
 def save():
     json.dump(status, open(os.path.join(OUT, "status.json"), "w"))
+import socket
+socket.setdefaulttimeout(8)
+try:
+    socket.gethostbyname("huggingface.co")
+except Exception:
+    status["fatal"] = "no_internet: kernels only get internet on phone-verified Kaggle accounts"
+    save()
+    sys.exit(0)
 subprocess.call([sys.executable, "-m", "pip", "install", "-q", "-U", "diffusers", "transformers", "accelerate",
                  "sentencepiece", "imageio", "imageio-ffmpeg", "safetensors", "ftfy"])
 import torch
@@ -106,7 +114,7 @@ def quota_remaining_hours() -> float | None:
 
 def remaining_hours() -> float:
     """Usable GPU hours: Kaggle's own remaining quota minus a reserve, else our local weekly estimate."""
-    if not configured() or usage.is_exhausted(NAME, "week"):
+    if not configured() or usage.is_exhausted(NAME, "week") or usage.is_exhausted(NAME, "day"):
         return 0.0
     local = max(weekly_budget_hours() - usage.get(NAME, "week"), 0.0)
     official = quota_remaining_hours()
@@ -151,6 +159,8 @@ def run_batch(payload: dict, out_dir: Path, timeout_min: float, poll_s: float = 
     """Push the kernel, wait for it, download outputs into out_dir. Returns the kernel's status.json (or {})."""
     if not configured():
         raise ProviderExhausted(NAME, "not configured (need kaggle CLI + KAGGLE_USERNAME/KAGGLE_KEY)")
+    if usage.is_exhausted(NAME, "day"):
+        raise ProviderExhausted(NAME, "disabled for today after a failed run (see log)")
     if remaining_hours() <= 0:
         raise ProviderExhausted(NAME, f"weekly GPU budget used ({usage.get(NAME, 'week'):.1f}/{weekly_budget_hours():.0f} h)")
     user = _username()
@@ -175,12 +185,20 @@ def run_batch(payload: dict, out_dir: Path, timeout_min: float, poll_s: float = 
         state = _status_word(_kaggle("kernels", "status", f"{user}/{SLUG}", check=False))
         if state != "waiting":
             break
-    usage.add(NAME, "week", (time.time() - started) / 3600)
+    elapsed_h = (time.time() - started) / 3600
     if state == "waiting":
+        usage.add(NAME, "week", elapsed_h)
         raise RuntimeError(f"kaggle kernel did not finish within {timeout_min:.0f} min (it may still be running)")
     _kaggle("kernels", "output", f"{user}/{SLUG}", "-p", str(out_dir), check=False)
     status_file = out_dir / "status.json"
     result = json.loads(status_file.read_text()) if status_file.exists() else {}
+    # queue time does not consume GPU quota: charge the script's own runtime when the kernel reports it
+    usage.add(NAME, "week", min(elapsed_h, float(result["seconds"]) / 3600 + 0.02) if result.get("seconds") else elapsed_h)
+    if result.get("fatal") and not result.get("ok"):
+        if "no_internet" in result["fatal"]:
+            usage.mark_exhausted(NAME, "day")
+            raise ProviderExhausted(NAME, f"{result['fatal']} (Kaggle: Settings -> Phone verification)")
+        raise RuntimeError(f"kaggle kernel failed: {result['fatal']}")
     if state == "failed" and not result.get("ok"):
         raise RuntimeError(f"kaggle kernel failed: {result.get('fatal') or 'see kernel log'}")
     return result

@@ -154,6 +154,33 @@ def test_kaggle_images_roundtrip(monkeypatch, tmp_path):
     assert usage.get("kaggle", "week") >= 0
 
 
+def test_kaggle_no_internet_disables_for_the_day_and_explains(monkeypatch, tmp_path):
+    kg_on(monkeypatch)
+    monkeypatch.setattr(kaggle_gpu.time, "sleep", lambda s: None)
+    monkeypatch.setattr(kaggle_gpu, "_kaggle", fake_kaggle(
+        {"status.json": json.dumps({"ok": [], "failed": {}, "fatal": "no_internet: kernels only get internet on phone-verified Kaggle accounts", "seconds": 40})}))
+    with pytest.raises(ProviderExhausted, match="Phone verification"):
+        kaggle_gpu.run_batch({"mode": "images", "items": []}, tmp_path, 5)
+    assert usage.is_exhausted("kaggle", "day") and kaggle_gpu.remaining_hours() == 0
+    with pytest.raises(ProviderExhausted, match="disabled for today"):        # second attempt never pushes a kernel
+        kaggle_gpu.run_batch({"mode": "images", "items": []}, tmp_path, 5)
+    assert usage.get("kaggle", "week") < 0.1                                  # charged the 40s script, not the queue wait
+
+
+def test_kaggle_other_fatal_errors_raise(monkeypatch, tmp_path):
+    kg_on(monkeypatch)
+    monkeypatch.setattr(kaggle_gpu.time, "sleep", lambda s: None)
+    monkeypatch.setattr(kaggle_gpu, "_kaggle", fake_kaggle({"status.json": json.dumps({"ok": [], "fatal": "CUDA out of memory"})}))
+    with pytest.raises(RuntimeError, match="CUDA out of memory"):
+        kaggle_gpu.run_batch({"mode": "images", "items": []}, tmp_path, 5)
+
+
+def test_kernel_script_checks_internet_before_installing():
+    s = kaggle_gpu.build_script({"mode": "images", "items": []})
+    assert s.index("gethostbyname") < s.index("pip")
+    compile(s, "run.py", "exec")
+
+
 def test_kaggle_quota_message_marks_exhausted(monkeypatch, tmp_path):
     kg_on(monkeypatch)
     monkeypatch.setattr(kaggle_gpu, "_kaggle", fake_kaggle({}, push_text="Error: GPU quota exceeded for this week"))
