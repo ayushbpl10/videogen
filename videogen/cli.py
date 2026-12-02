@@ -29,7 +29,20 @@ def load_dotenv() -> None:
 
 
 def _topics_file() -> str:
-    return os.getenv("TOPICS_FILE", "/app/config/topics.yaml")
+    val = os.getenv("TOPICS_FILE")
+    if val:
+        return val
+    candidates = (
+        Path.cwd() / "topics.yaml",
+        Path.cwd() / "config" / "topics.yaml",
+        Path(__file__).resolve().parent.parent / "topics.yaml",
+        Path(__file__).resolve().parent.parent / "config" / "topics.yaml",
+        Path("/app/config/topics.yaml"),
+    )
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return "/app/config/topics.yaml"
 
 
 def _run_with_retries() -> None:

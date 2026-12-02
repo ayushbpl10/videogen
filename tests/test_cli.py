@@ -34,6 +34,19 @@ def test_load_dotenv_variants(tmp_path, monkeypatch):
         monkeypatch.delenv(k)
 
 
+def test_topics_file_resolution(tmp_path, monkeypatch):
+    monkeypatch.setenv("TOPICS_FILE", "/custom/topics.yaml")
+    assert cli._topics_file() == "/custom/topics.yaml"
+    monkeypatch.delenv("TOPICS_FILE")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "topics.yaml").write_text("categories: {}\n")
+    assert cli._topics_file() == str(tmp_path / "topics.yaml")
+    (tmp_path / "topics.yaml").unlink()
+    # when nothing exists
+    monkeypatch.setattr(cli.Path, "exists", lambda self: False)
+    assert cli._topics_file() == "/app/config/topics.yaml"
+
+
 def test_run_with_retries(monkeypatch):
     calls, sleeps = [], []
     monkeypatch.setattr(cli.time, "sleep", sleeps.append)
