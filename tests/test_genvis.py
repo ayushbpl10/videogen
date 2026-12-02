@@ -166,6 +166,20 @@ def test_kaggle_images_roundtrip(monkeypatch, tmp_path):
     assert usage.get("kaggle", "week") >= 0
 
 
+def test_motion_payload_embeds_small_jpeg(monkeypatch, tmp_path):
+    kg_on(monkeypatch)
+    big = tmp_path / "big.png"
+    Image.effect_noise((1024, 576), 80).convert("RGB").save(big, "PNG")          # noisy PNG: ~1 MB
+    assert big.stat().st_size > 500_000
+    seen = {}
+    monkeypatch.setattr(kaggle_gpu, "run_batch", lambda payload, out, t: seen.update(payload=payload) or {})
+    kaggle_gpu.animate([{"id": "hero_000", "prompt": "p", "image": big, "w": 832, "h": 480}], tmp_path / "o")
+    b64 = seen["payload"]["items"][0]["image_b64"]
+    raw = base64.b64decode(b64)
+    assert raw[:2] == b"\xff\xd8" and Image.open(io.BytesIO(raw)).size == (832, 480)
+    assert len(len(b64).__str__()) and len(b64) < 400_000 and len(kaggle_gpu.build_script(seen["payload"])) < 500_000
+
+
 def test_kaggle_no_internet_disables_for_the_day_and_explains(monkeypatch, tmp_path):
     kg_on(monkeypatch)
     monkeypatch.setattr(kaggle_gpu.time, "sleep", lambda s: None)

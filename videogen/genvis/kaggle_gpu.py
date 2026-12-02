@@ -142,6 +142,22 @@ def _kaggle(*args: str, check: bool = True, timeout: int = 600) -> str:
     return out
 
 
+def _small_jpeg_b64(path: Path, w: int, h: int) -> str:
+    """The image travels inside the pushed script, and Kaggle rejects large scripts (HTTP 400): send it at the model's
+    input size as a JPEG (tens of KB)."""
+    import io
+
+    from PIL import Image
+
+    img = Image.open(path).convert("RGB")
+    scale = max(w / img.width, h / img.height)
+    img = img.resize((max(w, round(img.width * scale)), max(h, round(img.height * scale))))
+    left, top = (img.width - w) // 2, (img.height - h) // 2
+    buf = io.BytesIO()
+    img.crop((left, top, left + w, top + h)).save(buf, "JPEG", quality=88)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 def build_script(payload: dict) -> str:
     return KERNEL_TEMPLATE.replace("__PAYLOAD_B64__", base64.b64encode(json.dumps(payload).encode()).decode())
 
@@ -218,6 +234,6 @@ def animate(items: list[dict], out_dir: Path, timeout_min: float | None = None) 
     payload = {"mode": "motion", "frames": int(os.getenv("KAGGLE_MOTION_FRAMES", "49")),
                "steps": int(os.getenv("KAGGLE_MOTION_STEPS", "25")),
                "items": [{"id": i["id"], "prompt": i["prompt"], "w": i["w"], "h": i["h"],
-                          "image_b64": base64.b64encode(Path(i["image"]).read_bytes()).decode()} for i in items]}
+                          "image_b64": _small_jpeg_b64(Path(i["image"]), i["w"], i["h"])} for i in items]}
     run_batch(payload, out_dir, timeout_min)
     return {i["id"]: out_dir / f"{i['id']}.mp4" for i in items if (out_dir / f"{i['id']}.mp4").exists()}
