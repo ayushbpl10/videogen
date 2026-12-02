@@ -133,3 +133,16 @@ def test_sanitize_budget_caps_generated_images_and_zero_means_stock():
     assert [s["visual_type"] for s in full["scenes"]].count("ai_image") <= 3 and _golden_ok(full)
     unlimited = sanitize_score(sc(), "ai")                         # budget None: every non-text scene is generated art
     assert "stock_video" not in [s["visual_type"] for s in unlimited["scenes"]]
+
+
+def test_ai_mode_illustrates_middle_text_cards_but_keeps_hook_and_cta():
+    types = ["text_card", "stock_video", "text_card", "ai_image", "text_card", "text_card"]
+    out = sanitize_score({"scenes": [{"visual_type": t, "script_line": "x", "visual_prompt": "p"} for t in types]}, "ai",
+                         stock_ok=True)
+    got = [s["visual_type"] for s in out["scenes"]]
+    assert got[0] == "text_card" and got[-1] == "text_card" and "text_card" not in got[1:-1] and _golden_ok(out)
+    assert "stock_video" in got                                    # golden-rule break uses stock when it is available
+    no_stock = sanitize_score({"scenes": [{"visual_type": t, "script_line": "x", "visual_prompt": "p"} for t in types]}, "ai")
+    assert _golden_ok(no_stock)                                    # without stock the break falls back to a text card
+    mixed = sanitize_score({"scenes": [{"visual_type": t, "script_line": "x", "visual_prompt": "p"} for t in types]}, "mixed")
+    assert [s["visual_type"] for s in mixed["scenes"]].count("text_card") == 4          # mixed leaves the director's choice

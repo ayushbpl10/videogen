@@ -71,6 +71,18 @@ def test_cloudflare_generate_crops_tracks_budget(monkeypatch):
     assert usage.get("cloudflare", "day") == pytest.approx(cloudflare.neuron_cost(768, 1152, 4))
 
 
+def test_cloudflare_timeout_retries_once_then_raises(monkeypatch):
+    cf_on(monkeypatch)
+    post = MagicMock(side_effect=[cloudflare.requests.Timeout("slow"),
+                                  resp(200, {"success": True, "result": {"image": png_b64()}})])
+    monkeypatch.setattr(cloudflare.requests, "post", post)
+    cloudflare.generate("x", 1024, 1024)
+    assert post.call_count == 2 and post.call_args.kwargs["timeout"] == 45.0
+    monkeypatch.setattr(cloudflare.requests, "post", MagicMock(side_effect=cloudflare.requests.Timeout("slow")))
+    with pytest.raises(cloudflare.requests.Timeout):
+        cloudflare.generate("x", 1024, 1024)
+
+
 def test_cloudflare_dimension_rejection_retries_without_dims(monkeypatch):
     cf_on(monkeypatch)
     post = MagicMock(side_effect=[resp(400, text="bad width"), resp(200, {"success": True, "result": {"image": png_b64()}})])

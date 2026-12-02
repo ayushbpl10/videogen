@@ -63,8 +63,15 @@ def _post(prompt: str, steps: int, width: int | None, height: int | None) -> req
     body: dict = {"prompt": prompt[:2000], "steps": steps}
     if width and height:
         body.update(width=width, height=height)
-    return requests.post(f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{MODEL}",
-                         headers={"Authorization": f"Bearer {token}"}, json=body, timeout=120)
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{MODEL}"
+    for attempt in range(2):            # a hung connection once cost 120s: fail fast and retry once
+        try:
+            return requests.post(url, headers={"Authorization": f"Bearer {token}"}, json=body,
+                                 timeout=float(os.getenv("CF_TIMEOUT_S", "45")))
+        except (requests.Timeout, requests.ConnectionError) as e:
+            if attempt:
+                raise
+            log.warning("Cloudflare request %s; retrying once", type(e).__name__)
 
 
 def _is_quota_error(r: requests.Response) -> bool:

@@ -79,13 +79,14 @@ def build_direction(job: Job) -> str:
 GOLDEN_ALT = {"ai_image": "text_card", "stock_video": "stock_image", "stock_image": "stock_video"}
 
 
-def sanitize_score(score: dict, visuals: str, ai_budget: int | None = None) -> dict:
+def sanitize_score(score: dict, visuals: str, ai_budget: int | None = None, stock_ok: bool = False) -> dict:
     """Force scene visual types to match the category's `visuals` mode and what can actually be produced, keeping
     OpenReels' golden rule (never 3 consecutive scenes of the same visual_type).
 
     stock: stock footage only.  ai: generated art wherever possible.  mixed: keep the director's mix (ai_video becomes
     ai_image).  `ai_budget` caps the number of generated images (free-tier budget); the excess becomes stock footage,
-    and 0 means no generator is available so the video is built from stock only."""
+    and 0 means no generator is available so the video is built from stock only. `stock_ok` says stock footage is
+    available, so the golden-rule break in a run of illustrations is a stock clip instead of a text card."""
     scenes = score["scenes"]
     if visuals != "stock" and ai_budget == 0:
         visuals = "stock"
@@ -97,14 +98,21 @@ def sanitize_score(score: dict, visuals: str, ai_budget: int | None = None) -> d
             sc["visual_type"] = "ai_image"
         elif visuals == "mixed" and t == "ai_video":
             sc["visual_type"] = "ai_image"
+    if visuals == "ai":
+        # text cards are for the hook and the closing call-to-action only; illustrate everything in between
+        cards = [i for i, sc in enumerate(scenes) if sc["visual_type"] == "text_card"]
+        for i in cards:
+            if 0 < i < len(scenes) - 1:
+                scenes[i]["visual_type"] = "ai_image"
     if ai_budget is not None and visuals != "stock":
         ai_idx = [i for i, sc in enumerate(scenes) if sc["visual_type"] == "ai_image"]
         for i in ai_idx[ai_budget:]:
             scenes[i]["visual_type"] = "stock_video"
+    alt = {**GOLDEN_ALT, **({"ai_image": "stock_video"} if stock_ok and visuals != "stock" else {})}
     for i in range(2, len(scenes)):
         t = scenes[i]["visual_type"]
-        if scenes[i - 1]["visual_type"] == t == scenes[i - 2]["visual_type"] and t in GOLDEN_ALT:
-            scenes[i]["visual_type"] = GOLDEN_ALT[t]
+        if scenes[i - 1]["visual_type"] == t == scenes[i - 2]["visual_type"] and t in alt:
+            scenes[i]["visual_type"] = alt[t]
     return score
 
 
@@ -265,7 +273,8 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
         _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
         score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals,
-                               budget if job.visuals != "stock" else None)
+                               budget if job.visuals != "stock" else None,
+                               stock_ok=bool(os.getenv("PEXELS_API_KEY") or os.getenv("PIXABAY_API_KEY")))
         score = ground_score(score, job)
         score = refine_stock_queries(score, job.topic)
         score_path = out_dir / "score.sanitized.json"

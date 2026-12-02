@@ -61,7 +61,7 @@ def test_ai_short_uses_gateway_and_caps_to_budget(monkeypatch, tmp_path):
     assert not any(k.startswith("CLOUDFLARE_") for k in dry_env)                    # creds never reach OpenReels
     replay = json.loads(next(Path(res.run_dir.parent).glob("score.sanitized.json")).read_text())
     types = [s["visual_type"] for s in replay["scenes"]]
-    assert types.count("ai_image") == 3 and "stock_video" in types
+    assert 2 <= types.count("ai_image") <= 3 and "stock_video" in types        # capped at 3; golden rule may turn one into a text card
     import requests
     with pytest.raises(requests.ConnectionError):                                   # gateway shut down afterwards
         requests.get(dry_env["OPENAI_BASE_URL"] + "/models", timeout=2)
