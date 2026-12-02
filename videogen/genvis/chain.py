@@ -36,15 +36,20 @@ def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[P
             break
         try:
             if name == "cloudflare":
-                for i in todo:
-                    try:
-                        path = out_dir / f"img_{i:03d}.png"
-                        path.write_bytes(cloudflare.generate(prompts[i], width, height))
-                        results[i] = path
-                    except ProviderExhausted:
-                        raise
-                    except Exception as e:     # one bad image must not sink the batch
-                        log.warning("cloudflare image %d failed: %s", i, e)
+                for w, h in ((width, height), _smaller(width, height)):    # budget gone at full size: finish at 2/3 size
+                    for i in [i for i in todo if results[i] is None]:
+                        try:
+                            path = out_dir / f"img_{i:03d}.png"
+                            path.write_bytes(cloudflare.generate(prompts[i], w, h))
+                            results[i] = path
+                        except ProviderExhausted:
+                            break
+                        except Exception as e:     # one bad image must not sink the batch
+                            log.warning("cloudflare image %d failed: %s", i, e)
+                    if all(results[i] for i in todo):
+                        break
+                if any(results[i] is None for i in todo):
+                    log.info("cloudflare could not finish the batch (budget); trying next provider")
             else:
                 items = [{"id": f"img_{i:03d}", "prompt": prompts[i], "w": _snap(width), "h": _snap(height)} for i in todo]
                 got = kaggle_gpu.images(items, out_dir / "kaggle")
@@ -72,6 +77,11 @@ def animate(items: list[dict], out_dir: Path) -> dict[str, Path]:
     except Exception as e:
         log.warning("motion clips failed (%s); using Ken Burns stills", e)
     return {}
+
+
+def _smaller(w: int, h: int) -> tuple[int, int]:
+    """Two thirds of the size, snapped to multiples of 64 (about a third of the neurons for a portrait image)."""
+    return max(256, (w * 2 // 3) // 64 * 64), max(256, (h * 2 // 3) // 64 * 64)
 
 
 def _snap(v: int) -> int:

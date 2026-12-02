@@ -222,7 +222,7 @@ def run_batch(payload: dict, out_dir: Path, timeout_min: float, poll_s: float = 
 
 def images(items: list[dict], out_dir: Path, timeout_min: float | None = None) -> dict[str, Path]:
     """items: [{'id', 'prompt', 'w', 'h'}] -> {id: png path} for the ones that were produced (SDXL-Lightning 4-step)."""
-    timeout_min = timeout_min or float(os.getenv("KAGGLE_IMAGE_TIMEOUT_MIN", "45"))
+    timeout_min = timeout_min or float(os.getenv("KAGGLE_IMAGE_TIMEOUT_MIN", "30"))
     run_batch({"mode": "images", "items": items}, out_dir, timeout_min)
     return {i["id"]: out_dir / f"{i['id']}.png" for i in items if (out_dir / f"{i['id']}.png").exists()}
 

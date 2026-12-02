@@ -269,3 +269,45 @@ def test_kaggle_push_error_and_silent_kernel_failure(monkeypatch, tmp_path):
     kg_run(monkeypatch, "Kernel version 3 successfully pushed", "ERROR", files={"ok": []})
     with pytest.raises(RuntimeError, match="see kernel log"):
         kaggle_gpu.run_batch({"mode": "images", "items": []}, tmp_path / "o", 1)
+
+
+# ---------- reduced-size fallback and language in the library record ----------
+def test_chain_finishes_at_two_thirds_size_when_the_full_size_budget_is_gone(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "t")
+    sizes = []
+
+    def gen(prompt, w, h, steps=4):
+        sizes.append((w, h))
+        if (w, h) == (768, 1152) and len(sizes) > 2:
+            raise ProviderExhausted("cloudflare", "budget")
+        return b"png"
+    monkeypatch.setattr(chain.cloudflare, "generate", gen)
+    monkeypatch.setattr(chain.kaggle_gpu, "images", MagicMock(side_effect=AssertionError("must not queue on Kaggle")))
+    res = chain.images(["a", "b", "c", "d"], 768, 1152, tmp_path)
+    assert all(res) and sizes[:3] == [(768, 1152)] * 3 and sizes[3:] == [(512, 768)] * 2
+    assert chain._smaller(1024, 576) == (640, 384) and chain._smaller(256, 256) == (256, 256)
+
+
+def test_chain_hands_the_rest_to_the_next_provider_if_even_small_images_do_not_fit(monkeypatch, tmp_path):
+    monkeypatch.setenv("KAGGLE_USERNAME", "u")
+    monkeypatch.setenv("KAGGLE_KEY", "k")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "t")
+    monkeypatch.setattr(kaggle_gpu.shutil, "which", lambda n: "/bin/kaggle")
+    monkeypatch.setattr(chain.cloudflare, "generate", lambda *a, **k: (_ for _ in ()).throw(ProviderExhausted("cloudflare", "budget")))
+    got = {}
+    monkeypatch.setattr(chain.kaggle_gpu, "images", lambda items, out: got.setdefault("n", len(items)) and {})
+    assert chain.images(["a", "b"], 768, 1152, tmp_path) == [None, None] and got["n"] == 2
+
+
+def test_library_record_stores_the_language(tmp_path, monkeypatch):
+    pending = {"job": {"topic": "T", "category": "c", "format": "short", "language": "hi"},
+               "meta": {"title": "शीर्षक", "description": "d", "hashtags": []}, "video": str(tmp_path / "v.mp4"),
+               "created": "2026-12-02T10:00:00", "targets": [], "done": {}}
+    (tmp_path / "v.mp4").write_bytes(b"x")
+    folder = pipeline.archive(pending)
+    assert json.loads((folder / "meta.json").read_text(encoding="utf-8"))["language"] == "hi"
+    pending["job"].pop("language")
+    pending["created"] = "2026-12-02T10:01:00"
+    assert json.loads((pipeline.archive(pending) / "meta.json").read_text(encoding="utf-8"))["language"] == "en"
