@@ -76,7 +76,7 @@ def make_visuals(job: Job, lines: list, out_dir: Path) -> dict[int, dict]:
     style = job.image_style
     prompts = [characters.enrich_prompt(f"{(lines[i].image_prompt or lines[i].text).rstrip('. ')}. {style}".strip(), lines[i].text)
                for i in idxs]
-    imgs = chain.images(prompts, 1024, 576, out_dir / "images")
+    imgs = chain.verified_images(prompts, [lines[i].text for i in idxs], 1024, 576, out_dir / "images")
     visuals: dict[int, dict] = {i: {"image": p} for i, p in zip(idxs, imgs) if p}
     n_hero = int(os.getenv("KAGGLE_HERO_CLIPS", "2"))
     have = sorted(visuals)

@@ -102,7 +102,7 @@ def _images(job, lines: list[Line], out_dir: Path) -> list[Path]:
     """One illustration per line (Cloudflare, Kaggle fallback). A line whose image failed reuses the nearest good one."""
     prompts = [characters.enrich_prompt(f"{(ln.image_prompt or ln.text).rstrip('. ')}. {job.image_style}".strip(), ln.text)
                for ln in lines]
-    got = chain.images(prompts, 768, 1152, out_dir)
+    got = chain.verified_images(prompts, [ln.text for ln in lines], 768, 1152, out_dir)
     good = [i for i, p in enumerate(got) if p]
     if not good:
         raise RuntimeError("no illustration could be generated (Cloudflare and Kaggle both unavailable)")

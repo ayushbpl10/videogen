@@ -165,6 +165,12 @@ def _workflow(creds: dict[str, bool]) -> list[dict]:
     ]
 
 
+def _image_stats(evs: list[dict]) -> dict:
+    checked = sum(e.get("checked", 0) for e in evs)
+    return {"runs": len(evs), "checked": checked, "first_try_ok": sum(e.get("first_try_ok", 0) for e in evs),
+            "regenerated": sum(e.get("regenerated", 0) for e in evs), "dropped": sum(e.get("dropped", 0) for e in evs)}
+
+
 def collect() -> dict:
     """Everything the pages show, as plain JSON-serialisable data."""
     data = _data()
@@ -203,6 +209,7 @@ def collect() -> dict:
             "library_mb": round(sum(v["size_mb"] for v in videos), 1),
             "disk_free_gb": round(shutil.disk_usage(data if data.exists() else Path(".")).free / 1e9, 1),
         },
+        "imagecheck": _image_stats([e for e in evs if e["kind"] == "image_check"]),
         "perf": {"durations": durations[-15:], "min": min(durations, default=0), "max": max(durations, default=0),
                  "success_rate": round(100 * len(finished) / (len(finished) + len(failed_runs))) if finished or failed_runs else None,
                  "per_target": per_target, "errors": [e for e in evs if e["kind"] in ("run_failed", "upload_failed")][-8:]},
@@ -399,7 +406,10 @@ def page_performance(d: dict) -> str:
     scores = "".join(f'<li>{E(x["created"])} {E(x["topic"])}: <b>{x["score"]}</b></li>' for x in d["scores"]) \
         or "<li>no analytics yet (needs videos older than 48 hours)</li>"
     errs = _table(["Time", "Event", "Details"], _event_rows(p["errors"])) if p["errors"] else "<p><small>no errors recorded</small></p>"
-    return (_section("Runs", runs + "<h3>Duration of recent runs (seconds)</h3>" + _bars([(str(i + 1), v) for i, v in enumerate(p["durations"])]))
+    ic = d["imagecheck"]
+    pct = f'{round(100 * ic["first_try_ok"] / ic["checked"])}%' if ic["checked"] else "n/a"
+    imgs = _cards([("Images checked", ic["checked"]), ("Right first time", pct), ("Redrawn", ic["regenerated"]), ("Dropped", ic["dropped"])])
+    return (_section("Image-vs-story check", imgs) + _section("Runs", runs + "<h3>Duration of recent runs (seconds)</h3>" + _bars([(str(i + 1), v) for i, v in enumerate(p["durations"])]))
             + _section("Uploads by platform", tgt) + _section("System resources", res)
             + _section("Video performance scores", f"<ul>{scores}</ul>") + _section("Recent errors", errs))
 

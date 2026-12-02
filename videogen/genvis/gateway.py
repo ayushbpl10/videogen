@@ -12,7 +12,7 @@ import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .. import characters
+from .. import characters, imgcheck
 from . import ProviderExhausted, cloudflare
 
 log = logging.getLogger("videogen.genvis.gateway")
@@ -51,7 +51,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             w, h = fit_size(req.get("size", "1024x1024"))
-            png = cloudflare.generate(characters.enrich_prompt(req["prompt"]), w, h)
+            png = imgcheck.guarded(lambda p: cloudflare.generate(p, w, h), characters.enrich_prompt(req["prompt"]), req["prompt"])
             self._send(200, {"created": 0, "data": [{"b64_json": base64.b64encode(png).decode()}]})
         except ProviderExhausted as e:
             self._send(429, {"error": {"message": str(e), "type": "insufficient_quota", "code": "insufficient_quota"}})

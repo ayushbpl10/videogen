@@ -5,6 +5,7 @@ import logging
 import os
 from pathlib import Path
 
+from .. import imgcheck
 from . import ProviderExhausted, cloudflare, kaggle_gpu
 
 log = logging.getLogger("videogen.genvis.chain")
@@ -63,6 +64,17 @@ def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[P
     done = sum(r is not None for r in results)
     log.info("generated %d/%d images (order: %s)", done, len(prompts), ",".join(order()))
     return results
+
+
+def verified_images(prompts: list[str], narrations: list[str], width: int, height: int, out_dir: Path) -> list[Path | None]:
+    """images() plus a vision check of every picture against its narration; weak ones are regenerated once with the
+    reviewer's fix and the ones that stay wrong become None (callers then reuse a good neighbour or stock footage)."""
+    first = images(prompts, width, height, out_dir)
+    attempt = iter(range(1, 10))
+
+    def regenerate(idx: list[int], new_prompts: list[str]) -> list[Path | None]:
+        return images(new_prompts, width, height, out_dir / f"retry{next(attempt)}")
+    return imgcheck.refine(first, narrations, prompts, regenerate)
 
 
 def animate(items: list[dict], out_dir: Path) -> dict[str, Path]:

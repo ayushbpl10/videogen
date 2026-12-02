@@ -203,6 +203,8 @@ Nothing is published without passing a review that is designed to protect religi
 4. After you have looked at a held video yourself, publish it with `python -m videogen release <folder name>`.
 5. If the reviewer cannot be reached, the run fails and retries later instead of publishing unreviewed content (`SAFETY_FAIL_OPEN=true` changes that).
 
+**Pictures are checked too.** A vision model (Gemini, with an OpenRouter free model as backup) looks at every generated illustration next to its narration line and the characters' traditional looks, and scores it 0-10. Anything below `IMAGE_MIN_SCORE` (7) is redrawn once using the reviewer's correction; an image that is still wrong (below 4) is dropped and a good neighbouring picture or stock footage is used instead. The **Performance** tab shows how many images were right first time, redrawn and dropped. Redraws use extra free image budget; turn the check off with `IMAGE_CHECK=false`.
+
 Every description and caption also carries a disclaimer (English or Hindi) saying the retelling is AI-assisted, that traditions differ, and that no offence is intended. Characters are drawn from a built-in library of Ramayana, Mahabharata and Puranic figures so that they look the same, and traditional, in every scene. Switch the review off only for experiments (`SAFETY_REVIEW=false`).
 
 ## 10. Troubleshooting
