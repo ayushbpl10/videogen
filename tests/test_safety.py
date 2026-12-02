@@ -270,7 +270,7 @@ def test_cli_reports_held_and_release(env, monkeypatch, capsys):
     from videogen import cli
     monkeypatch.setattr(cli.pipeline, "run_once", lambda *a, **k: {"held": ["why"], "archive": "/x/held/f"})
     a = argparse.Namespace(category=None, topic=None, format=None, visuals=None, platform=None, archetype=None, pacing=None,
-                           voice=None, no_music=False, direction=None, upload=None, no_upload=False)
+                           voice=None, no_music=False, direction=None, upload=None, no_upload=False, language=None)
     cli.cmd_run(a)
     assert "HELD for human review" in capsys.readouterr().out
     monkeypatch.setattr(cli.pipeline, "release", lambda n: {"folder": "/lib/" + n, "done": {"youtube": "Y"}})

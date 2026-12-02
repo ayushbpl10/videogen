@@ -54,7 +54,7 @@ def test_guide_stays_in_sync_with_the_product():
     text = dashboard.GUIDE_PATH.read_text(encoding="utf-8")
     for tab_name in (t for _, t in dashboard.PAGES):
         assert re.search(rf"\*\*{tab_name}\*\*", text), f"guide does not describe the {tab_name} tab"
-    commands = {"serve", "run", "list", "stats", "check", "auth-youtube", "dashboard"}
+    commands = {"serve", "run", "list", "stats", "check", "auth-youtube", "dashboard", "release"}
     sys.argv = ["videogen", "list"]
     import argparse
     seen = set()

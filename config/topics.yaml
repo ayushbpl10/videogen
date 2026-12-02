@@ -22,6 +22,8 @@
 #   hashtags:  extra hashtags always added
 #   format:    short (default, 9:16 Shorts/Reels) | long (16:9 documentary, YouTube only, 6-15 min, see LONGFORM_* in .env)
 #              A long video also queues 3 Shorts built from its best chapters, linking back to it.
+#   languages: [en, hi]  languages to make for each topic; the first is made now, the rest follow the same day
+#              (en = OpenReels + Kokoro, hi = Hindi narration by Gemini TTS; long-form is English only)
 #   cta:       send (default; "send this to someone who..." - sends are Instagram's top signal for new reach)
 #              | comment | follow | none
 #   instagram_trial: true publishes a Trial Reel (non-followers first, auto-graduates if it performs)

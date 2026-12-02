@@ -246,6 +246,10 @@ def _find_run_dir(out_dir: Path) -> Path:
 
 
 def generate_video(job: Job, work_root: Path) -> Result:
+    if job.language != "en":                     # OpenReels is English only; Hindi etc. use our own renderer
+        from . import nativeshort
+
+        return nativeshort.generate(job, work_root)
     try:
         return _generate(job, work_root, None)
     except Exception as e:

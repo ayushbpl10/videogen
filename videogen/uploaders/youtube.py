@@ -78,6 +78,8 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
             "description": description[:5000],
             "tags": meta.hashtags[:15],
             "categoryId": os.getenv("YOUTUBE_CATEGORY_ID", "27"),
+            "defaultLanguage": meta.language,
+            "defaultAudioLanguage": meta.language,
         },
         "status": {
             "privacyStatus": os.getenv("YOUTUBE_PRIVACY", "public"),

@@ -154,6 +154,19 @@ def _produce(job: Job, runs: Path):
     return video, meta, hook, duration, opts, queue_after, style
 
 
+def _variants(job: Job, entry: Any) -> list[dict[str, Any]]:
+    """Queue items for the other languages of a topic. A variant itself never fans out again."""
+    base = {"topic": entry} if isinstance(entry, str) else dict(entry)
+    return [{"category": job.category, "sameday": True, "entry": {**base, "language": lang, "languages": [lang]}}
+            for lang in job.languages if lang != job.language]
+
+
+def sameday_pending() -> bool:
+    """True when the next queued item is another language of the topic just made (to be produced right away)."""
+    q = State(data_dir() / "state.json").data.get("queue") or []
+    return bool(q and q[0].get("sameday"))
+
+
 def _hold(state: State, job: Job, reasons: list[str], video: Path | None, meta: Any) -> dict[str, Any]:
     """Keep a blocked video (if one was rendered) in library/held for human review; nothing is uploaded."""
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -269,6 +282,7 @@ def _run_once(
             "style": style,
             "hook": hook,
             "duration": duration,
+            "variants": _variants(job, entry),
         }
         if from_file:
             state.mark_used(job.category, job.topic)
@@ -290,6 +304,9 @@ def _run_once(
             item["entry"]["link"] = f"https://youtu.be/{yt_id}"
         state.data.setdefault("queue", []).extend(pending["queue_after"])
         log.info("queued %d derived short(s)", len(pending["queue_after"]))
+    if pending.get("variants"):                  # the same topic in the other language(s), made later today
+        state.data["queue"] = pending["variants"] + state.data.get("queue", [])
+        log.info("queued %d language variant(s) for today", len(pending["variants"]))
     if pending.get("archive"):
         meta_path = Path(pending["archive"]) / "meta.json"
         if meta_path.exists():

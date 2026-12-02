@@ -84,7 +84,7 @@ def test_cmd_run_builds_overrides(monkeypatch, capsys):
     monkeypatch.setattr(cli.pipeline, "run_once", lambda f, c, t, o, upload: got.update(c=c, t=t, o=o, up=upload) or
                         {"video": "v.mp4", "archive": "lib/x", "done": {"youtube": "ID"}})
     a = argparse.Namespace(category="a", topic=None, format="long", visuals="ai", platform="youtube", archetype=None,
-                           pacing=None, voice="v", no_music=True, direction="d", upload="youtube,instagram", no_upload=True)
+                           pacing=None, voice="v", no_music=True, direction="d", upload="youtube,instagram", no_upload=True, language=None)
     cli.cmd_run(a)
     assert got["o"]["music"] is False and got["o"]["upload"] == ["youtube", "instagram"] and got["up"] is False
     assert "video: v.mp4" in capsys.readouterr().out

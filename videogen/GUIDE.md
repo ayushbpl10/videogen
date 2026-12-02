@@ -135,6 +135,7 @@ Check the rotation any time with `python -m videogen list`.
 | `check` | test the YouTube and Instagram credentials |
 | `auth-youtube` | one-time OAuth to obtain the YouTube refresh token |
 | `dashboard` | serve only the dashboard |
+| `release` | upload a video that was held for review, after you checked it |
 
 Where things are saved (`DATA_DIR`, `/data` in Docker, `C:\videogen\data` on Windows):
 
@@ -178,7 +179,33 @@ With `visuals: ai` each scene gets an illustration. The system tries providers i
 
 Shorts use Cloudflare only, because OpenReels asks for one image at a time; scenes beyond the day's budget become stock footage.
 
-## 8. Troubleshooting
+## 8. English and Hindi
+
+Every topic can be made in more than one language. Set `languages` per topic, per category or in `defaults`:
+
+```yaml
+defaults:
+  languages: [en, hi]     # the first one is made now, the others follow the same day
+```
+
+- **English** Shorts use OpenReels (Kokoro voice). **Hindi** Shorts use videogen's own renderer: the script is written in Devanagari, narrated by Gemini TTS (free tier, uses `GOOGLE_API_KEY`), illustrated like every other video, and captioned with burned-in Devanagari captions using the bundled Noto Sans Devanagari font.
+- The Hindi video is a separate upload with Hindi title, description and tags, and YouTube is told its language. Long-form videos are English only for now.
+- Pick the Hindi voice with `GEMINI_TTS_VOICE` (Charon, Orus, Fenrir, Puck, Kore, Leda, Aoede, Sulafat). Gemini TTS has its own small daily quota; when it is used up the video fails and is retried on the next attempt, so keep an eye on the **Providers** tab.
+- Try it by hand: `python -m videogen run --category ramayana --language hi --no-upload`, or `--language en,hi` for both.
+
+## 9. Safety review and the disclaimer
+
+Nothing is published without passing a review that is designed to protect religious sentiments:
+
+1. **Rules** catch hateful, mocking, indecent, political or gory wording in English and Hindi.
+2. **An AI reviewer** reads the narration, the image ideas, the title and the description. It checks respect, accuracy against the traditional tellings (for example it caught a draft that distorted the Yaksha story), caste or community stereotypes and miracle claims.
+3. A flagged line is **rewritten once** and checked again. If it still fails, or the problem is hateful or indecent wording, the video is **held**: it is saved under `library/held/`, nothing is uploaded, and the **Work done** tab and the `list` command show why.
+4. After you have looked at a held video yourself, publish it with `python -m videogen release <folder name>`.
+5. If the reviewer cannot be reached, the run fails and retries later instead of publishing unreviewed content (`SAFETY_FAIL_OPEN=true` changes that).
+
+Every description and caption also carries a disclaimer (English or Hindi) saying the retelling is AI-assisted, that traditions differ, and that no offence is intended. Characters are drawn from a built-in library of Ramayana, Mahabharata and Puranic figures so that they look the same, and traditional, in every scene. Switch the review off only for experiments (`SAFETY_REVIEW=false`).
+
+## 10. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
@@ -189,6 +216,8 @@ Shorts use Cloudflare only, because OpenReels asks for one image at a time; scen
 | Google error `redirect_uri_mismatch` | Add `http://localhost:8080/` to the OAuth client's redirect URIs and wait a few minutes. |
 | `400 malformed request` when opening the auth link | The long link was cut when copied. Use the link as printed, on one line. |
 | YouTube auth stops working after 7 days | The app is still in Testing. Publish it and run `auth-youtube` again. |
+| A video is in **Held for review** | The safety review stopped it; read the reason on the **Work done** tab, check the video, then `release` it or delete the folder. |
+| Hindi video fails at narration | Gemini TTS quota or `GOOGLE_API_KEY` missing; it retries on the next attempt. |
 | Uploaded video is Private | YouTube locks unaudited API projects to private; change it in Studio. |
 | Kaggle job fails: "no_internet" | The Kaggle account is not phone-verified. Verify it in Settings; Kaggle is skipped for the rest of that day. |
 | Kaggle push returns 400 | The pushed script was too large; keep inputs small (already handled for motion clips). |
@@ -200,7 +229,7 @@ Shorts use Cloudflare only, because OpenReels asks for one image at a time; scen
 
 For anything else, look at the **System** tab log, `events.jsonl` (the **Work done** activity table) and the full log (`docker compose logs` or `C:\videogen\logs\videogen.log`).
 
-## 9. Maintenance and safety
+## 11. Maintenance and safety
 
 - **Updating.** Docker: `git pull && docker compose up -d --build`. Windows: pull the repository and run `deploy\windows\install.ps1` again; it keeps `.env`, `topics.yaml` and `data`.
 - **Backups.** Copy `.env`, `topics.yaml` and `data/state.json` and `data/library`.
@@ -208,7 +237,7 @@ For anything else, look at the **System** tab log, `events.jsonl` (the **Work do
 - **Content.** Narration is AI-generated and fact-checked against sources, but you are responsible for what is published. Review the first videos, especially names and religious or historical details. YouTube's AI disclosure label is on by default (`YOUTUBE_SYNTHETIC_DISCLOSURE`). Keep `image_style` respectful for sacred subjects.
 - **Terms.** Pixabay and Pexels footage is credited in descriptions. Free tiers can change; re-check limits occasionally.
 
-## 10. For developers
+## 12. For developers
 
 | Path | Role |
 |---|---|

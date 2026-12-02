@@ -49,10 +49,16 @@ def _clean_tags(tags: list[str]) -> list[str]:
     return out
 
 
+LANG_NOTE = {"hi": ("Write the title, ig_hook and description in Hindi (Devanagari) and end the description with one English "
+                    "summary sentence for search. Hashtags: a mix of Hindi (Devanagari) and English tags.\n")}
+
+
 def fallback_metadata(job: Job, score: dict) -> Metadata:
     script = " ".join(s["script_line"] for s in score.get("scenes", []))
+    first = (score.get("scenes") or [{}])[0].get("script_line", "")
     return Metadata(
-        title=job.topic[:95],
+        title=(first if job.language != "en" and first else job.topic)[:95],
+        language=job.language,
         description=script[:400],
         hashtags=_clean_tags(["shorts", "reels", job.category, *job.hashtags]),
     )
@@ -168,7 +174,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         '{"title": "<=60 chars for YouTube Shorts: put the hook in the title, curiosity-driven, never promise something the video does not deliver", '
         '"ig_hook": "first line of the Instagram caption, <=90 chars, different wording from the title, makes people want to watch", '
         '"description": "2-3 sentences, <=350 chars", "hashtags": ["6-10 relevant tags without #"]}\n\n'
-        f"Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
+        f"{LANG_NOTE.get(job.language, '')}Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
     )
     try:
         data = extract_json(chat(prompt, light=True))
@@ -177,6 +183,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],
             description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
             hashtags=_clean_tags(["shorts", "reels", *data.get("hashtags", []), *job.hashtags]),
+            language=job.language,
         ), job)
     except Exception as e:  # metadata must never block an upload
         log.warning("LLM metadata failed (%s); using fallback", e)

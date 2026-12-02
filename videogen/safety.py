@@ -11,7 +11,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from . import events
+from . import events, status
 from . import metadata as md
 
 log = logging.getLogger("videogen.safety")
@@ -129,6 +129,7 @@ def vet(texts: list[str], topic: str, language: str = "en", label: str = "script
     """Return the texts, with flagged ones rewritten, or raise ContentBlocked. Bypassed when SAFETY_REVIEW=false."""
     if not enabled():
         return texts
+    status.set_stage("safety")
     texts = list(texts)
     for attempt in range(int(os.getenv("SAFETY_FIX_ROUNDS", "2")) + 1):
         report = review(texts, topic, language)

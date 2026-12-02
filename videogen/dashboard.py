@@ -50,7 +50,7 @@ PAGES = [("overview", "Overview"), ("workflow", "Workflow"), ("work", "Work done
 # live stage (status.py / pipeline) -> workflow nodes to highlight
 STAGE_NODES = {"topic": ["topic"], "research": ["script"], "script": ["script"], "generating": ["script", "voice", "visuals", "render"],
                "voice": ["voice"], "visuals": ["visuals"], "render": ["render"], "produce": ["voice", "visuals", "render"],
-               "postprocess": ["post"], "metadata": ["meta"], "uploading": ["upload"], "archive": ["archive"]}
+               "postprocess": ["post"], "metadata": ["meta"], "uploading": ["upload"], "archive": ["archive"], "safety": ["safety"]}
 
 
 def _data() -> Path:
@@ -153,7 +153,8 @@ def _workflow(creds: dict[str, bool]) -> list[dict]:
     return [
         {"id": "topic", "label": "Pick topic", "sub": "rotation + analytics chooser"},
         {"id": "script", "label": "Research & script", "sub": "Groq to Gemini, fact-check"},
-        {"id": "voice", "label": "Narration", "sub": "Kokoro TTS (local)"},
+        {"id": "safety", "label": "Safety review", "sub": "rules + LLM, hold if unsure"},
+        {"id": "voice", "label": "Narration", "sub": "Kokoro (EN) / Gemini TTS (HI)"},
         {"id": "visuals", "label": "Visuals", "sub": " > ".join(order + ["stock"])},
         {"id": "render", "label": "Render", "sub": "Remotion / ffmpeg, captions, music"},
         {"id": "post", "label": "Post-process", "sub": "trim, H.264, compliance"},
@@ -283,7 +284,7 @@ def _video_rows(videos: list[dict]) -> list[list[str]]:
                  if v.get("video") else "")
         thumb = f'<img width="120" src="/media/{E(v["dir"])}/thumbnail.jpg">' if v.get("thumbnail") else ""
         rows.append([media or thumb, f'<b>{E(v.get("title", ""))}</b><br><small>{E(v.get("topic", ""))} &middot; '
-                     f'{E(v.get("category", ""))} &middot; {E(v.get("format", "short"))}</small>',
+                     f'{E(v.get("category", ""))} &middot; {E(v.get("format", "short"))} &middot; {E(v.get("language", "en"))}</small>',
                      E(str(v.get("created", ""))[:16]), f'{v["size_mb"]} MB', " ".join(links) or "<small>not uploaded</small>"])
     return rows
 
@@ -318,8 +319,8 @@ def page_workflow(d: dict) -> str:
     w, h, gx, gy = 168, 62, 26, 60
     pos = {}
     for i, n in enumerate(nodes):
-        row, col = divmod(i, 5)
-        col = col if row == 0 else 4 - col                       # second row runs right-to-left (snake)
+        row, col = divmod(i, 6)
+        col = col if row == 0 else 5 - col                       # second row runs right-to-left (snake)
         pos[n["id"]] = (20 + col * (w + gx), 20 + row * (h + gy))
     marks = '<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#789"/></marker></defs>'
     arrows = ""
@@ -340,7 +341,7 @@ def page_workflow(d: dict) -> str:
         boxes += (f'<g class="{cls}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="9"/>'
                   f'<text x="{x + w // 2}" y="{y + 25}" class="t">{E(n["label"])}</text>'
                   f'<text x="{x + w // 2}" y="{y + 45}" class="s">{E(n["sub"][:30])}</text></g>')
-    svg = f'<svg viewBox="0 0 {20 + 5 * (w + gx)} {20 + 2 * (h + gy) + 20}" class="flow">{marks}{arrows}{boxes}</svg>'
+    svg = f'<svg viewBox="0 0 {20 + 6 * (w + gx)} {20 + 2 * (h + gy) + 20}" class="flow">{marks}{arrows}{boxes}</svg>'
     stage = d["live"].get("stage", "idle")
     legend = (f"<p><small>Live stage: <b>{E(stage)}</b>. Highlighted boxes are running now. A Short's voice, visuals and render "
               "run together inside OpenReels; long-form runs them one by one.</small></p>")
@@ -348,6 +349,7 @@ def page_workflow(d: dict) -> str:
         [E(n["label"]), E(desc), E(n["sub"])] for n, desc in zip(nodes, (
             "Next topic from the rotation (or the analytics chooser's style pick).",
             "Researches the topic, writes the script and fact-checks every claim against sources.",
+            "Checks script, image ideas and text for anything disrespectful; rewrites once, otherwise holds the video for you.",
             "Synthesises each line with the local Kokoro voice.",
             "Generates an illustration per scene; stock footage fills gaps; Kaggle adds motion clips (long-form).",
             "Assembles voice, visuals, captions and music into the video.",

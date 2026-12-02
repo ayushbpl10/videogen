@@ -37,6 +37,10 @@ def _run_with_retries() -> None:
     for attempt in range(retries + 1):
         try:
             pipeline.run_once(_topics_file())
+            for _ in range(int(os.getenv("MAX_LANGUAGE_VARIANTS", "3"))):
+                if not pipeline.sameday_pending():
+                    break
+                pipeline.run_once(_topics_file())
             return
         except Exception:
             log.exception("daily run failed (attempt %d/%d)", attempt + 1, retries + 1)
@@ -69,6 +73,7 @@ def cmd_run(a: argparse.Namespace) -> None:
         "visuals": a.visuals, "platform": a.platform, "archetype": a.archetype, "pacing": a.pacing,
         "voice": a.voice, "music": False if a.no_music else None,
         "upload": a.upload.split(",") if a.upload else None, "direction": a.direction, "format": a.format,
+        "language": a.language.split(",")[0] if a.language else None, "languages": a.language.split(",") if a.language else None,
     }
     res = pipeline.run_once(_topics_file(), a.category, a.topic, overrides, upload=not a.no_upload)
     if res.get("held"):
@@ -141,6 +146,7 @@ def main() -> None:
     r.add_argument("--topic", help="ad-hoc topic (not taken from topics file)")
     r.add_argument("--format", choices=["short", "long"], help="long = 16:9 documentary (YouTube only)")
     r.add_argument("--visuals", choices=["stock", "mixed", "ai"])
+    r.add_argument("--language", help="en, hi, or a comma list such as en,hi (first = made now, the rest follow today)")
     r.add_argument("--platform", choices=["youtube", "instagram", "tiktok"])
     r.add_argument("--archetype")
     r.add_argument("--pacing", choices=["fast", "moderate", "cinematic"])
