@@ -34,6 +34,9 @@ def _topics_file() -> str:
 
 def _run_with_retries() -> None:
     retries, delay = int(os.getenv("MAX_RETRIES", "2")), int(os.getenv("RETRY_DELAY_MINUTES", "30"))
+    if not pipeline.due():
+        log.info("skipping today: videos are made every %s days", os.getenv("RUN_EVERY_DAYS"))
+        return
     for attempt in range(retries + 1):
         try:
             pipeline.run_once(_topics_file())

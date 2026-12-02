@@ -62,10 +62,8 @@ def test_ass_helpers(tmp_path):
 
 # ---------------- narration and images ----------------
 def test_tts_dispatch(monkeypatch, tmp_path):
-    monkeypatch.setattr(ns.gemini_tts, "synthesize", lambda t, v, d: ("gemini", v))
-    monkeypatch.setattr(ns.lf_voice, "synthesize", lambda t, v, d: ("kokoro", v))
-    assert ns._tts("hi", ["x"], "Charon", tmp_path) == ("gemini", "Charon")
-    assert ns._tts("en", ["x"], "af_heart", tmp_path) == ("kokoro", "af_heart")
+    monkeypatch.setattr(ns.lf_voice, "synthesize", lambda t, v, d: ["kokoro-audio"])
+    assert ns._tts("en", ["x"], "af_heart", tmp_path) == (["kokoro-audio"], "kokoro")
 
 
 def test_images_fill_gaps_with_nearest_and_fail_when_none(monkeypatch, tmp_path):
@@ -146,13 +144,13 @@ def test_generate_wires_every_stage(monkeypatch, tmp_path):
     monkeypatch.setattr(ns, "write_script", lambda job, src: ([Line("एक", "", "p1"), Line("दो", "", "p2")], "mood"))
     monkeypatch.setattr(ns.factcheck, "check", lambda texts, src, topic, kind: {1: "दो (सुधारा)"})
     monkeypatch.setattr(ns.safety, "vet", lambda texts, topic, lang, label: [t + "!" for t in texts])
-    monkeypatch.setattr(ns, "_tts", lambda lang, texts, voice, d: [tmp_path / "a.wav"] * len(texts))
+    monkeypatch.setattr(ns, "_tts", lambda lang, texts, voice, d: ([tmp_path / "a.wav"] * len(texts), "elevenlabs"))
     monkeypatch.setattr(ns, "_images", lambda job, lines, d: [tmp_path / "i.png"] * len(lines))
     monkeypatch.setattr(ns, "render_video", lambda lines, audio, images, mood, out, with_music: (tmp_path / "short.mp4", tmp_path / "v.wav", 4.0))
     monkeypatch.setattr(ns.postprocess, "finalize", lambda v, a: (v, ["fps 10"]))
     res = ns.generate(hindi_job(), tmp_path)
     assert [s["script_line"] for s in res.score["scenes"]] == ["एक!", "दो (सुधारा)!"] and res.score["scenes"][0]["visual_prompt"] == "p1!"
-    assert res.score["language"] == "hi" and res.video == tmp_path / "short.mp4"
+    assert res.score["language"] == "hi" and res.score["tts"] == "elevenlabs" and res.video == tmp_path / "short.mp4"
     assert stages == ["research", "script", "voice", "visuals", "render", "postprocess"]
 
 

@@ -8,7 +8,7 @@ import os
 import time
 from pathlib import Path
 
-from . import characters, factcheck, gemini_tts, postprocess, safety, status
+from . import characters, elevenlabs_tts, factcheck, gemini_tts, postprocess, safety, status
 from . import metadata as md
 from .genvis import chain
 from .longform import render as lf_render
@@ -92,10 +92,24 @@ def _fpath(p: Path) -> str:
     return str(p).replace("\\", "/").replace(":", r"\:")
 
 
-def _tts(language: str, texts: list[str], voice: str, out_dir: Path) -> list[Path]:
-    if language == "hi":
-        return gemini_tts.synthesize(texts, voice, out_dir)
-    return lf_voice.synthesize(texts, voice, out_dir)
+def _tts(language: str, texts: list[str], voice: str, out_dir: Path) -> tuple[list[Path], str]:
+    """Narration and the name of the provider that made it. Hindi tries HINDI_TTS in order (default ElevenLabs, then
+    Gemini); a provider that is not configured, out of credits or failing is skipped."""
+    if language != "hi":
+        return lf_voice.synthesize(texts, voice, out_dir), "kokoro"
+    providers = {"elevenlabs": (elevenlabs_tts.configured, elevenlabs_tts.synthesize),
+                 "gemini": (gemini_tts.configured, gemini_tts.synthesize)}
+    last: Exception | None = None
+    for name in [p.strip() for p in os.getenv("HINDI_TTS", "elevenlabs,gemini").split(",")]:
+        configured, synth = providers.get(name, (lambda: False, None))
+        if not configured():
+            continue
+        try:
+            return synth(texts, voice, out_dir), name
+        except Exception as e:
+            log.warning("%s narration failed (%s); trying the next provider", name, e)
+            last = e
+    raise RuntimeError(f"no Hindi narration provider worked: {last or 'none configured (ELEVENLABS_API_KEY / GOOGLE_API_KEY)'}")
 
 
 def _images(job, lines: list[Line], out_dir: Path) -> list[Path]:
@@ -160,7 +174,7 @@ def generate(job, work_root: Path):
     for ln, text, prompt in zip(lines, vetted[:n], vetted[n:]):
         ln.text, ln.image_prompt = text, prompt
     status.set_stage("voice")
-    audio = _tts(job.language, [ln.text for ln in lines], job.voice, out / "tts")
+    audio, tts = _tts(job.language, [ln.text for ln in lines], job.voice, out / "tts")
     status.set_stage("visuals")
     images = _images(job, lines, out / "img")
     status.set_stage("render")
@@ -169,6 +183,6 @@ def generate(job, work_root: Path):
     final, issues = postprocess.finalize(video, voice_wav)
     for issue in issues:
         log.warning("compliance: %s", issue)
-    score = {"language": job.language, "music_mood": mood,
+    score = {"language": job.language, "music_mood": mood, "tts": tts,
              "scenes": [{"script_line": ln.text, "visual_prompt": ln.image_prompt} for ln in lines]}
     return Result(video=final, score=score, run_dir=out)

@@ -29,6 +29,15 @@ $data = Join-Path $InstallDir "data"
 $logs = Join-Path $InstallDir "logs"
 New-Item -ItemType Directory -Force $InstallDir, $bin, $data, $logs | Out-Null
 
+Step "Back up config (it is never overwritten by an upgrade)"
+$backup = Join-Path $InstallDir ("backup\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+New-Item -ItemType Directory -Force $backup | Out-Null
+foreach ($f in @(".env", "topics.yaml", "data\settings.json", "data\state.json", "data\genvis_usage.json")) {
+  $src = Join-Path $InstallDir $f
+  if (Test-Path $src) { Copy-Item $src (Join-Path $backup ($f -replace "[\\/]", "_")) -Force }
+}
+Get-ChildItem (Join-Path $InstallDir "backup") -Directory | Sort-Object Name -Descending | Select-Object -Skip 10 | Remove-Item -Recurse -Force
+
 Step "Sync videogen code to $app"
 New-Item -ItemType Directory -Force $app | Out-Null
 robocopy $SourceDir $app /MIR /XD .git data output __pycache__ .venv .pytest_cache tests /XF .env /NFL /NDL /NJH /NJS | Out-Null

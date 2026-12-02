@@ -76,12 +76,19 @@ def _library() -> list[dict]:
 
 
 def _next_run() -> str | None:
+    """Next scheduled run; with RUN_EVERY_DAYS=N it is the first fire time at least N days after the last video."""
     from apscheduler.triggers.cron import CronTrigger
 
     tz = os.getenv("TZ", "UTC")
     try:
         trig = CronTrigger.from_crontab(os.getenv("SCHEDULE_CRON", "0 9 * * *"), timezone=tz)
-        nxt = trig.get_next_fire_time(None, datetime.now(trig.timezone))
+        base = datetime.now(trig.timezone)
+        every = int(os.getenv("RUN_EVERY_DAYS", "1"))
+        made = [h["created"][:10] for h in State(_data() / "state.json").data["history"] if h.get("created")]
+        if every > 1 and made:
+            earliest = datetime.fromisoformat(max(made)).replace(tzinfo=trig.timezone) + timedelta(days=every)
+            base = max(base, earliest.replace(hour=0, minute=0, second=0) - timedelta(seconds=1))
+        nxt = trig.get_next_fire_time(None, base)
         return nxt.strftime("%Y-%m-%d %H:%M %Z") if nxt else None
     except Exception:
         return None
@@ -154,7 +161,7 @@ def _workflow(creds: dict[str, bool]) -> list[dict]:
         {"id": "topic", "label": "Pick topic", "sub": "rotation + analytics chooser"},
         {"id": "script", "label": "Research & script", "sub": "Groq to Gemini, fact-check"},
         {"id": "safety", "label": "Safety review", "sub": "rules + LLM, hold if unsure"},
-        {"id": "voice", "label": "Narration", "sub": "Kokoro (EN) / Gemini TTS (HI)"},
+        {"id": "voice", "label": "Narration", "sub": "Kokoro EN, ElevenLabs HI"},
         {"id": "visuals", "label": "Visuals", "sub": " > ".join(order + ["stock"])},
         {"id": "render", "label": "Render", "sub": "Remotion / ffmpeg, captions, music"},
         {"id": "post", "label": "Post-process", "sub": "trim, H.264, compliance"},
@@ -243,6 +250,10 @@ def collect() -> dict:
 E = html.escape
 
 
+def _clip(text: str, n: int = 26) -> str:
+    return text[:n] + "\u2026" if len(text) > n else text
+
+
 def _bar(cur: float, total: float, label: str = "") -> str:
     pct = 0 if not total else min(round(100 * cur / total), 100)
     cls = "hot" if pct >= 85 else ""
@@ -251,8 +262,8 @@ def _bar(cur: float, total: float, label: str = "") -> str:
 
 def _bars(values: list[tuple[str, float]], height: int = 60) -> str:
     top = max([v for _, v in values] + [1])
-    body = "".join(f'<rect x="{i * 22}" y="{height - 4 - (height - 8) * v / top:.1f}" width="18" '
-                   f'height="{max((height - 8) * v / top, 1):.1f}" rx="2"><title>{E(str(k))}: {v:g}</title></rect>'
+    body = "".join(f'<rect x="{i * 22 + 2}" y="{height - 4 - (height - 8) * v / top:.1f}" width="14" '
+                   f'height="{max((height - 8) * v / top, 1):.1f}" rx="4"><title>{E(str(k))}: {v:g}</title></rect>'
                    for i, (k, v) in enumerate(values))
     return f'<svg viewBox="0 0 {22 * max(len(values), 1)} {height}" class="chart">{body}</svg>'
 
@@ -292,7 +303,7 @@ def _video_rows(videos: list[dict]) -> list[list[str]]:
         thumb = f'<img width="120" src="/media/{E(v["dir"])}/thumbnail.jpg">' if v.get("thumbnail") else ""
         rows.append([media or thumb, f'<b>{E(v.get("title", ""))}</b><br><small>{E(v.get("topic", ""))} &middot; '
                      f'{E(v.get("category", ""))} &middot; {E(v.get("format", "short"))} &middot; {E(v.get("language", "en"))}</small>',
-                     E(str(v.get("created", ""))[:16]), f'{v["size_mb"]} MB', " ".join(links) or "<small>not uploaded</small>"])
+                     E(str(v.get("created", ""))[:16].replace("T", " ")), f'{v["size_mb"]} MB', " ".join(links) or "<small>not uploaded</small>"])
     return rows
 
 
@@ -314,7 +325,9 @@ def page_overview(d: dict) -> str:
                     ("Library", f'{k["library_mb"]} MB'), ("Disk free", f'{k["disk_free_gb"]} GB')])
     now = (f'<b>{E(str(live.get("stage")))}</b> {E(str(live.get("topic", "")))} ({E(str(live.get("category", "")))})'
            if live.get("stage", "idle") != "idle" else "idle, waiting for the next scheduled run")
-    return (_section("Right now", f"<p>{now}</p><p><small>next run: {E(str(d['next_run']))} &middot; pending uploads: {d['pending']}</small></p>")
+    active = set(STAGE_NODES.get(live.get("stage", "idle"), []))
+    strip = '<div class="strip">' + "".join(f'<span class="step{" on" if n["id"] in active else ""}">{E(n["label"])}</span>' for n in d["workflow"]) + "</div>"
+    return (_section("Right now", f'<div class="hero"><div>{now}</div><small>{"uploads waiting to be retried" if d["pending"] else "no uploads waiting"}</small></div>{strip}')
             + _section("Overview", cards) + _section("Videos per day (14 days)", _bars(d["per_day"]))
             + _section("Alerts", f"<ul>{alert_html}</ul>")
             + _section("Latest videos", _table(["", "Title", "Created", "Size", "Links"], _video_rows(d["videos"][:3]))))
@@ -347,7 +360,7 @@ def page_workflow(d: dict) -> str:
         cls = "node active" if n["id"] in active else "node"
         boxes += (f'<g class="{cls}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="9"/>'
                   f'<text x="{x + w // 2}" y="{y + 25}" class="t">{E(n["label"])}</text>'
-                  f'<text x="{x + w // 2}" y="{y + 45}" class="s">{E(n["sub"][:30])}</text></g>')
+                  f'<text x="{x + w // 2}" y="{y + 45}" class="s">{E(_clip(n["sub"]))}</text><title>{E(n["sub"])}</title></g>')
     svg = f'<svg viewBox="0 0 {20 + 6 * (w + gx)} {20 + 2 * (h + gy) + 20}" class="flow">{marks}{arrows}{boxes}</svg>'
     stage = d["live"].get("stage", "idle")
     legend = (f"<p><small>Live stage: <b>{E(stage)}</b>. Highlighted boxes are running now. A Short's voice, visuals and render "
@@ -357,7 +370,7 @@ def page_workflow(d: dict) -> str:
             "Next topic from the rotation (or the analytics chooser's style pick).",
             "Researches the topic, writes the script and fact-checks every claim against sources.",
             "Checks script, image ideas and text for anything disrespectful; rewrites once, otherwise holds the video for you.",
-            "Synthesises each line with the local Kokoro voice.",
+            "Synthesises each line: Kokoro (English, local) or ElevenLabs / Gemini TTS (Hindi).",
             "Generates an illustration per scene; stock footage fills gaps; Kaggle adds motion clips (long-form).",
             "Assembles voice, visuals, captions and music into the video.",
             "Trims dead air, fixes pixel format, checks platform compliance.",
@@ -371,7 +384,7 @@ def page_workflow(d: dict) -> str:
 def _held_section(d: dict) -> str:
     if not d["held"]:
         return _section("Held for review", "<p><small>nothing is being held: every video passed the content review</small></p>")
-    rows = [[E(h["topic"]), E(h.get("language", "en")), E("; ".join(h["reasons"])[:300]), E(h["when"][:16]),
+    rows = [[E(h["topic"]), E(h.get("language", "en")), E("; ".join(h["reasons"])[:300]), E(h["when"][:16].replace("T", " ")),
              f"<code>videogen release {E(Path(h['folder']).name)}</code>" if h.get("folder") else "<small>blocked before rendering</small>"]
             for h in d["held"]]
     return _section("Held for review (not uploaded)", _table(["Topic", "Lang", "Why", "When", "Publish after checking"], rows))
@@ -485,42 +498,83 @@ def page_guide(d: dict) -> str:
 
 RENDERERS = {"overview": page_overview, "workflow": page_workflow, "work": page_work, "performance": page_performance,
              "providers": page_providers, "settings": page_settings, "system": page_system, "guide": page_guide}
-CSS = """body{font:14px system-ui,sans-serif;margin:0;background:#0f1419;color:#e6e6e6}header{padding:14px 24px;background:#161c24}
-h1{margin:0 0 6px;font-size:20px}nav{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}nav a{padding:6px 14px;border-radius:6px 6px 0 0;color:#9ab;text-decoration:none;background:#1d2530}
-nav a.on{background:#0f1419;color:#fff;border-bottom:2px solid #4a9}main{padding:16px 24px;display:grid;gap:16px}section{background:#161c24;border-radius:10px;padding:14px 18px}
-h2{margin:0 0 10px;font-size:15px;color:#9ab}h3{margin:12px 0 4px;font-size:13px;color:#9ab}.cards{display:flex;flex-wrap:wrap;gap:10px}
-.card{background:#1d2530;border-radius:8px;padding:10px 16px;min-width:110px}.card b{display:block;font-size:20px}.card span{color:#9ab}
-table{width:100%;border-collapse:collapse}td,th{padding:5px 8px;text-align:left;border-bottom:1px solid #243;vertical-align:top}small{color:#9ab}
-.pill{display:inline-block;padding:3px 12px;border-radius:12px;background:#456}.pill.busy{background:#2a6}
-.bar{height:8px;background:#243;border-radius:4px;overflow:hidden;width:180px;display:inline-block}.bar span{display:block;height:100%;background:#4a9}.bar.hot span{background:#d85}
-.chart rect{fill:#4a9}.chart{max-width:520px;width:100%}.spark{max-width:520px;width:100%;background:#1d2530;border-radius:6px}.spark polyline{stroke:#7cf}
-.ok:before{content:"\\2713 ";color:#4c8}.no:before{content:"\\2717 ";color:#e66}ul{margin:0;padding-left:18px}.warn{color:#fb6}.okline{color:#8e8}
-.upload_failed,.run_failed{color:#f88}.upload_ok,.run_finished{color:#8e8}pre{margin:0;white-space:pre-wrap;font-size:12px;color:#bcd}a{color:#7cf}
-.flow{width:100%;max-width:1000px}.flow .node rect{fill:#1d2530;stroke:#345;stroke-width:1.5}.flow .node.active rect{fill:#1d4a3a;stroke:#4c8;stroke-width:3;animation:p 1.2s infinite}
-.flow .t{fill:#e6e6e6;font-size:13px;font-weight:600;text-anchor:middle}.flow .s{fill:#9ab;font-size:10.5px;text-anchor:middle}.flow line,.flow path{stroke:#789;stroke-width:2;fill:none}
-.flow .loop{stroke-dasharray:6 4;stroke:#6a8}.flow .lbl{fill:#6a8;font-size:11px;text-anchor:middle}@keyframes p{50%{stroke-opacity:.4}}
-input,select{background:#1d2530;color:#e6e6e6;border:1px solid #345;border-radius:4px;padding:5px 8px;min-width:200px}button{background:#2a6;color:#fff;border:0;border-radius:6px;padding:8px 18px;cursor:pointer}
-.guide{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start}.guide aside{position:sticky;top:8px;background:#161c24;border-radius:10px;padding:12px 16px}
-.guide aside ul{list-style:none;padding:0;margin:8px 0 0}.guide aside li{padding:3px 0}.guide article{background:#161c24;border-radius:10px;padding:8px 26px 20px;max-width:980px;line-height:1.55}
-.guide h1{font-size:24px}.guide h2{font-size:18px;color:#cde;margin-top:28px;border-bottom:1px solid #243;padding-bottom:4px}.guide h3{font-size:15px;color:#bcd}
-.guide pre{background:#0b0f14;border-radius:8px;padding:10px 14px;overflow-x:auto}.guide code{background:#1d2530;border-radius:4px;padding:1px 5px;font-size:12.5px}.guide pre code{background:none;padding:0}
-@media(max-width:800px){.guide{grid-template-columns:1fr}}
-.badge{font-size:10px;background:#543;border-radius:8px;padding:1px 7px}.badge.ov{background:#354}"""
+CSS = """:root{--bg:#0a0f1e;--bg2:#0d1428;--panel:#121a30;--panel2:#18223d;--line:#222f50;--text:#e8edf8;--muted:#8e9bbd;--accent:#7b8cff;--accent2:#27d3a8;--warn:#f6bf4a;--bad:#ff6b7d;--shadow:0 8px 28px rgba(0,0,0,.35)}
+@media(prefers-color-scheme:light){:root{--bg:#f3f5fb;--bg2:#ffffff;--panel:#ffffff;--panel2:#f0f3fb;--line:#dde3f2;--text:#18213a;--muted:#667394;--accent:#4f5df0;--accent2:#0ea581;--warn:#b7791f;--bad:#d1384b;--shadow:0 6px 22px rgba(30,45,90,.10)}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 500px at 85% -10%,rgba(123,140,255,.14),transparent 60%),var(--bg);color:var(--text)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}small{color:var(--muted)}code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:22px 16px;background:var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 8px}.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#fff;font-size:17px;box-shadow:0 6px 18px rgba(123,140,255,.45)}
+.brand b{display:block;font-size:17px;letter-spacing:.2px}.brand small{font-size:11px}
+nav{display:flex;flex-direction:column;gap:3px}nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;color:var(--muted);font-weight:500;transition:.15s}
+nav a::before{content:attr(data-i);width:22px;height:22px;border-radius:7px;background:var(--panel2);display:grid;place-items:center;font-size:12px;color:var(--muted);transition:.15s}
+nav a:hover{background:var(--panel);color:var(--text);text-decoration:none}nav a.on{background:linear-gradient(90deg,rgba(123,140,255,.20),rgba(123,140,255,.04));color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+nav a.on::before{background:var(--accent);color:#fff}
+.live{margin-top:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px}.live .row{display:flex;align-items:center;gap:8px;font-weight:600}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}.busy .dot{background:var(--accent2);box-shadow:0 0 0 0 rgba(39,211,168,.6);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(39,211,168,0)}100%{box-shadow:0 0 0 0 rgba(39,211,168,0)}}
+.live small{display:block;margin-top:5px;line-height:1.35}
+.content{min-width:0}.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:26px 32px 6px}
+.top h1{margin:0;font-size:26px;letter-spacing:-.3px}.top small{font-size:12.5px}.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:12.5px;color:var(--muted)}.chip b{color:var(--text);font-weight:600}
+main{padding:14px 32px 40px;display:grid;gap:18px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px;box-shadow:var(--shadow)}
+h2{margin:0 0 14px;font-size:12px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:9px}h2::before{content:"";width:4px;height:14px;border-radius:2px;background:linear-gradient(var(--accent),var(--accent2))}
+h3{margin:14px 0 5px;font-size:13px;color:var(--muted)}p{margin:6px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:14px 16px;position:relative;overflow:hidden}.card::after{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(var(--accent),var(--accent2))}
+.card b{display:block;font-size:24px;font-weight:700;letter-spacing:-.4px}.card span{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.strip{display:flex;flex-wrap:wrap;gap:8px}.step{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-size:12.5px;font-weight:500}
+.step.on{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;box-shadow:0 4px 16px rgba(39,211,168,.35);animation:glow 1.6s infinite}@keyframes glow{50%{opacity:.78}}
+.hero{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.hero b{font-size:18px}
+table{width:100%;border-collapse:separate;border-spacing:0}th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}tbody tr:hover td{background:rgba(123,140,255,.06)}
+video,img{border-radius:9px;background:#000;display:block}
+.pill{display:inline-block;padding:3px 12px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:12px}.pill.busy{background:rgba(39,211,168,.15);border-color:var(--accent2);color:var(--accent2)}
+.bar{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;width:200px;display:inline-block;vertical-align:middle;border:1px solid var(--line)}.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:5px}.bar.hot span{background:linear-gradient(90deg,var(--warn),var(--bad))}
+.chart rect{fill:url(#g)}.chart{max-width:640px;width:100%;height:96px}.chart rect{fill:var(--accent)}.spark{max-width:560px;width:100%;background:var(--panel2);border-radius:10px}.spark polyline{stroke:var(--accent2)}
+.ok:before{content:"\\2713 ";color:var(--accent2);font-weight:700}.no:before{content:"\\2717 ";color:var(--bad);font-weight:700}ul{margin:0;padding-left:18px}.warn{color:var(--warn)}.okline{color:var(--accent2)}
+.upload_failed,.run_failed,.content_held,.run_held{color:var(--bad)}.upload_ok,.run_finished,.content_fixed{color:var(--accent2)}pre{margin:0;white-space:pre-wrap;font-size:12px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace}
+.flow{width:100%;max-width:1100px}.flow .node rect{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}.flow .node.active rect{fill:rgba(39,211,168,.16);stroke:var(--accent2);stroke-width:3;animation:p 1.2s infinite}
+.flow .t{fill:var(--text);font-size:13px;font-weight:600;text-anchor:middle}.flow .s{fill:var(--muted);font-size:10.5px;text-anchor:middle}.flow line,.flow path{stroke:var(--muted);stroke-width:2;fill:none;opacity:.7}
+.flow .loop{stroke-dasharray:6 4;stroke:var(--accent2)}.flow .lbl{fill:var(--accent2);font-size:11px;text-anchor:middle}@keyframes p{50%{stroke-opacity:.4}}
+input,select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 11px;min-width:220px;font:inherit}input:focus,select:focus{outline:2px solid var(--accent);border-color:transparent}
+button{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:0;border-radius:10px;padding:10px 22px;cursor:pointer;font-weight:600;box-shadow:0 6px 18px rgba(123,140,255,.35)}button:hover{filter:brightness(1.08)}
+.guide{display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px;align-items:start}.guide aside{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.guide aside ul{list-style:none;padding:0;margin:8px 0 0}.guide aside li{padding:4px 0}.guide article{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 30px 24px;max-width:1000px;line-height:1.65}
+.guide h1{font-size:26px}.guide h2{font-size:19px;text-transform:none;letter-spacing:0;color:var(--text);margin-top:30px;border-bottom:1px solid var(--line);padding-bottom:6px}.guide h2::before{display:none}.guide h3{font-size:15px;color:var(--text)}
+.guide pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 16px;overflow-x:auto;color:var(--text)}.guide code{background:var(--panel2);border-radius:5px;padding:1px 6px;font-size:12.5px}.guide pre code{background:none;padding:0}
+.badge{font-size:10px;background:rgba(246,191,74,.18);color:var(--warn);border-radius:8px;padding:1px 8px}.badge.ov{background:rgba(39,211,168,.16);color:var(--accent2)}
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}
+nav{flex-direction:row;overflow-x:auto;flex:1 1 100%;order:3}nav a{white-space:nowrap}.live{display:none}.top,main{padding-left:16px;padding-right:16px}.guide{grid-template-columns:1fr}}"""
+
+
+ICONS = {"overview": "\u25a6", "workflow": "\u21c4", "work": "\u25b6", "performance": "\u2197", "providers": "\u25c8",
+         "settings": "\u2699", "system": "\u2630", "guide": "?"}
 
 
 def render_page(name: str, d: dict) -> str:
     live = d["live"]
     busy = live.get("stage", "idle") != "idle"
-    detail = " ".join(E(str(live[x])) for x in ("category", "topic", "format", "target") if live.get(x))
-    nav = "".join(f'<a href="/{"" if k == "overview" else k}" class="{"on" if k == name else ""}">{E(t)}</a>' for k, t in PAGES)
+    stage = E(str(live.get("stage", "idle")))
+    detail = " &middot; ".join(E(str(live[x])) for x in ("category", "topic", "format", "target") if live.get(x))
+    nav = "".join(f'<a href="/{"" if k == "overview" else k}" data-i="{ICONS.get(k, "")}" class="{"on" if k == name else ""}">{E(t)}</a>'
+                  for k, t in PAGES)
     refresh = "" if name == "settings" else "<script>setTimeout(()=>location.reload(),15000)</script>"
-    since = f" {int(time.time() - live.get('since', time.time()))}s" if busy else ""
+    since = f" &middot; {int(time.time() - live.get('since', time.time()))}s" if busy else ""
+    title = dict(PAGES)[name]
+    n = int(os.getenv("RUN_EVERY_DAYS", "1"))
+    every = f", every {n} days" if n > 1 else ""
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>videogen - {E(name)}</title>'
-            f'<meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body>'
-            f'<header><h1>videogen <span class="pill{" busy" if busy else ""}">{E(str(live.get("stage", "idle")))}</span> '
-            f'<small>{detail}{since}</small></h1><small>updated {E(d["generated_at"])} &middot; schedule {E(d["schedule"]["cron"])} '
-            f'{E(d["schedule"]["tz"])} &middot; next run {E(str(d["next_run"]))}</small><nav>{nav}</nav></header>'
-            f"<main>{RENDERERS[name](d)}</main>{refresh}</body></html>")
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body><div class="app">'
+            f'<aside class="side"><div class="brand"><div class="logo">&#9654;</div><div><b>videogen</b><small>autonomous video studio</small></div></div>'
+            f'<nav>{nav}</nav><div class="live{" busy" if busy else ""}"><div class="row"><span class="dot"></span>'
+            f'<span class="pill{" busy" if busy else ""}">{stage}</span></div><small>{detail or "waiting for the next run"}{since}</small>'
+            f'<small>next run {E(str(d["next_run"]))}</small></div></aside>'
+            f'<div class="content"><div class="top"><div><h1>{E(title)}</h1><small>updated {E(d["generated_at"])}</small></div>'
+            f'<div class="chips"><span class="chip">schedule <b>{E(d["schedule"]["cron"])} {E(d["schedule"]["tz"])}{every}</b></span>'
+            f'<span class="chip">next run <b>{E(str(d["next_run"]))}</b></span></div></div>'
+            f"<main>{RENDERERS[name](d)}</main></div></div>{refresh}</body></html>")
 
 
 # ---------------------------------------------------------------- server

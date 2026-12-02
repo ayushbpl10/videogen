@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import analytics, events, generate, metadata, postprocess, safety, settings, status
+from . import analytics, elevenlabs_tts, events, generate, metadata, postprocess, safety, settings, status
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -128,6 +128,7 @@ def collect_metrics() -> int:
 
 def _produce(job: Job, runs: Path):
     """Generate the video and its metadata, safety-vetted. Raises safety.ContentBlocked (with the video, if any)."""
+    tts = None
     if job.format == "long":
         from . import longform
 
@@ -139,6 +140,7 @@ def _produce(job: Job, runs: Path):
     else:
         result = generate.generate_video(job, runs)
         status.set_stage("metadata")
+        tts = result.score.get("tts")
         video, meta = result.video, metadata.generate_metadata(job, result.score)
         hook = (result.score.get("scenes") or [{}])[0].get("script_line", "")
         duration = _duration(video)
@@ -151,6 +153,9 @@ def _produce(job: Job, runs: Path):
     except safety.ContentBlocked as blocked:
         blocked.video, blocked.meta = video, meta
         raise
+    if tts == "elevenlabs" and elevenlabs_tts.attribution_needed():       # free-plan terms: credit ElevenLabs in the title
+        meta.title = elevenlabs_tts.attribute(meta.title)
+        meta.description += "\n\nVoice: elevenlabs.io"
     return video, meta, hook, duration, opts, queue_after, style
 
 
@@ -159,6 +164,20 @@ def _variants(job: Job, entry: Any) -> list[dict[str, Any]]:
     base = {"topic": entry} if isinstance(entry, str) else dict(entry)
     return [{"category": job.category, "sameday": True, "entry": {**base, "language": lang, "languages": [lang]}}
             for lang in job.languages if lang != job.language]
+
+
+def due(today: Any = None) -> bool:
+    """False when RUN_EVERY_DAYS is 2 or more and a video was already made fewer than that many days ago."""
+    n = int(os.getenv("RUN_EVERY_DAYS", "1"))
+    if n <= 1:
+        return True
+    from datetime import date
+
+    made = [h["created"][:10] for h in State(data_dir() / "state.json").data["history"] if h.get("created")]
+    if not made:
+        return True
+    today = today or date.today()
+    return (today - date.fromisoformat(max(made))).days >= n
 
 
 def sameday_pending() -> bool:
