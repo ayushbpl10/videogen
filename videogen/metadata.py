@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 import requests
 
+from . import disclaimer
 from .topics import Job
 
 log = logging.getLogger("videogen.metadata")
@@ -23,15 +24,19 @@ class Metadata:
     hashtags: list[str] = field(default_factory=list)
     ig_hook: str = ""
     title_options: list[str] = field(default_factory=list)
+    language: str = "en"
 
     def youtube_description(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:10])
         credit = "" if "Footage:" in self.description else "\n\nFootage: Pexels / Pixabay contributors."
-        return f"{self.description}{credit}\n\n{tags}".strip()
+        note = disclaimer.text(self.language)
+        return f"{self.description}{credit}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
 
     def instagram_caption(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:8])
-        return f"{self.ig_hook or self.title}\n\n{self.description}\n\n{tags}".strip()[:2200]
+        note = disclaimer.text(self.language, short=True)
+        body = f"{self.ig_hook or self.title}\n\n{self.description}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
+        return body[:2200]
 
 
 def _clean_tags(tags: list[str]) -> list[str]:
@@ -53,6 +58,8 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
     )
 
 
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 GROQ_URL = "https://api.groq.com/openai/v1"
 GROQ_MODEL = "openai/gpt-oss-120b"
 LITE = "gemini-flash-lite-latest"
@@ -80,6 +87,9 @@ def backends(light: bool = False) -> list[tuple[str, str, str, dict[str, str]]]:
     if os.getenv("GOOGLE_API_KEY") and os.getenv("LLM_PROVIDER", "gemini") == "gemini" and pref in ("auto", "groq", "gemini"):
         light_first = light or bool(out)     # behind Groq, try the high-quota light model before the 20/day one
         out += [("gemini", GEMINI_OPENAI_URL, m, _auth(os.environ["GOOGLE_API_KEY"])) for m in _gemini_models(light_first)]
+    if os.getenv("OPENROUTER_API_KEY") and pref in ("auto", "openrouter"):     # free-model router: the last free safety net
+        out.append(("openrouter", OPENROUTER_URL, os.getenv("OPENROUTER_MODEL", OPENROUTER_MODEL),
+                    {**_auth(os.environ["OPENROUTER_API_KEY"]), "X-Title": "videogen"}))
     if os.getenv("LLM_PROVIDER") == "openai-compatible" and os.getenv("LLM_BASE_URL"):
         key = os.getenv("OPENREELS_LLM_API_KEY")
         out.append(("custom", os.environ["LLM_BASE_URL"].rstrip("/"), os.getenv("LLM_MODEL", ""), _auth(key) if key else {}))
@@ -91,12 +101,12 @@ def _endpoint() -> bool:
 
 
 def _daily_quota(text: str) -> bool:
-    return any(x in text for x in ("PerDay", "per day", "(TPD)", "(RPD)"))
+    return any(x in text for x in ("PerDay", "per day", "per-day", "(TPD)", "(RPD)"))
 
 
 def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int = 180, light: bool = False,
          reasoning: str = "low", max_tokens: int | None = None) -> str:
-    """One chat completion across the configured backends (Groq -> Gemini -> custom). Waits out per-minute 429s
+    """One chat completion across the configured backends (Groq -> Gemini -> OpenRouter -> custom). Waits out per-minute 429s
     using Retry-After, skips to the next backend on daily-quota / oversized-request errors."""
     chain = backends(light)
     if not chain:

@@ -5,8 +5,9 @@ import logging
 import os
 import sys
 import time
+from pathlib import Path
 
-from . import analytics, pipeline
+from . import analytics, pipeline, settings
 from .topics import State, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -47,6 +48,10 @@ def cmd_serve(_: argparse.Namespace) -> None:
     from apscheduler.schedulers.blocking import BlockingScheduler
     from apscheduler.triggers.cron import CronTrigger
 
+    if os.getenv("DASHBOARD_PORT", "8765") not in ("", "0", "off"):
+        from . import dashboard
+
+        dashboard.start()
     cron = os.getenv("SCHEDULE_CRON", "0 9 * * *")
     sched = BlockingScheduler(timezone=os.getenv("TZ", "UTC"))
     sched.add_job(_run_with_retries, CronTrigger.from_crontab(cron, timezone=os.getenv("TZ", "UTC")),
@@ -66,6 +71,10 @@ def cmd_run(a: argparse.Namespace) -> None:
         "upload": a.upload.split(",") if a.upload else None, "direction": a.direction, "format": a.format,
     }
     res = pipeline.run_once(_topics_file(), a.category, a.topic, overrides, upload=not a.no_upload)
+    if res.get("held"):
+        print("HELD for human review, nothing was uploaded:\n  - " + "\n  - ".join(res["held"]))
+        print(f"review folder: {res.get('archive')}\nafter checking it, publish with: videogen release <folder name>")
+        return
     print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
 
 
@@ -78,12 +87,31 @@ def cmd_list(_: argparse.Namespace) -> None:
         print(f"[{name}] {len(cat['topics'])} topics, {len(used)} used" + ("  <- next" if name == nxt_cat else ""))
     print(f"\nnext: {nxt_cat}: {nxt if isinstance(nxt, str) else nxt['topic']}")
     print(f"pending uploads: {bool(state.data.get('pending'))}")
+    for h in state.data.get("held", []):
+        print(f"HELD: {h['topic']} ({h['language']}): {'; '.join(h['reasons'])[:120]}" + (f"  -> release {Path(h['folder']).name}" if h.get("folder") else ""))
+
+
+def cmd_release(a: argparse.Namespace) -> None:
+    res = pipeline.release(a.name)
+    print(f"released: {res['folder']}\nuploads: {res['done']}")
 
 
 def cmd_stats(_: argparse.Namespace) -> None:
     n = pipeline.collect_metrics()
     print(f"collected metrics for {n} video(s)\n")
     print(analytics.report(State(pipeline.data_dir() / "state.json")))
+
+
+def cmd_dashboard(_: argparse.Namespace) -> None:
+    from . import dashboard
+
+    server = dashboard.start()
+    print(f"dashboard: http://{server.server_address[0]}:{server.server_address[1]}  (Ctrl+C to stop)")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        server.shutdown()
 
 
 def cmd_check(_: argparse.Namespace) -> None:
@@ -103,6 +131,7 @@ def cmd_check(_: argparse.Namespace) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     load_dotenv()
+    settings.apply()
     p = argparse.ArgumentParser(prog="videogen")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve", help="run the daily scheduler (default)").set_defaults(fn=cmd_serve)
@@ -124,6 +153,10 @@ def main() -> None:
 
     sub.add_parser("list", help="show categories and the next topic").set_defaults(fn=cmd_list)
     sub.add_parser("stats", help="collect and show performance metrics + best-performing styles").set_defaults(fn=cmd_stats)
+    rl = sub.add_parser("release", help="upload a video that was held for review, after you checked it")
+    rl.add_argument("name", help="folder name under library/held")
+    rl.set_defaults(fn=cmd_release)
+    sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     sub.add_parser("auth-youtube", help="one-time OAuth to get YOUTUBE_REFRESH_TOKEN").set_defaults(
         fn=lambda _: youtube.authorize())

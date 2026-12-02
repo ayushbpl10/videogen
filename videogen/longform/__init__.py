@@ -10,7 +10,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import characters
 from .. import metadata as md
+from .. import safety
+from .. import status
 from ..topics import Job
 from .. import genvis  # noqa: F401
 from ..genvis import chain
@@ -71,7 +74,8 @@ def make_visuals(job: Job, lines: list, out_dir: Path) -> dict[int, dict]:
             log.warning("visuals=%s but no generator is configured (CLOUDFLARE_* / KAGGLE_*); using stock footage", job.visuals)
         return {}
     style = job.image_style
-    prompts = [f"{(lines[i].image_prompt or lines[i].text).rstrip('. ')}. {style}".strip() for i in idxs]
+    prompts = [characters.enrich_prompt(f"{(lines[i].image_prompt or lines[i].text).rstrip('. ')}. {style}".strip(), lines[i].text)
+               for i in idxs]
     imgs = chain.images(prompts, 1024, 576, out_dir / "images")
     visuals: dict[int, dict] = {i: {"image": p} for i, p in zip(idxs, imgs) if p}
     n_hero = int(os.getenv("KAGGLE_HERO_CLIPS", "2"))
@@ -97,17 +101,25 @@ def prune_cache(cache: Path, days: int = 14) -> None:
 def generate_long(job: Job, work_root: Path) -> LongResult:
     out_dir = work_root / ("long-" + time.strftime("%Y%m%d-%H%M%S"))
     out_dir.mkdir(parents=True, exist_ok=True)
+    status.set_stage("research")
     sources = research.gather(job)
+    status.set_stage("script")
     sc = script_mod.write_script(job, sources)
     (out_dir / "script.json").write_text(json.dumps(dataclasses.asdict(sc), indent=2), encoding="utf-8")
     lines = [ln for s in sc.sections for ln in s.lines]
+    for ln, text in zip(lines, safety.vet([ln.text for ln in lines], job.topic, job.language, "script")):
+        ln.text = text
     log.info("script ready: %d sections, %d lines, ~%d words", len(sc.sections), len(lines),
              sum(len(ln.text.split()) for ln in lines))
+    status.set_stage("voice")
     audio = voice.synthesize([ln.text for ln in lines], job.voice, out_dir / "tts")
     cache = work_root / "footage-cache"
+    status.set_stage("visuals")
     visuals = make_visuals(job, lines, out_dir / "genvis")
+    status.set_stage("render")
     res = render.render(sc, audio, Footage(cache), out_dir, with_music=job.music, visuals=visuals)
     prune_cache(cache)
+    status.set_stage("postprocess")
     thumb = cards.thumbnail(out_dir / "thumbnail.jpg", sc.thumbnail_text, res.thumb_frame)
     meta = build_metadata(job, sc, res.chapters, sources)
     return LongResult(res.video, thumb, res.srt, meta, derive_shorts(job, sc), res.duration, sc)

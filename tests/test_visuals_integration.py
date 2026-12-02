@@ -112,7 +112,7 @@ def test_make_visuals_modes_and_prompts(monkeypatch, tmp_path):
     monkeypatch.setattr(chain, "animate", lambda items, out: {i["id"]: Path(f"/m/{i['id']}.mp4") for i in items})
     job = Job(category="c", topic="T", visuals="ai", image_style="oil painting")
     vis = longform.make_visuals(job, lines(), tmp_path)
-    assert seen["size"] == (1024, 576) and seen["prompts"][0] == "vivid scene 0. oil painting"
+    assert seen["size"] == (1024, 576) and seen["prompts"][0].startswith("vivid scene 0. oil painting") and "no mockery" in seen["prompts"][0]
     assert sorted(vis) == [0, 2, 3, 4, 5] and 1 not in vis
     motion = [i for i, v in vis.items() if "motion" in v]
     assert motion == [0, 3] or len(motion) == 2                      # first and middle shot get hero clips

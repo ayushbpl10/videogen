@@ -1,0 +1,144 @@
+"""Editable, non-secret runtime settings. Values live in DATA_DIR/settings.json and are applied to os.environ at
+startup and immediately when saved from the dashboard, so the next run uses them. Secrets (API keys, tokens) are never
+stored or shown here; they stay in .env. Settings marked `restart` are only read when the scheduler starts."""
+from __future__ import annotations
+
+import json
+import os
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+
+_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class Setting:
+    key: str
+    label: str
+    group: str
+    kind: str                       # str | int | float | bool | choice
+    default: str
+    help: str = ""
+    choices: tuple[str, ...] = ()
+    lo: float | None = None
+    hi: float | None = None
+    restart: bool = False
+
+
+SPEC: tuple[Setting, ...] = (
+    Setting("SCHEDULE_CRON", "Daily run (cron)", "Schedule", "str", "0 9 * * *", "5-field cron: minute hour day month weekday", restart=True),
+    Setting("TZ", "Timezone", "Schedule", "str", "UTC", "IANA name, e.g. UTC or Asia/Kolkata", restart=True),
+    Setting("ANALYTICS_CRON", "Analytics collection (cron)", "Schedule", "str", "0 */12 * * *", restart=True),
+    Setting("RUN_ON_START", "Run once when the scheduler starts", "Schedule", "bool", "false", restart=True),
+    Setting("MAX_RETRIES", "Retries after a failed run", "Schedule", "int", "2", lo=0, hi=10),
+    Setting("RETRY_DELAY_MINUTES", "Minutes between retries", "Schedule", "int", "30", lo=1, hi=720),
+    Setting("YOUTUBE_PRIVACY", "YouTube privacy", "Uploads", "choice", "public", "Unaudited API projects are locked to private by YouTube",
+            choices=("public", "unlisted", "private")),
+    Setting("YOUTUBE_SYNTHETIC_DISCLOSURE", "Declare AI-generated media", "Uploads", "bool", "true", "YouTube altered/synthetic content label"),
+    Setting("YOUTUBE_CAPTIONS", "Upload SRT captions (long-form)", "Uploads", "bool", "false", "Needs the broad youtube.force-ssl scope"),
+    Setting("YOUTUBE_CATEGORY_ID", "YouTube category id", "Uploads", "str", "27", "27 = Education, 22 = People & Blogs"),
+    Setting("IG_TRIAL_STRATEGY", "Instagram trial graduation", "Uploads", "choice", "SS_PERFORMANCE", choices=("SS_PERFORMANCE", "MANUAL")),
+    Setting("FACT_CHECK", "Fact-check narration", "Generation", "bool", "true", "Rewrites unsupported claims against the sources"),
+    Setting("STOCK_VERIFY", "Verify stock clips with an LLM", "Generation", "bool", "false", "Costs extra LLM calls per video"),
+    Setting("TEXT_LLM_PROVIDER", "Text LLM order", "Generation", "choice", "auto", "auto = Groq, then Gemini, then OpenRouter", choices=("auto", "groq", "gemini", "openrouter")),
+    Setting("SAFETY_REVIEW", "Content safety review", "Safety", "bool", "true", "Checks script, image ideas, title and description; failures are held, never uploaded"),
+    Setting("SAFETY_FAIL_OPEN", "Publish if the reviewer is down", "Safety", "bool", "false", "Off = the run fails and retries instead of publishing unreviewed content"),
+    Setting("SAFETY_FIX_ROUNDS", "Rewrite attempts before holding", "Safety", "int", "2", lo=0, hi=4),
+    Setting("DISCLAIMER", "Add the disclaimer to descriptions and captions", "Safety", "bool", "true"),
+    Setting("LEARN_FROM_ANALYTICS", "Learn styles from analytics", "Generation", "bool", "true"),
+    Setting("LONGFORM_MINUTES", "Long-form target minutes", "Generation", "int", "8", lo=3, hi=15),
+    Setting("LONGFORM_RES", "Long-form resolution", "Generation", "choice", "1280x720", choices=("1280x720", "1920x1080")),
+    Setting("GENVIS_ORDER", "Image provider order", "Visuals", "choice", "cloudflare,kaggle",
+            "The next provider takes over when one is exhausted",
+            choices=("cloudflare,kaggle", "kaggle,cloudflare", "cloudflare", "kaggle")),
+    Setting("GENVIS_MOTION", "Generate motion clips (Kaggle)", "Visuals", "bool", "true"),
+    Setting("CF_DAILY_NEURONS", "Cloudflare daily neuron ceiling", "Visuals", "int", "9000", "Cloudflare's own free limit is 10000", lo=500, hi=10000),
+    Setting("CF_MAX_SIDE", "Shorts image long side (px)", "Visuals", "int", "1152", lo=512, hi=1536),
+    Setting("KAGGLE_ENABLED", "Use Kaggle GPU", "Visuals", "bool", "true"),
+    Setting("KAGGLE_WEEKLY_HOURS", "Kaggle weekly GPU cap (hours)", "Visuals", "float", "25", lo=0, hi=30),
+    Setting("KAGGLE_RESERVE_HOURS", "Kaggle hours never used", "Visuals", "float", "2", lo=0, hi=30),
+    Setting("KAGGLE_HERO_CLIPS", "Motion clips per long video", "Visuals", "int", "2", lo=0, hi=6),
+)
+BY_KEY = {s.key: s for s in SPEC}
+
+
+def _path() -> Path:
+    return Path(os.getenv("DATA_DIR", "/data")) / "settings.json"
+
+
+def load() -> dict[str, str]:
+    try:
+        raw = json.loads(_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: str(v) for k, v in raw.items() if k in BY_KEY} if isinstance(raw, dict) else {}
+
+
+def apply() -> None:
+    """Make saved overrides the process environment (called at startup and after every save)."""
+    for k, v in load().items():
+        os.environ[k] = v
+
+
+def validate(key: str, value) -> str:
+    s = BY_KEY.get(key)
+    if s is None:
+        raise ValueError(f"unknown setting {key!r}")
+    v = str(value).strip()
+    if s.kind == "bool":
+        if v.lower() not in ("true", "false", "1", "0", "yes", "no"):
+            raise ValueError(f"{key}: expected true/false")
+        return "true" if v.lower() in ("true", "1", "yes") else "false"
+    if s.kind == "choice":
+        if v not in s.choices:
+            raise ValueError(f"{key}: must be one of {', '.join(s.choices)}")
+        return v
+    if s.kind in ("int", "float"):
+        try:
+            n = int(v) if s.kind == "int" else float(v)
+        except ValueError:
+            raise ValueError(f"{key}: expected a number") from None
+        if (s.lo is not None and n < s.lo) or (s.hi is not None and n > s.hi):
+            raise ValueError(f"{key}: must be between {s.lo} and {s.hi}")
+        return str(n)
+    if not v or len(v) > 100 or any(c in v for c in "\n\r\0"):
+        raise ValueError(f"{key}: expected a short single-line value")
+    if key == "SCHEDULE_CRON" or key == "ANALYTICS_CRON":
+        from apscheduler.triggers.cron import CronTrigger
+        try:
+            CronTrigger.from_crontab(v)
+        except ValueError as e:
+            raise ValueError(f"{key}: invalid cron ({e})") from None
+    return v
+
+
+def save(updates: dict) -> dict[str, str]:
+    """Validate everything first (all-or-nothing), then persist and apply. An empty value resets a key to its default."""
+    clean: dict[str, str | None] = {}
+    for k, v in updates.items():
+        if k not in BY_KEY:
+            raise ValueError(f"unknown setting {k!r}")
+        clean[k] = None if str(v).strip() == "" else validate(k, v)
+    with _LOCK:
+        cur = load()
+        for k, v in clean.items():
+            if v is None:
+                cur.pop(k, None)
+                os.environ.pop(k, None)
+            else:
+                cur[k] = v
+        p = _path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
+    apply()
+    return cur
+
+
+def snapshot() -> list[dict]:
+    over = load()
+    return [{"key": s.key, "label": s.label, "group": s.group, "kind": s.kind, "default": s.default, "help": s.help,
+             "choices": list(s.choices), "restart": s.restart, "overridden": s.key in over,
+             "value": os.getenv(s.key, s.default)} for s in SPEC]

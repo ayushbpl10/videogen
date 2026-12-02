@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import analytics, generate, metadata, postprocess
+from . import analytics, events, generate, metadata, postprocess, safety, settings, status
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -89,10 +89,13 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             log.error("%s requested but credentials are not set; skipping", target)
             pending["done"][target] = "SKIPPED:not-configured"
             continue
+        status.set_stage("uploading", target=target)
         try:
             pending["done"][target] = mod.upload(video, meta, **pending.get("opts", {}).get(target, {}))
-        except Exception:
+            events.emit("upload_ok", target=target, id=pending["done"][target], title=meta.title)
+        except Exception as e:
             log.exception("%s upload failed", target)
+            events.emit("upload_failed", target=target, error=str(e)[:300], title=meta.title)
             failed.append(target)
         state.data["pending"] = pending
         state.save()
@@ -101,12 +104,107 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
 
 def run_once(*args, **kwargs) -> dict[str, Any]:
     with STATE_LOCK:
-        return _run_once(*args, **kwargs)
+        settings.apply()
+        started = time.time()
+        events.emit("run_started")
+        status.set_stage("topic")
+        try:
+            result = _run_once(*args, **kwargs)
+        except Exception as e:
+            events.emit("run_failed", error=str(e)[:300], seconds=int(time.time() - started))
+            status.idle()
+            raise
+        events.emit("run_finished", topic=result["job"]["topic"], category=result["job"]["category"],
+                    format=result["job"].get("format", "short"), seconds=int(time.time() - started),
+                    uploaded={k: v for k, v in result["done"].items()}, archive=result.get("archive"))
+        status.idle()
+        return result
 
 
 def collect_metrics() -> int:
     with STATE_LOCK:
         return analytics.collect(State(data_dir() / "state.json"))
+
+
+def _produce(job: Job, runs: Path):
+    """Generate the video and its metadata, safety-vetted. Raises safety.ContentBlocked (with the video, if any)."""
+    if job.format == "long":
+        from . import longform
+
+        lr = longform.generate_long(job, runs)
+        video, meta, hook, duration = lr.video, lr.meta, lr.meta.title, lr.duration
+        opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt)}}
+        queue_after = [{"category": job.category, "entry": e} for e in lr.shorts]
+        style = {"voice": job.voice, "format": "long"}
+    else:
+        result = generate.generate_video(job, runs)
+        status.set_stage("metadata")
+        video, meta = result.video, metadata.generate_metadata(job, result.score)
+        hook = (result.score.get("scenes") or [{}])[0].get("script_line", "")
+        duration = _duration(video)
+        opts = {"instagram": {"trial": job.instagram_trial}}
+        queue_after = []
+        style = {k: getattr(job, k) for k in ("archetype", "voice", "pacing", "visuals", "cta")}
+    meta.language = job.language
+    try:
+        meta = safety.vet_metadata(meta, job.topic, job.language)
+    except safety.ContentBlocked as blocked:
+        blocked.video, blocked.meta = video, meta
+        raise
+    return video, meta, hook, duration, opts, queue_after, style
+
+
+def _hold(state: State, job: Job, reasons: list[str], video: Path | None, meta: Any) -> dict[str, Any]:
+    """Keep a blocked video (if one was rendered) in library/held for human review; nothing is uploaded."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+    slug = re.sub(r"[^a-z0-9]+", "-", job.topic.lower()).strip("-")[:50] or "video"
+    folder = None
+    if video and Path(video).exists():
+        folder = data_dir() / "library" / "held" / f"{stamp[:10]}-{stamp[11:13]}{stamp[14:16]}-{slug}"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(video, folder / ("long.mp4" if job.format == "long" else "short.mp4"))
+        (folder / "meta.json").write_text(json.dumps({
+            "topic": job.topic, "category": job.category, "format": job.format, "language": job.language,
+            "title": getattr(meta, "title", job.topic), "description": getattr(meta, "description", ""),
+            "hashtags": getattr(meta, "hashtags", []), "created": stamp, "targets": job.upload, "uploaded": {},
+            "held": reasons, "metadata": dataclasses.asdict(meta) if meta else None, "job": dataclasses.asdict(job),
+        }, indent=2, ensure_ascii=False), encoding="utf-8")
+    record = {"topic": job.topic, "category": job.category, "language": job.language, "reasons": reasons,
+              "when": stamp, "folder": str(folder) if folder else None}
+    state.data.setdefault("held", []).append(record)
+    state.data["held"] = state.data["held"][-50:]
+    events.emit("run_held", topic=job.topic, category=job.category, reasons=reasons[:3])
+    log.warning("HELD for human review (%s): %s", job.topic, "; ".join(reasons))
+    return {"job": dataclasses.asdict(job), "video": str(video) if video else None,
+            "archive": str(folder) if folder else None, "done": {}, "held": reasons}
+
+
+def release(name: str) -> dict[str, Any]:
+    """Upload a held video after a human has reviewed it: `videogen release <folder name under library/held>`."""
+    with STATE_LOCK:
+        folder = data_dir() / "library" / "held" / name
+        meta_path = folder / "meta.json"
+        if not meta_path.exists():
+            raise FileNotFoundError(f"no held video named {name!r} in {folder.parent}")
+        rec = json.loads(meta_path.read_text(encoding="utf-8"))
+        video = next(folder / f for f in ("long.mp4", "short.mp4") if (folder / f).exists())
+        meta = metadata.Metadata(**rec["metadata"])
+        job = rec["job"]
+        pending = {"job": job, "video": str(video), "meta": rec["metadata"], "targets": rec["targets"],
+                   "opts": {"youtube": {"shorts": rec["format"] != "long"}}, "done": {}}
+        state = State(data_dir() / "state.json")
+        failed = _upload_all(pending, state)
+        if failed:
+            raise RuntimeError(f"uploads failed for: {', '.join(failed)}")
+        rec["uploaded"], rec["released"] = pending["done"], time.strftime("%Y-%m-%dT%H:%M:%S")
+        rec.pop("held", None)
+        meta_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+        dest = folder.parent.parent / name
+        shutil.move(str(folder), str(dest))
+        state.data["held"] = [h for h in state.data.get("held", []) if h.get("folder") != str(folder)]
+        state.save()
+        events.emit("held_released", title=meta.title, uploaded=pending["done"])
+        return {"folder": str(dest), "done": pending["done"]}
 
 
 def _run_once(
@@ -141,27 +239,24 @@ def _run_once(
         job = build_job(cfg, category, entry, overrides, rotation, chooser)
         log.info("category=%s topic=%r format=%s visuals=%s platform=%s",
                  job.category, job.topic, job.format, job.visuals, job.platform)
+        status.set_stage("generating", topic=job.topic, category=job.category, format=job.format, visuals=job.visuals)
 
         require_footage(job)
         runs = data_dir() / "runs"
         runs.mkdir(parents=True, exist_ok=True)
-        if job.format == "long":
-            from . import longform
-
-            lr = longform.generate_long(job, runs)
-            video, meta, hook, duration = lr.video, lr.meta, lr.meta.title, lr.duration
-            opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt)}}
-            queue_after = [{"category": job.category, "entry": e} for e in lr.shorts]
-            style = {"voice": job.voice, "format": "long"}
-        else:
-            result = generate.generate_video(job, runs)
-            video, meta = result.video, metadata.generate_metadata(job, result.score)
-            hook = (result.score.get("scenes") or [{}])[0].get("script_line", "")
-            duration = _duration(video)
-            opts = {"instagram": {"trial": job.instagram_trial}}
-            queue_after = []
-            style = {k: getattr(job, k) for k in ("archetype", "voice", "pacing", "visuals", "cta")}
+        try:
+            video, meta, hook, duration, opts, queue_after, style = _produce(job, runs)
+        except safety.ContentBlocked as blocked:
+            if from_file:                       # do not retry the same topic tomorrow; a human decides via `release`
+                state.mark_used(job.category, job.topic)
+                if not manual:
+                    advance(cfg, state, job.category)
+            held = _hold(state, job, blocked.reasons, blocked.video, blocked.meta)
+            state.save()
+            return held
         log.info("video ready: %s | title: %s", video, meta.title)
+        events.emit("video_ready", topic=job.topic, category=job.category, format=job.format, title=meta.title,
+                    duration=round(float(duration or 0), 1))
         pending = {
             "job": dataclasses.asdict(job),
             "video": str(video),
@@ -179,6 +274,7 @@ def _run_once(
             state.mark_used(job.category, job.topic)
             if not manual:
                 advance(cfg, state, job.category)
+        status.set_stage("archive")
         pending["archive"] = str(archive(pending))
         log.info("saved to %s", pending["archive"])
         state.data["pending"] = pending if upload else None

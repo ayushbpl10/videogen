@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import postprocess
+from . import characters, postprocess, safety, status
 from . import factcheck
 from .genvis import chain, gateway
 from .metadata import chat, extract_json
@@ -73,6 +73,9 @@ def build_direction(job: Job) -> str:
         parts += ["", "## Visuals",
                   "Prefer ai_image scenes: write each visual_prompt as one vivid illustration of the narration "
                   f"(setting, subject, action, light). House art style: {job.image_style}."]
+        cast = characters.cast_guide(f"{job.topic} {job.context}")
+        if cast:
+            parts += ["", cast]
     return "\n".join(parts) + "\n"
 
 
@@ -113,6 +116,19 @@ def sanitize_score(score: dict, visuals: str, ai_budget: int | None = None, stoc
         t = scenes[i]["visual_type"]
         if scenes[i - 1]["visual_type"] == t == scenes[i - 2]["visual_type"] and t in alt:
             scenes[i]["visual_type"] = alt[t]
+    return score
+
+
+def vet_score(score: dict, job: Job) -> dict:
+    """Safety-review the narration and image ideas before any voice or image is produced (raises ContentBlocked)."""
+    scenes = score["scenes"]
+    n = len(scenes)
+    out = safety.vet([sc["script_line"] for sc in scenes] + [sc.get("visual_prompt", "") for sc in scenes],
+                     job.topic, job.language, "script")
+    for sc, line, prompt in zip(scenes, out[:n], out[n:]):
+        sc["script_line"] = line
+        if sc.get("visual_prompt"):
+            sc["visual_prompt"] = prompt
     return score
 
 
@@ -270,6 +286,7 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
 
         base = [os.getenv("NODE_BIN", "node"), tsx, entry]
         common = _cli_args(job, out_dir, model, image_provider)
+        status.set_stage("script")
         _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
         score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals,
@@ -277,8 +294,10 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
                                stock_ok=bool(os.getenv("PEXELS_API_KEY") or os.getenv("PIXABAY_API_KEY")))
         score = ground_score(score, job)
         score = refine_stock_queries(score, job.topic)
+        score = vet_score(score, job)
         score_path = out_dir / "score.sanitized.json"
         score_path.write_text(json.dumps(score, indent=2))
+        status.set_stage("produce")
         _run(base + [safe_arg(job.topic), "--score", str(score_path)] + common, env, openreels)
     finally:
         if server:
@@ -289,6 +308,7 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
         raise RuntimeError("OpenReels finished but no final.mp4 was found")
     run_dir = max(run_dirs, key=lambda p: p.stat().st_mtime)
     score = json.loads((run_dir / "score.json").read_text())
+    status.set_stage("postprocess")
     video, issues = postprocess.finalize(run_dir / "final.mp4", run_dir / "assets" / "voiceover.mp3")
     for issue in issues:
         log.warning("compliance: %s", issue)

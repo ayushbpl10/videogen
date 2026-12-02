@@ -27,11 +27,13 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     "cta": "send",
     "instagram_trial": False,
     "format": "short",
+    "language": "en",
     "link": "",
     "image_style": "epic cinematic illustration inspired by traditional Indian art, rich warm colors, dramatic lighting, "
                    "highly detailed, no text, no watermark",
 }
 FORMATS = ("short", "long")
+LANGUAGES = ("en", "hi")
 CTAS = ("send", "comment", "follow", "none")
 ROTATABLE = ("archetype", "voice", "pacing")
 
@@ -53,6 +55,7 @@ class Job:
     cta: str = "send"
     instagram_trial: bool = False
     format: str = "short"
+    language: str = "en"
     link: str = ""
     image_style: str = ""
 
@@ -63,6 +66,8 @@ class Job:
             raise ValueError(f"platform must be one of {PLATFORMS}, got {self.platform!r}")
         if self.format not in FORMATS:
             raise ValueError(f"format must be one of {FORMATS}, got {self.format!r}")
+        if self.language not in LANGUAGES:
+            raise ValueError(f"language must be one of {LANGUAGES}, got {self.language!r}")
         if self.cta not in CTAS:
             raise ValueError(f"cta must be one of {CTAS}, got {self.cta!r}")
         bad = [u for u in self.upload if u not in UPLOAD_TARGETS]
@@ -124,6 +129,7 @@ def build_job(
         direction=str(merged.get("direction") or "").strip(),
         hashtags=[str(h).lstrip("#") for h in merged.get("hashtags") or []],
         cta=merged["cta"],
+        language=str(merged.get("language") or "en"),
         instagram_trial=bool(merged["instagram_trial"]),
         format=merged["format"],
         link=str(merged.get("link") or ""),

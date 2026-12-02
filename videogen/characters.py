@@ -1,0 +1,151 @@
+"""Character library for Hindu epics and deities: canonical, respectful iconography so a generated image of Rama or
+Krishna looks like Rama or Krishna (and the same in every scene), plus guard-rails every image prompt carries.
+
+Names are matched in English and Devanagari. `enrich_prompt` appends the matching characters' looks and the respect
+rules to an image prompt; `cast_guide` gives the script/visual director a reference sheet for a topic."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+RESPECT = ("Reverent, dignified, traditional devotional art; deities and sages shown with calm divine grace and "
+           "modest traditional attire; no mockery, caricature, comedy, nudity or gore; no text or logos")
+
+
+@dataclass(frozen=True)
+class Character:
+    key: str
+    epic: str
+    names: tuple[str, ...]
+    role: str
+    look: str
+
+
+def _c(key: str, epic: str, names: str, role: str, look: str) -> Character:
+    return Character(key, epic, tuple(n.strip() for n in names.split("|")), role, look)
+
+
+CHARACTERS: tuple[Character, ...] = (
+    # ---- Ramayana
+    _c("Rama", "Ramayana", "Rama|Sri Rama|Shri Ram|Ram|राम|श्रीराम", "prince of Ayodhya, seventh avatar of Vishnu",
+       "serene noble young man with dark blue-green skin, lotus-shaped eyes, vermilion tilak, tall golden crown, golden "
+       "ornaments, saffron-yellow silk dhoti, holding the Kodanda bow; in exile bark-cloth, matted hair and a plain bow"),
+    _c("Sita", "Ramayana", "Sita|Mata Sita|Janaki|सीता|जानकी", "princess of Mithila, Rama's wife",
+       "graceful woman with warm golden-brown complexion, gentle luminous face, long dark braid, red and gold silk sari, "
+       "gold jewellery and sindoor; in exile a simple ochre sari"),
+    _c("Lakshmana", "Ramayana", "Lakshmana|Lakshman|लक्ष्मण", "Rama's devoted younger brother",
+       "sturdy alert young warrior with fair-brown skin, quiver and bow, simple ascetic attire, stern loyal expression"),
+    _c("Hanuman", "Ramayana", "Hanuman|Hanumana|Bajrangbali|Maruti|हनुमान|बजरंगबली", "vanara devotee of Rama, son of Vayu",
+       "powerful monkey-faced figure with golden-orange fur and vermilion glow, muscular build, gold earrings, a mace "
+       "(gada) in hand, devotional humble posture; may carry the Sanjeevani mountain"),
+    _c("Ravana", "Ramayana", "Ravana|Ravan|रावण|दशानन", "scholar-king of Lanka with ten heads",
+       "imposing king with ten crowned heads, dark complexion, thick moustaches, heavy golden armour and jewels, "
+       "majestic and formidable, not a caricature"),
+    _c("Bharata", "Ramayana", "Bharata|Bharat|भरत", "Rama's brother who ruled in his name",
+       "humble prince in plain ascetic clothes carrying Rama's wooden sandals (paduka) reverently on his head"),
+    _c("Shatrughna", "Ramayana", "Shatrughna|Shatrughan|शत्रुघ्न", "Rama's youngest brother", "young prince, fair, bow at his side"),
+    _c("Dasharatha", "Ramayana", "Dasharatha|Dashrath|दशरथ", "aged king of Ayodhya",
+       "elderly regal king with grey beard, golden crown, white and gold royal robes, sorrowful dignified eyes"),
+    _c("Kaikeyi", "Ramayana", "Kaikeyi|Kaikai|कैकेयी", "queen of Ayodhya", "queen in ornate green-and-gold silk sari and crown, "
+       "conflicted intense expression"),
+    _c("Kausalya", "Ramayana", "Kausalya|Kaushalya|कौशल्या", "Rama's mother", "gentle queen mother in a white-and-gold sari"),
+    _c("Sumitra", "Ramayana", "Sumitra|सुमित्रा", "Lakshmana's mother", "calm queen in a simple blue sari"),
+    _c("Jambavan", "Ramayana", "Jambavan|Jambavant|जामवंत|जाम्बवान", "wise bear-king",
+       "elder bear-faced sage-warrior with thick dark fur and white-streaked mane, wise calm eyes"),
+    _c("Sugriva", "Ramayana", "Sugriva|Sugreev|सुग्रीव", "vanara king of Kishkindha", "vanara king with golden-brown fur and a crown"),
+    _c("Vali", "Ramayana", "Vali|Bali the vanara|बाली", "mighty vanara king", "very strong vanara with golden fur and a jewelled garland"),
+    _c("Vibhishana", "Ramayana", "Vibhishana|Vibhishan|विभीषण", "Ravana's righteous brother",
+       "dignified rakshasa prince with a calm face, blue-grey skin, simple crown, folded hands"),
+    _c("Kumbhakarna", "Ramayana", "Kumbhakarna|Kumbhkaran|कुंभकर्ण|कुम्भकर्ण", "giant brother of Ravana", "colossal rakshasa warrior, dark skin, huge mace"),
+    _c("Indrajit", "Ramayana", "Indrajit|Meghnad|Meghanada|इंद्रजीत|मेघनाद", "Ravana's warrior son", "young rakshasa prince in bright armour with bow, dark skin"),
+    _c("Jatayu", "Ramayana", "Jatayu|जटायु", "noble vulture who fought for Sita", "huge golden-brown eagle-vulture with wide wings, brave and noble"),
+    _c("Shabari", "Ramayana", "Shabari|Shabri|शबरी", "devoted forest ascetic", "elderly forest-dwelling woman in simple clothes offering berries with devotion"),
+    _c("Angada", "Ramayana", "Angada|अंगद", "vanara prince, Vali's son", "young vanara warrior with armlets, firm stance"),
+    _c("Valmiki", "Ramayana", "Valmiki|Valmik|वाल्मीकि", "sage who composed the Ramayana", "ascetic sage with long grey beard, saffron robes, palm-leaf manuscript, forest hermitage"),
+    # ---- Mahabharata
+    _c("Krishna", "Mahabharata", "Krishna|Shri Krishna|Krishn|कृष्ण|श्रीकृष्ण", "eighth avatar of Vishnu, Arjuna's charioteer and guide",
+       "youthful divine figure with dark blue skin, peacock-feather crown, yellow silk pitambara, flute, flower garland, "
+       "gentle knowing smile; on the battlefield as charioteer"),
+    _c("Arjuna", "Mahabharata", "Arjuna|Arjun|अर्जुन", "greatest archer of the Pandavas",
+       "handsome focused warrior prince with a diadem, quiver and the divine Gandiva bow, white horses and a chariot flying a Hanuman banner"),
+    _c("Karna", "Mahabharata", "Karna|Karn|कर्ण", "generous warrior, son of Surya",
+       "radiant sun-like warrior with golden natural armour (kavacha) and earrings (kundala), noble sorrowful bearing, bow in hand"),
+    _c("Bhishma", "Mahabharata", "Bhishma|Bheeshma|भीष्म", "grandsire of the Kurus, vow-bound warrior",
+       "venerable white-haired and white-bearded warrior in white robes, majestic and calm; at the end resting on a bed of arrows"),
+    _c("Draupadi", "Mahabharata", "Draupadi|Panchali|Krishnaa|द्रौपदी|पांचाली", "queen of the Pandavas",
+       "dignified dusky queen with long flowing dark hair, rich red-and-gold sari, strong proud bearing"),
+    _c("Yudhishthira", "Mahabharata", "Yudhishthira|Yudhisthira|Yudhishtir|युधिष्ठिर", "eldest Pandava, king of dharma",
+       "calm righteous king in white and gold with a modest crown, thoughtful truthful expression"),
+    _c("Bhima", "Mahabharata", "Bhima|Bheem|भीम", "strongest Pandava", "massive muscular warrior with a huge mace (gada), dark-fair skin, fierce loyal eyes"),
+    _c("Nakula", "Mahabharata", "Nakula|नकुल", "Pandava twin, master of horses", "handsome young prince with a sword beside horses"),
+    _c("Sahadeva", "Mahabharata", "Sahadeva|Sahdev|सहदेव", "Pandava twin, wise astrologer", "thoughtful young prince, sword at his side"),
+    _c("Duryodhana", "Mahabharata", "Duryodhana|Duryodhan|दुर्योधन", "eldest Kaurava", "proud powerful prince in red-gold armour with a golden crown and mace"),
+    _c("Dushasana", "Mahabharata", "Dushasana|Dushasan|दुःशासन|दुशासन", "Kaurava prince", "haughty prince in ornate armour"),
+    _c("Shakuni", "Mahabharata", "Shakuni|शकुनि", "Gandhara prince, master of dice", "lean cunning older prince with a thin beard, dice in hand, dark robes"),
+    _c("Dhritarashtra", "Mahabharata", "Dhritarashtra|Dhritrashtra|धृतराष्ट्र", "blind king of Hastinapura", "blind elderly king in royal robes, sorrowful face"),
+    _c("Gandhari", "Mahabharata", "Gandhari|Gandhari Devi|गांधारी", "queen who blindfolded herself", "dignified queen with a cloth blindfold over her eyes, royal sari"),
+    _c("Kunti", "Mahabharata", "Kunti|Pritha|कुंती", "mother of the Pandavas", "noble mature queen in a white-edged sari, gentle and strong"),
+    _c("Drona", "Mahabharata", "Drona|Dronacharya|Guru Drona|द्रोण|द्रोणाचार्य", "teacher of the Kuru princes in archery",
+       "stern white-haired brahmin-warrior teacher in saffron and white, bow in hand"),
+    _c("Ashwatthama", "Mahabharata", "Ashwatthama|Ashwathama|अश्वत्थामा", "Drona's son", "warrior with a radiant gem on his forehead, tense troubled expression"),
+    _c("Abhimanyu", "Mahabharata", "Abhimanyu|अभिमन्यु", "Arjuna's brave young son", "very young heroic warrior in gold armour holding a chariot wheel"),
+    _c("Ekalavya", "Mahabharata", "Ekalavya|Eklavya|एकलव्य", "Nishada prince and self-taught archer",
+       "dedicated tribal youth with a simple loincloth, bow and quiver, practising before a clay statue of Guru Drona in a forest"),
+    _c("Vidura", "Mahabharata", "Vidura|विदुर", "wise minister", "wise lean minister in plain white robes"),
+    _c("Sanjaya", "Mahabharata", "Sanjaya|संजय", "narrator of the war", "composed court charioteer-advisor in simple robes"),
+    _c("Vyasa", "Mahabharata", "Vyasa|Vyas|Ved Vyas|व्यास|वेदव्यास", "sage who composed the Mahabharata", "dark-skinned ascetic sage with matted hair and a saffron robe, writing"),
+    _c("Ghatotkacha", "Mahabharata", "Ghatotkacha|Ghatotkach|घटोत्कच", "Bhima's mighty son", "gigantic powerful warrior with dark skin and a bald crowned head"),
+    _c("Subhadra", "Mahabharata", "Subhadra|सुभद्रा", "Krishna's sister, Arjuna's wife", "graceful princess in a yellow sari"),
+    _c("Parashurama", "Mahabharata", "Parashurama|Parshuram|परशुराम", "warrior-sage with an axe", "fierce ascetic warrior with matted hair and a battle axe (parashu)"),
+    # ---- Deities
+    _c("Vishnu", "Puranas", "Vishnu|Narayana|Narayan|विष्णु|नारायण", "preserver of the universe",
+       "four-armed deity with blue skin holding conch, discus, mace and lotus, yellow silk, crown and garland, resting on the serpent Shesha"),
+    _c("Shiva", "Puranas", "Shiva|Mahadev|Shankar|Shankara|शिव|महादेव|शंकर", "the destroyer and transformer",
+       "meditating yogi with ash-smeared fair-blue skin, third eye, crescent moon and flowing Ganga in matted hair, blue throat, trident and damaru, serpent garland, tiger-skin seat"),
+    _c("Brahma", "Puranas", "Brahma|ब्रह्मा", "the creator", "four-faced bearded deity seated on a lotus, holding the Vedas"),
+    _c("Lakshmi", "Puranas", "Lakshmi|Laxmi|लक्ष्मी", "goddess of fortune", "radiant goddess in a red-gold sari on a lotus, gold coins flowing from her hand"),
+    _c("Parvati", "Puranas", "Parvati|Uma|पार्वती", "divine mother, Shiva's consort", "serene goddess in a red sari with gentle strength"),
+    _c("Durga", "Puranas", "Durga|Maa Durga|दुर्गा", "warrior goddess", "ten-armed goddess in red riding a lion, holding divine weapons, calm fierce compassion"),
+    _c("Ganesha", "Puranas", "Ganesha|Ganesh|Ganpati|गणेश|गणपति", "remover of obstacles", "elephant-headed deity with a single tusk, round belly, modak sweet, mouse vehicle, red silk"),
+    _c("Saraswati", "Puranas", "Saraswati|सरस्वती", "goddess of knowledge", "serene goddess in white playing the veena, seated on a white lotus with a swan"),
+    _c("Indra", "Puranas", "Indra|इंद्र", "king of the devas", "regal deity with a crown holding the thunderbolt (vajra), riding the white elephant Airavata"),
+    _c("Surya", "Puranas", "Surya|Surya Dev|सूर्य", "the sun god", "radiant golden deity in a chariot drawn by seven horses"),
+    _c("Kartikeya", "Puranas", "Kartikeya|Murugan|Skanda|कार्तिकेय|मुरुगन", "god of war", "youthful warrior-deity with a spear (vel) and a peacock"),
+)
+
+_PATTERNS: list[tuple[Character, re.Pattern]] = []
+for _ch in CHARACTERS:
+    _alts = []
+    for _n in _ch.names:
+        _alts.append(rf"\b{re.escape(_n)}\b" if _n.isascii() else re.escape(_n))
+    _PATTERNS.append((_ch, re.compile("|".join(_alts), re.IGNORECASE)))
+
+
+def find(text: str) -> list[Character]:
+    """Characters mentioned in `text`, in order of first mention."""
+    hits = [(m.start(), ch) for ch, pat in _PATTERNS if (m := pat.search(text))]
+    return [ch for _, ch in sorted(hits, key=lambda h: h[0])]
+
+
+def describe(chars: list[Character]) -> str:
+    return " ".join(f"{c.key} ({c.role}): {c.look}." for c in chars)
+
+
+def enrich_prompt(prompt: str, narration: str = "", limit: int = 3, max_chars: int = 1900) -> str:
+    """Add canonical looks for the characters in the prompt/narration, then the respect rules. The prompt's own
+    text always survives truncation, and a prompt that names nobody still gets the respect rules."""
+    named = find(f"{prompt} {narration}")[:limit]
+    extra = (f" Characters, true to traditional iconography: {describe(named)}" if named else "") + f" {RESPECT}."
+    if len(extra) > max_chars - 40:                      # tiny limits: keep the respect rules, drop the looks
+        extra = f" {RESPECT}."
+    room = max(max_chars - len(extra), 0)
+    return (prompt[:room].rstrip() if len(prompt) > room else prompt.rstrip()) + extra
+
+
+def cast_guide(text: str, limit: int = 8) -> str:
+    """A reference sheet for the director: how each character in the topic is traditionally depicted."""
+    named = find(text)[:limit]
+    if not named:
+        return ""
+    return ("Cast reference (name characters explicitly in every visual_prompt so they are drawn consistently and in the "
+            "traditional way):\n" + "\n".join(f"- {c.key} ({c.epic}): {c.role}; {c.look}." for c in named))

@@ -1,0 +1,223 @@
+# videogen guide
+
+videogen makes a narrated video every day, with AI-written scripts, generated illustrations and a local voice, and publishes it to YouTube and Instagram. It uses free tiers wherever it can and keeps working when one of them runs out. This guide explains how it works, how to set it up, how to run it, and how to fix problems.
+
+## 1. What it does
+
+Every day at the scheduled time the system runs these steps without you:
+
+1. **Pick a topic.** It takes the next unused topic from `topics.yaml`, rotating through categories (for example Ramayana, then Mahabharata). If analytics are available it also picks the best-performing style.
+2. **Research and write the script.** An LLM writes the narration using web research (Shorts) or Wikipedia plus your context (long-form). A fact-check pass rewrites any claim the sources do not support.
+3. **Narrate.** The local Kokoro voice reads every line. This is free and needs no key.
+4. **Make visuals.** One illustration per scene from Cloudflare FLUX, with Kaggle's free GPU as backup. Stock footage and text cards fill any gap.
+5. **Render.** Remotion (Shorts) or ffmpeg (long-form) combine voice, visuals, captions and music.
+6. **Post-process.** It trims dead air at the start, fixes the pixel format and checks Instagram's requirements.
+7. **Write metadata.** Platform-specific titles, captions and hashtags.
+8. **Upload.** YouTube and Instagram, when their credentials are set. Failed uploads are retried on the next run without regenerating the video.
+9. **Archive and learn.** The video and its metadata are saved in the library. Views and retention are collected later and feed future topic and style choices.
+
+Two formats exist:
+
+| Format | Shape | Length | Where | Engine |
+|---|---|---|---|---|
+| Short | 9:16, 1080x1920 | 30-60 s | YouTube Shorts, Instagram Reels | OpenReels |
+| Long-form | 16:9, 1280x720 | 6-15 min | YouTube | videogen's own pipeline |
+
+A long-form video also queues three Shorts built from its best chapters, linking back to it.
+
+## 2. Quick start
+
+### 2.1 Docker (Linux, macOS, Windows with WSL2)
+
+```bash
+git clone https://github.com/ayushbpl10/videogen.git && cd videogen
+cp .env.example .env          # then fill in the keys from section 3
+docker compose up -d --build  # starts the scheduler and the dashboard
+docker compose logs -f        # watch it work
+```
+
+The dashboard is at http://localhost:8765.
+
+### 2.2 Native Windows (no Docker)
+
+Run PowerShell as Administrator in the repository folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
+notepad C:\videogen\.env      # fill in the keys
+Start-ScheduledTask videogen  # starts the scheduler (it also starts at boot)
+```
+
+Day-to-day commands on Windows use the wrapper: `C:\videogen\run.ps1 <command>`.
+
+### 2.3 Your first video
+
+```bash
+python -m videogen run --category ramayana --no-upload    # make one video, do not upload
+python -m videogen run                                    # the real daily path, uploads if configured
+```
+
+Replace `python -m videogen` with `docker compose run --rm videogen` or `C:\videogen\run.ps1` depending on how you installed it. A Short takes about 7-10 minutes on a small machine, a 3-minute long-form video about 11 minutes.
+
+## 3. Credentials: what you need and where to get it
+
+Only one thing is required to make videos: a text LLM key. Everything else adds capability. Put every key in `.env` (never in `topics.yaml`, never in chat, never in git).
+
+| Purpose | Variables | Where to get it | Free limit |
+|---|---|---|---|
+| Shorts script (required) | `GOOGLE_API_KEY` | aistudio.google.com, "Get API key" | `gemini-flash-lite-latest` about 500 requests/day |
+| Faster, better text | `GROQ_API_KEY` | console.groq.com, API Keys | about 1,000 requests/day |
+| Last-resort text backup | `OPENROUTER_API_KEY` | openrouter.ai/keys (pinned to the free Nemotron 3 Ultra) | 20 requests/minute, 50/day (1,000/day after $10 of credits) |
+| Illustrations | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard, AI, Workers AI, "Use REST API" | 10,000 neurons/day (about 57 images at 1024x1024) |
+| GPU fallback and motion | `KAGGLE_API_TOKEN` | kaggle.com/settings, API Tokens. **Phone-verify the account first.** | about 30 GPU hours/week |
+| Stock footage | `PIXABAY_API_KEY` or `PEXELS_API_KEY` | pixabay.com/api/docs, pexels.com/api | free |
+| YouTube upload | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` | section 3.1 | free |
+| Instagram upload | `IG_USER_ID`, `IG_ACCESS_TOKEN` | section 3.2 | free |
+
+The dashboard's **Providers** tab shows which of these are configured (never the values).
+
+### 3.1 YouTube, step by step
+
+1. In Google Cloud Console create a **new project**. Enable **YouTube Data API v3** (and **YouTube Analytics API** for retention stats).
+2. Open **Google Auth Platform**. Set **Branding** (app name, support email, developer email). Under **Audience** set **User type: External**, add your own Google account as a test user, then **Publish app**. If you leave it in Testing, the token expires after 7 days.
+3. Create an **OAuth client**. Add `http://localhost:8080/` as an **Authorized redirect URI** (Web application type) or choose **Desktop app** (no URI needed).
+4. Put `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET` into `.env`.
+5. Run `python -m videogen auth-youtube`. It prints a Google link; open it on the machine where the command runs, choose the right **channel**, click **Advanced, Go to ... (unsafe)** if Google warns that the app is unverified, and allow both permissions.
+6. Copy the printed `YOUTUBE_REFRESH_TOKEN=...` line into `.env`.
+7. Check with `python -m videogen check`. You should see `youtube: OK (<your channel>)`.
+
+Notes: videos from a project that has not passed YouTube's API audit are locked to **private** by YouTube until it does. Custom thumbnails need a phone-verified channel.
+
+### 3.2 Instagram
+
+You need an Instagram **Business or Creator** account linked to a Facebook Page, and a Meta app with the `instagram_content_publish` permission. Put the account's numeric id in `IG_USER_ID` and a long-lived access token in `IG_ACCESS_TOKEN`, then run `check`. Instagram tokens expire (about 60 days), so renew them on a schedule.
+
+## 4. Choosing what gets made: `topics.yaml`
+
+`config/topics.yaml` (on Windows `C:\videogen\topics.yaml`) lists categories and topics. Each option can be set for everything (`defaults`), for a category, or for one topic, and the most specific one wins.
+
+```yaml
+defaults:
+  visuals: ai
+categories:
+  ramayana:
+    image_style: "epic cinematic illustration inspired by traditional Indian miniature painting"
+    topics:
+      - Lakshmana chose the forest over the palace
+      - topic: Bharata refused the throne and ruled with Rama's sandals
+        context: "Start from Bharata finding out about the exile ..."
+        format: long
+```
+
+The most useful options:
+
+| Option | Values | Meaning |
+|---|---|---|
+| `visuals` | `ai`, `mixed`, `stock` | `ai` = generated illustrations; `mixed` = some generated, some stock; `stock` = Pexels/Pixabay only |
+| `format` | `short`, `long` | 9:16 Short or 16:9 documentary |
+| `image_style` | text | art direction added to every image prompt |
+| `context` | text | facts and angle you want the script to start from; it is checked against research |
+| `voice` | `af_heart`, `am_fenrir`, `bf_emma` ... | Kokoro voice |
+| `cta` | `send`, `comment`, `follow`, `none` | how the video ends |
+| `upload` | list of `youtube`, `instagram` | where to publish |
+| `hashtags` | list | extra tags always added |
+
+Check the rotation any time with `python -m videogen list`.
+
+## 5. Day-to-day use
+
+| Command | What it does |
+|---|---|
+| `serve` | run the scheduler and the dashboard (the default service) |
+| `run` | make one video now (uses the rotation); add `--category`, `--topic`, `--format long`, `--visuals ai`, `--no-upload` |
+| `list` | show categories, progress and the next topic |
+| `stats` | collect view/retention metrics and show the best-performing styles |
+| `check` | test the YouTube and Instagram credentials |
+| `auth-youtube` | one-time OAuth to obtain the YouTube refresh token |
+| `dashboard` | serve only the dashboard |
+
+Where things are saved (`DATA_DIR`, `/data` in Docker, `C:\videogen\data` on Windows):
+
+| Path | Content |
+|---|---|
+| `library/<date>-<topic>/` | the finished video, `meta.json` (title, caption, hashtags, upload ids), thumbnail and captions for long-form |
+| `state.json` | which topics are used, the queue, pending uploads, history |
+| `events.jsonl` | every run, upload and failure (the dashboard reads this) |
+| `settings.json` | settings changed from the dashboard |
+| `genvis_usage.json` | today's Cloudflare neurons and this week's Kaggle hours |
+| `runs/` | working files of recent runs (old ones are pruned, `KEEP_RUNS`) |
+
+## 6. The dashboard
+
+Open http://localhost:8765 (or the address you exposed). It refreshes itself every 15 seconds.
+
+| Tab | What you see |
+|---|---|
+| **Overview** | current stage, next run time, key numbers, videos per day, alerts, the latest videos |
+| **Workflow** | the pipeline diagram; the box for the running stage glows; what each step does and which provider it uses |
+| **Work done** | every video with a player and its YouTube link, counts per category, queued Shorts, topic progress, activity log |
+| **Performance** | run success rate and durations, uploads per platform, CPU and memory history, child processes, video performance scores, recent errors |
+| **Providers** | Cloudflare neurons used today, Kaggle GPU hours left, the LLM fallback order, which credentials are set |
+| **Settings** | change non-secret settings (schedule, privacy, visuals, budgets) without editing files |
+| **System** | versions, paths, schedule, ffmpeg/node/OpenReels checks, latest log lines |
+| **Guide** | this document |
+
+`/api/status` returns the same data as JSON, and `/healthz` returns `ok` for monitoring.
+
+**Settings.** Changes are saved to `settings.json` and used from the next run. Items marked *restart* (schedule, timezone) are read when the scheduler starts. API keys and tokens cannot be edited here.
+
+**Access and security.** By default the dashboard listens on `127.0.0.1` only. To open it from another machine set `DASHBOARD_HOST=0.0.0.0` and a long random `DASHBOARD_TOKEN`; then visit `http://host:8765/?token=<token>` once (it sets a cookie). Without a token anyone who can reach the port can read it, so never expose it without one. Settings can only be changed with JSON requests from the dashboard's own page.
+
+## 7. Visuals, free limits and failover
+
+With `visuals: ai` each scene gets an illustration. The system tries providers in order (`GENVIS_ORDER`, default Cloudflare then Kaggle) and degrades gracefully:
+
+1. **Cloudflare FLUX** produces one image in about 3 seconds. A Short uses about 7 images, a long-form video about 36, so a Short plus a long-form video fits in one day's free allowance. The system tracks the neurons it spends and stops at `CF_DAILY_NEURONS` (default 9,000 of the free 10,000).
+2. **Kaggle GPU** takes whatever Cloudflare could not do as one batch (SDXL-Lightning), after a queue wait of a few minutes to half an hour. It also creates up to two short **motion clips** per long-form video (Wan 2.2, experimental). The last `KAGGLE_RESERVE_HOURS` of the weekly quota are never used.
+3. **Stock footage** and finally a **text card** fill anything still missing, so a video is always produced.
+
+Shorts use Cloudflare only, because OpenReels asks for one image at a time; scenes beyond the day's budget become stock footage.
+
+## 8. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Run fails with "model is currently experiencing high demand" | Temporary Gemini overload. The run retries with the fallback model and the scheduler retries after 30 minutes. Nothing to do. |
+| `youtube: NOT CONFIGURED` | One of the three YouTube values is missing in `.env`. |
+| Google error `org_internal` | The consent screen is set to Internal. Change **User type** to External. |
+| Google error `access_denied` "has not completed verification" | Add your account under **Audience, Test users**, or publish the app. |
+| Google error `redirect_uri_mismatch` | Add `http://localhost:8080/` to the OAuth client's redirect URIs and wait a few minutes. |
+| `400 malformed request` when opening the auth link | The long link was cut when copied. Use the link as printed, on one line. |
+| YouTube auth stops working after 7 days | The app is still in Testing. Publish it and run `auth-youtube` again. |
+| Uploaded video is Private | YouTube locks unaudited API projects to private; change it in Studio. |
+| Kaggle job fails: "no_internet" | The Kaggle account is not phone-verified. Verify it in Settings; Kaggle is skipped for the rest of that day. |
+| Kaggle push returns 400 | The pushed script was too large; keep inputs small (already handled for motion clips). |
+| Cloudflare "daily free allocation" error | The 10,000 neurons are used; it resets at 00:00 UTC. The system switches to Kaggle or stock automatically. |
+| A Short is mostly text cards | The day's image budget was used up or no generator is configured; check the **Providers** tab. |
+| Scheduler not running | Docker: `docker compose ps`. Windows: `Get-ScheduledTask videogen`, then `Start-ScheduledTask videogen`. |
+| Dashboard unreachable from another PC | It listens on localhost by default. Set `DASHBOARD_HOST=0.0.0.0` and `DASHBOARD_TOKEN`, and allow the port in the firewall. |
+| Low disk space | Lower `KEEP_RUNS`, and delete old folders in `library/` after uploading. |
+
+For anything else, look at the **System** tab log, `events.jsonl` (the **Work done** activity table) and the full log (`docker compose logs` or `C:\videogen\logs\videogen.log`).
+
+## 9. Maintenance and safety
+
+- **Updating.** Docker: `git pull && docker compose up -d --build`. Windows: pull the repository and run `deploy\windows\install.ps1` again; it keeps `.env`, `topics.yaml` and `data`.
+- **Backups.** Copy `.env`, `topics.yaml` and `data/state.json` and `data/library`.
+- **Rotating keys.** Replace the value in `.env` and restart the service. Rotate any key that was ever pasted into a chat or ticket.
+- **Content.** Narration is AI-generated and fact-checked against sources, but you are responsible for what is published. Review the first videos, especially names and religious or historical details. YouTube's AI disclosure label is on by default (`YOUTUBE_SYNTHETIC_DISCLOSURE`). Keep `image_style` respectful for sacred subjects.
+- **Terms.** Pixabay and Pexels footage is credited in descriptions. Free tiers can change; re-check limits occasionally.
+
+## 10. For developers
+
+| Path | Role |
+|---|---|
+| `videogen/cli.py` | commands and the scheduler |
+| `videogen/pipeline.py` | one run: pick, generate, metadata, archive, upload, retry |
+| `videogen/generate.py` | drives OpenReels for Shorts |
+| `videogen/longform/` | long-form pipeline |
+| `videogen/genvis/` | image/motion providers, failover, budgets and the local image gateway |
+| `videogen/uploaders/` | YouTube and Instagram |
+| `videogen/dashboard.py`, `settings.py`, `events.py`, `status.py` | the dashboard and its data |
+
+Run the tests with coverage in Docker (it has ffmpeg): `docker run --rm -v "$PWD":/src -w /src -e PYTHONPATH=/src --entrypoint sh videogen:latest -c "pip install pytest pytest-cov psutil && python -m pytest --cov=videogen --cov-report=term-missing"`.

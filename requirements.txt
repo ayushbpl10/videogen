@@ -6,3 +6,4 @@ APScheduler>=3.10,<4
 Pillow>=10.1
 kaggle>=2.2; python_version >= "3.11"
 six>=1.16
+psutil>=5.9

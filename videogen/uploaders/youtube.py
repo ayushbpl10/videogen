@@ -121,7 +121,7 @@ def authorize() -> None:
         "redirect_uris": ["http://localhost"],
     }}
     flow = InstalledAppFlow.from_client_config(cfg, SCOPES)
-    creds = flow.run_local_server(host="0.0.0.0", port=8080, open_browser=False,
+    creds = flow.run_local_server(host="localhost", bind_addr="0.0.0.0", port=8080, open_browser=False,
                                   access_type="offline", prompt="consent",
                                   authorization_prompt_message="Open this URL in your browser:\n{url}\n")
     print("\nAdd this to your .env:\nYOUTUBE_REFRESH_TOKEN=" + creds.refresh_token)

@@ -95,3 +95,41 @@ def test_ground_score_applies_fixes(monkeypatch):
     out = generate.ground_score(score, job)
     assert out["scenes"][1]["script_line"] == "Fixed line." and out["scenes"][0]["script_line"] == "Ok line."
     assert "Jambavan reminded Hanuman." in seen["p"] and "1: He lifted the mountain" in seen["p"]
+
+
+def test_openrouter_is_the_last_free_backend(monkeypatch):
+    from videogen import metadata as md
+    for k in ("GROQ_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "TEXT_LLM_PROVIDER", "OPENROUTER_MODEL", "LLM_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("GOOGLE_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "o")
+    names = [b[0] for b in md.backends()]
+    assert names[0] == "groq" and names[-1] == "openrouter" and "gemini" in names
+    last = md.backends()[-1]
+    assert last[1] == md.OPENROUTER_URL and last[2] == "nvidia/nemotron-3-ultra-550b-a55b:free" and last[3]["Authorization"] == "Bearer o"
+    monkeypatch.setenv("TEXT_LLM_PROVIDER", "openrouter")
+    assert [b[0] for b in md.backends()] == ["openrouter"]
+    monkeypatch.setenv("OPENROUTER_MODEL", "nvidia/nemotron:free")
+    assert md.backends()[0][2] == "nvidia/nemotron:free"
+    monkeypatch.setenv("TEXT_LLM_PROVIDER", "gemini")
+    assert "openrouter" not in [b[0] for b in md.backends()]
+    assert md._daily_quota("Rate limit exceeded: free-models-per-day")
+
+
+def test_chat_falls_through_to_openrouter_and_its_key_never_reaches_subprocesses(monkeypatch):
+    from unittest.mock import MagicMock
+    from videogen import metadata as md
+    from videogen.secure import child_env
+    for k in ("GROQ_API_KEY", "GOOGLE_API_KEY", "TEXT_LLM_PROVIDER", "LLM_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "o")
+    quota = MagicMock(status_code=429, text="free-models-per-day exhausted", headers={})
+    good = MagicMock(status_code=200, ok=True)
+    good.json.return_value = {"choices": [{"message": {"content": "hello"}}]}
+    post = MagicMock(side_effect=[quota, good])
+    monkeypatch.setattr(md.requests, "post", post)
+    assert md.chat("hi") == "hello"
+    assert "openrouter.ai" in post.call_args.args[0]
+    assert "OPENROUTER_API_KEY" not in child_env()
