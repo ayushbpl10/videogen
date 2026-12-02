@@ -122,7 +122,8 @@ def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int =
         body: dict = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": temperature}
         if name == "groq":     # TPM (8k on the free tier) counts max_tokens, so size it to the prompt
             body["max_tokens"] = max_tokens or max(800, min(4000, 7500 - len(prompt) // 3))
-            body["response_format"] = {"type": "json_object"}
+            if "json" in prompt.lower():           # Groq rejects JSON mode for prompts that never mention JSON
+                body["response_format"] = {"type": "json_object"}
             if "gpt-oss" in model:
                 body["reasoning_effort"] = reasoning
         elif max_tokens:

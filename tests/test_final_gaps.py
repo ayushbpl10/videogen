@@ -311,3 +311,13 @@ def test_library_record_stores_the_language(tmp_path, monkeypatch):
     pending["job"].pop("language")
     pending["created"] = "2026-12-02T10:01:00"
     assert json.loads((pipeline.archive(pending) / "meta.json").read_text(encoding="utf-8"))["language"] == "en"
+
+
+def test_groq_json_mode_only_for_json_prompts(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    post = MagicMock(return_value=reply(content="ok"))
+    monkeypatch.setattr(md.requests, "post", post)
+    md.chat("Rewrite this sentence politely.")
+    assert "response_format" not in post.call_args.kwargs["json"]
+    md.chat('Reply with JSON only: {"a": 1}')
+    assert post.call_args.kwargs["json"]["response_format"] == {"type": "json_object"}

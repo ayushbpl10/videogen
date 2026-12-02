@@ -44,7 +44,7 @@ def test_groq_request_shape_and_daily_quota_fallthrough(monkeypatch):
         return resp(200, content="from gemini")
 
     monkeypatch.setattr(md.requests, "post", post)
-    assert md.chat("prompt") == "from gemini"
+    assert md.chat("prompt (reply with JSON)") == "from gemini"
     body = calls[0][1]
     assert body["response_format"] == {"type": "json_object"} and body["reasoning_effort"] == "low"
     assert 800 <= body["max_tokens"] <= 4000 and "api.groq.com" in calls[0][0]
