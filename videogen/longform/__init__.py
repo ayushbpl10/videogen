@@ -5,12 +5,15 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import metadata as md
 from ..topics import Job
+from .. import genvis  # noqa: F401
+from ..genvis import chain
 from . import cards, render, research, script as script_mod, voice
 from .footage import Footage
 
@@ -52,6 +55,38 @@ def derive_shorts(job: Job, sc: script_mod.Script, count: int = 3) -> list[dict]
     return out
 
 
+def _ai_indices(job: Job, lines: list) -> list[int]:
+    """Which global line indices get generated art: all for `ai`, every other line for `mixed` (stock fills the rest)."""
+    if job.visuals == "ai":
+        return list(range(len(lines)))
+    return list(range(0, len(lines), 2)) if job.visuals == "mixed" else []
+
+
+def make_visuals(job: Job, lines: list, out_dir: Path) -> dict[int, dict]:
+    """Generated stills (Cloudflare <-> Kaggle failover) plus a couple of Kaggle motion 'hero' clips. Anything that
+    fails is simply absent, so render() falls back to stock footage / text cards."""
+    idxs = _ai_indices(job, lines)
+    if not idxs or not chain.configured():
+        if idxs:
+            log.warning("visuals=%s but no generator is configured (CLOUDFLARE_* / KAGGLE_*); using stock footage", job.visuals)
+        return {}
+    style = job.image_style
+    prompts = [f"{(lines[i].image_prompt or lines[i].text).rstrip('. ')}. {style}".strip() for i in idxs]
+    imgs = chain.images(prompts, 1024, 576, out_dir / "images")
+    visuals: dict[int, dict] = {i: {"image": p} for i, p in zip(idxs, imgs) if p}
+    n_hero = int(os.getenv("KAGGLE_HERO_CLIPS", "2"))
+    have = sorted(visuals)
+    heroes = [have[0], have[len(have) // 2]][:n_hero] if have and n_hero > 0 else []
+    items = [{"id": f"hero_{i:03d}", "prompt": f"{lines[i].image_prompt or lines[i].text}. slow cinematic camera movement, gentle natural motion",
+              "image": visuals[i]["image"], "w": 832, "h": 480} for i in dict.fromkeys(heroes)]
+    clips = chain.animate(items, out_dir / "motion")
+    for it in items:
+        if it["id"] in clips:
+            visuals[int(it["id"].split("_")[1])]["motion"] = clips[it["id"]]
+    log.info("generated visuals: %d stills, %d motion clips for %d lines", len(visuals), len(clips), len(lines))
+    return visuals
+
+
 def prune_cache(cache: Path, days: int = 14) -> None:
     cutoff = time.time() - days * 86400
     for f in cache.glob("*"):
@@ -70,7 +105,8 @@ def generate_long(job: Job, work_root: Path) -> LongResult:
              sum(len(ln.text.split()) for ln in lines))
     audio = voice.synthesize([ln.text for ln in lines], job.voice, out_dir / "tts")
     cache = work_root / "footage-cache"
-    res = render.render(sc, audio, Footage(cache), out_dir, with_music=job.music)
+    visuals = make_visuals(job, lines, out_dir / "genvis")
+    res = render.render(sc, audio, Footage(cache), out_dir, with_music=job.music, visuals=visuals)
     prune_cache(cache)
     thumb = cards.thumbnail(out_dir / "thumbnail.jpg", sc.thumbnail_text, res.thumb_frame)
     meta = build_metadata(job, sc, res.chapters, sources)

@@ -5,7 +5,7 @@ import os
 import re
 
 # Credentials the OpenReels / Node subprocesses never need: upload tokens and the key of the LLM used only by our own code.
-STRIPPED_PREFIXES = ("YOUTUBE_", "IG_")
+STRIPPED_PREFIXES = ("YOUTUBE_", "IG_", "CLOUDFLARE_", "KAGGLE_")
 STRIPPED_NAMES = {"OPENREELS_LLM_API_KEY", "GROQ_API_KEY"}
 
 

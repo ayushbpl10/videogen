@@ -55,6 +55,27 @@ Handy commands (all via `docker compose run --rm videogen ...`):
 
 Every finished video is archived permanently in the data volume under `library/<date>-<time>-<topic>/` (`short.mp4` or `long.mp4`, `thumbnail.jpg`/`captions.srt` for long-form, and `meta.json` with title, description, Instagram caption, hashtags and upload status). Without upload credentials videos are simply saved there. Copy them out with `docker compose cp videogen:/data/library ./library`. Working folders in `runs/` are pruned to the last `KEEP_RUNS` (default 7); `library/` is never pruned, so watch disk space (a Short is a few MB, a long video roughly 30-100 MB at 720p).
 
+## Generated visuals on free remote GPUs (`visuals: ai | mixed`)
+
+Stock footage can only be symbolic. With `visuals: ai` every scene gets an illustration written from the narration, in
+the category's `image_style`, animated with a slow Ken Burns zoom/pan. No GPU is needed on the host:
+
+| Provider | Free allowance | Used for |
+|---|---|---|
+| Cloudflare Workers AI (FLUX.1 schnell, Apache-2.0) | 10,000 neurons/day, about 57 images at 1024x1024 | per-image, synchronous: Shorts and long-form |
+| Kaggle notebook GPU (SDXL-Lightning images, Wan 2.2 5B motion) | about 30 GPU-hours/week | batch fallback for stills; 2 motion "hero" clips per long video |
+
+**Failover.** Long-form tries providers in `GENVIS_ORDER` (default Cloudflare, then Kaggle): whatever Cloudflare cannot
+produce today is handed to Kaggle as one batch, and any shot neither can produce falls back to stock footage, then to a
+text card. Kaggle jobs wait in a queue and load models for minutes, so they only suit batches. OpenReels (Shorts) asks for
+one image at a time, so Shorts use Cloudflare through a local OpenAI-compatible gateway; Shorts plan their generated
+scenes against today's remaining neuron budget and the rest become stock footage. Spend is tracked in
+`genvis_usage.json`; Kaggle's own `kaggle quota` is checked too and the last `KAGGLE_RESERVE_HOURS` are never used.
+
+Credentials never reach the OpenReels/Node subprocesses (`CLOUDFLARE_*` and `KAGGLE_*` are stripped). Motion clips use
+Wan 2.2 on a free T4/P100 and are experimental: if one fails or is too slow the shot keeps its Ken Burns still.
+Generated images of deities are stylised illustrations; keep `image_style` respectful and review the first videos.
+
 ## Windows host without Docker (native install)
 
 Linux containers need WSL2/Hyper-V, which many Windows VMs cannot run (no nested virtualization). For those hosts

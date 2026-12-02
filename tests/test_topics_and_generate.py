@@ -117,3 +117,19 @@ def test_refine_stock_queries(monkeypatch):
     monkeypatch.setattr(generate, "chat", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
     out = generate.refine_stock_queries(score, "T")
     assert out["scenes"][0]["visual_prompt"] == "Forest at dawn"   # boilerplate stripped even on failure
+
+
+def test_sanitize_budget_caps_generated_images_and_zero_means_stock():
+    types = ["ai_image", "stock_video", "ai_image", "ai_video", "text_card", "ai_image"]
+    sc = lambda: {"scenes": [{"visual_type": t, "script_line": "x", "visual_prompt": "p"} for t in types]}  # noqa: E731
+    out = sanitize_score(sc(), "mixed", ai_budget=2)
+    got = [s["visual_type"] for s in out["scenes"]]
+    assert got.count("ai_image") == 2 and "ai_video" not in got and got[:3] == ["ai_image", "stock_video", "ai_image"]
+    assert _golden_ok(out)
+    zero = sanitize_score(sc(), "ai", ai_budget=0)
+    assert {s["visual_type"] for s in zero["scenes"]} <= {"stock_video", "stock_image", "text_card"} and _golden_ok(zero)
+    full = sanitize_score(sc(), "ai", ai_budget=3)
+    # three allowed images in a row would break the golden rule, so the third becomes a text card
+    assert [s["visual_type"] for s in full["scenes"]].count("ai_image") <= 3 and _golden_ok(full)
+    unlimited = sanitize_score(sc(), "ai")                         # budget None: every non-text scene is generated art
+    assert "stock_video" not in [s["visual_type"] for s in unlimited["scenes"]]

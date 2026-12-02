@@ -28,6 +28,8 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     "instagram_trial": False,
     "format": "short",
     "link": "",
+    "image_style": "epic cinematic illustration inspired by traditional Indian art, rich warm colors, dramatic lighting, "
+                   "highly detailed, no text, no watermark",
 }
 FORMATS = ("short", "long")
 CTAS = ("send", "comment", "follow", "none")
@@ -52,6 +54,7 @@ class Job:
     instagram_trial: bool = False
     format: str = "short"
     link: str = ""
+    image_style: str = ""
 
     def validate(self) -> None:
         if self.visuals not in VISUALS:
@@ -124,6 +127,7 @@ def build_job(
         instagram_trial=bool(merged["instagram_trial"]),
         format=merged["format"],
         link=str(merged.get("link") or ""),
+        image_style=str(merged.get("image_style") or ""),
     )
     if job.format == "long":
         job.upload = [u for u in job.upload if u == "youtube"]

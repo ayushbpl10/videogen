@@ -1,6 +1,7 @@
 """Drive OpenReels (research -> script -> TTS -> visuals -> render) and produce final.mp4."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import os
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from . import postprocess
 from . import factcheck
+from .genvis import chain, gateway
 from .metadata import chat, extract_json
 from .secure import child_env, safe_arg
 from .topics import Job
@@ -67,32 +69,51 @@ def build_direction(job: Job) -> str:
         ]
     if job.visuals == "stock":
         parts += ["", "## Visuals", STOCK_ONLY_DIRECTION]
+    elif job.visuals in ("ai", "mixed") and job.image_style:
+        parts += ["", "## Visuals",
+                  "Prefer ai_image scenes: write each visual_prompt as one vivid illustration of the narration "
+                  f"(setting, subject, action, light). House art style: {job.image_style}."]
     return "\n".join(parts) + "\n"
 
 
-def sanitize_score(score: dict, visuals: str) -> dict:
-    """Force scene visual types to match the category's `visuals` mode, keeping OpenReels' golden rule
-    (never 3 consecutive scenes of the same visual_type) satisfied."""
-    if visuals == "mixed":
-        return score
+GOLDEN_ALT = {"ai_image": "text_card", "stock_video": "stock_image", "stock_image": "stock_video"}
+
+
+def sanitize_score(score: dict, visuals: str, ai_budget: int | None = None) -> dict:
+    """Force scene visual types to match the category's `visuals` mode and what can actually be produced, keeping
+    OpenReels' golden rule (never 3 consecutive scenes of the same visual_type).
+
+    stock: stock footage only.  ai: generated art wherever possible.  mixed: keep the director's mix (ai_video becomes
+    ai_image).  `ai_budget` caps the number of generated images (free-tier budget); the excess becomes stock footage,
+    and 0 means no generator is available so the video is built from stock only."""
     scenes = score["scenes"]
-    if visuals == "stock":
-        for s in scenes:
-            if s["visual_type"] in ("ai_image", "ai_video"):
-                s["visual_type"] = "stock_video"
-        alt = {"stock_video": "stock_image", "stock_image": "stock_video"}
-    else:  # ai
-        for s in scenes:
-            if s["visual_type"] in STOCK_TYPES:
-                s["visual_type"] = "ai_image"
-            elif s["visual_type"] == "ai_video":
-                s["visual_type"] = "ai_image"
-        alt = {"ai_image": "text_card"}
+    if visuals != "stock" and ai_budget == 0:
+        visuals = "stock"
+    for sc in scenes:
+        t = sc["visual_type"]
+        if visuals == "stock" and t in ("ai_image", "ai_video"):
+            sc["visual_type"] = "stock_video"
+        elif visuals == "ai" and t in (*STOCK_TYPES, "ai_video"):
+            sc["visual_type"] = "ai_image"
+        elif visuals == "mixed" and t == "ai_video":
+            sc["visual_type"] = "ai_image"
+    if ai_budget is not None and visuals != "stock":
+        ai_idx = [i for i, sc in enumerate(scenes) if sc["visual_type"] == "ai_image"]
+        for i in ai_idx[ai_budget:]:
+            scenes[i]["visual_type"] = "stock_video"
     for i in range(2, len(scenes)):
         t = scenes[i]["visual_type"]
-        if scenes[i - 1]["visual_type"] == t == scenes[i - 2]["visual_type"] and t in alt:
-            scenes[i]["visual_type"] = alt[t]
+        if scenes[i - 1]["visual_type"] == t == scenes[i - 2]["visual_type"] and t in GOLDEN_ALT:
+            scenes[i]["visual_type"] = GOLDEN_ALT[t]
     return score
+
+
+def ai_scene_budget(job: Job) -> int:
+    """How many generated images this Short can afford right now (Cloudflare is the only synchronous provider that
+    OpenReels' one-image-at-a-time requests can use)."""
+    if job.visuals == "stock":
+        return 0
+    return min(chain.sync_images_available(*gateway.fit_size("1024x1536")), 12)
 
 
 LITE = "gemini-flash-lite-latest"
@@ -155,14 +176,14 @@ def ground_score(score: dict, job: Job) -> dict:
     return score
 
 
-def _cli_args(job: Job, out_dir: Path, model: str | None = None) -> list[str]:
+def _cli_args(job: Job, out_dir: Path, model: str | None = None, image_provider: str | None = None) -> list[str]:
     provider = os.getenv("LLM_PROVIDER", "gemini")
     args = [
         "--provider", provider,
         "--tts-provider", os.getenv("TTS_PROVIDER", "kokoro"),
         "--kokoro-voice", job.voice,
         "--platform", job.platform,
-        "--image-provider", os.getenv("IMAGE_PROVIDER", "gemini"),
+        "--image-provider", image_provider or os.getenv("IMAGE_PROVIDER", "gemini"),
         "--no-video",
         "-o", str(out_dir),
         "--yes",
@@ -218,32 +239,41 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
     out_dir = work_root / time.strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    budget = ai_scene_budget(job)
+    effective = job.visuals if (job.visuals == "stock" or budget > 0) else "stock"
+    if effective != job.visuals:
+        log.warning("visuals=%s but no image generator has budget today (Cloudflare); building this video from stock footage",
+                    job.visuals)
+        job = dataclasses.replace(job, visuals="stock")
+    server = None
     env = child_env()
+    image_provider = None
+    if job.visuals in ("ai", "mixed"):
+        server, url = gateway.start()
+        env.update(OPENAI_BASE_URL=url, OPENAI_API_KEY="local")      # OpenReels' OpenAI image client -> our gateway
+        image_provider = "openai"
     # OpenReels validates the image-provider key even when no AI image is ever requested.
-    # In stock mode no image call is made, so a placeholder is safe.
-    if job.visuals == "stock" and not env.get("GOOGLE_API_KEY"):
+    elif not env.get("GOOGLE_API_KEY"):
         env["GOOGLE_API_KEY"] = "unused-stock-mode"
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, dir=out_dir) as f:
+            f.write(build_direction(job))
+            direction_path = f.name
 
-    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, dir=out_dir) as f:
-        f.write(build_direction(job))
-        direction_path = f.name
-
-    base = [os.getenv("NODE_BIN", "node"), tsx, entry]
-    common = _cli_args(job, out_dir, model)
-    needs_sanitize = job.visuals in ("stock", "ai")
-
-    if needs_sanitize:
+        base = [os.getenv("NODE_BIN", "node"), tsx, entry]
+        common = _cli_args(job, out_dir, model, image_provider)
         _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
-        score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals)
+        score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals,
+                               budget if job.visuals != "stock" else None)
         score = ground_score(score, job)
-        if job.visuals == "stock":
-            score = refine_stock_queries(score, job.topic)
+        score = refine_stock_queries(score, job.topic)
         score_path = out_dir / "score.sanitized.json"
         score_path.write_text(json.dumps(score, indent=2))
         _run(base + [safe_arg(job.topic), "--score", str(score_path)] + common, env, openreels)
-    else:
-        _run(base + [safe_arg(job.topic), "--direction", direction_path] + common, env, openreels)
+    finally:
+        if server:
+            server.shutdown()
 
     run_dirs = [p for p in out_dir.iterdir() if p.is_dir() and (p / "final.mp4").exists()]
     if not run_dirs:

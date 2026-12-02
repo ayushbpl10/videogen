@@ -62,6 +62,29 @@ def render_still(png: Path, dur: float, out: Path, w: int, h: int, fps: int) -> 
     return out
 
 
+def render_kenburns(img: Path, dur: float, out: Path, w: int, h: int, fps: int, idx: int = 0) -> Path:
+    """Slow zoom/pan over a still image (alternating style per shot so consecutive stills do not feel identical)."""
+    frames = max(int(dur * fps) + 1, 2)
+    step = 0.25 / frames
+    motions = [
+        f"z='min(1+{step}*on,1.25)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",                      # zoom in
+        f"z='max(1.25-{step}*on,1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",                    # zoom out
+        f"z=1.2:x='(iw-iw/zoom)*on/{frames}':y='ih/2-(ih/zoom/2)'",                                  # pan right
+        f"z=1.2:x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-(ih/zoom/2)'",                              # pan left
+    ]
+    vf = (f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
+          f"zoompan={motions[idx % 4]}:d={frames}:s={w}x{h}:fps={fps},setsar=1,format=yuv420p")
+    _ff("-i", str(img), "-t", f"{dur:.3f}", "-vf", vf, *_encode_args(), str(out))
+    return out
+
+
+def pingpong(clip: Path, out: Path) -> Path:
+    """Forward + reversed copy so a short generated clip can loop under a longer line without a visible jump cut."""
+    _ff("-i", str(clip), "-filter_complex", "[0:v]split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[v]", "-map", "[v]",
+        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out))
+    return out
+
+
 def fmt_ts(sec: float, srt: bool = False) -> str:
     ms = int(round(sec * 1000))
     h, ms = divmod(ms, 3_600_000)
@@ -101,7 +124,10 @@ def _music(mood: str) -> Path | None:
     return random.choice(tracks) if tracks else None
 
 
-def render(script: Script, texts_audio: list[Path], footage: Footage, work: Path, with_music: bool = True) -> Result:
+def render(script: Script, texts_audio: list[Path], footage: Footage, work: Path, with_music: bool = True,
+           visuals: dict[int, dict] | None = None) -> Result:
+    """`visuals` maps a global line index to {'image': Path, 'motion': Path|None} (generated art); lines without an
+    entry use stock footage, then a text card."""
     w, h = _res()
     fps = 30
     seg_dir = work / "segments"
@@ -120,12 +146,19 @@ def render(script: Script, texts_audio: list[Path], footage: Footage, work: Path
         for line in section.lines:
             audio = texts_audio[idx]
             dur = voice.duration(audio)
-            clip, cid = footage.pick(line.query or section.title, dur, fallback=section.title if line.query != section.title else "")
+            vis = (visuals or {}).get(idx) or {}
             out = seg_dir / f"s{idx:04d}.mp4"
-            if clip:
-                render_clip(clip, dur, out, w, h, fps)
+            if vis.get("motion"):
+                render_clip(pingpong(vis["motion"], seg_dir / f"pp{idx:04d}.mp4"), dur, out, w, h, fps)
+            elif vis.get("image"):
+                render_kenburns(vis["image"], dur, out, w, h, fps, idx)
             else:
-                render_still(cards.text_shot(seg_dir / f"s{idx:04d}.png", line.text, w, h), dur, out, w, h, fps)
+                clip, _ = footage.pick(line.query or section.title, dur,
+                                       fallback=section.title if line.query != section.title else "")
+                if clip:
+                    render_clip(clip, dur, out, w, h, fps)
+                else:
+                    render_still(cards.text_shot(seg_dir / f"s{idx:04d}.png", line.text, w, h), dur, out, w, h, fps)
             segments.append(Segment(dur, audio, out, line.text))
             idx += 1
             if idx % 15 == 0:

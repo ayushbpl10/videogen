@@ -21,6 +21,7 @@ MOODS = ("epic_cinematic", "tense_electronic", "chill_lofi", "uplifting_pop",
 class Line:
     text: str
     query: str = ""
+    image_prompt: str = ""
 
 
 @dataclass
@@ -95,20 +96,28 @@ Rules: spoken English, short clear sentences, no greetings ("hey guys", "welcome
 Use ONLY facts and figures that appear in SOURCES; if unsure, leave the number out. About {words} words in total.
 Each sentence becomes one shot: give each a concrete stock-footage search query (2-4 words, something that physically exists
 and can be filmed; never abstract words like "concept" or "success").
-Reply with JSON only: {{"lines": [{{"text": "one sentence", "query": "stock footage query"}}]}}
+{image_rule}Reply with JSON only: {{"lines": [{{"text": "one sentence", "query": "stock footage query"{image_field}}}]}}
 Outline context: {outline}
 SOURCES:
 {sources}"""
 
 
+IMAGE_RULE = ("Also give each sentence an image_prompt: one vivid sentence (15-30 words) describing a single illustration of what "
+              "the sentence says (setting, subject, action, light). Describe the scene, not the words; no text in the image; "
+              "keep the art style out of it (it is added separately).\n")
+
+
 def _lines(data) -> list[Line]:
     items = data["lines"] if isinstance(data, dict) else data
-    return [Line(str(i["text"]).strip(), str(i.get("query", "")).strip()) for i in items if str(i.get("text", "")).strip()]
+    return [Line(str(i["text"]).strip(), str(i.get("query", "")).strip(), str(i.get("image_prompt", "")).strip())
+            for i in items if str(i.get("text", "")).strip()]
 
 
-def _section(kind, title, topic, promise, role, words, outline, sources) -> list[Line]:
+def _section(kind, title, topic, promise, role, words, outline, sources, ai_images=False) -> list[Line]:
     prompt = SECTION_PROMPT.format(kind=kind, topic=topic, promise=promise, role=role, words=words,
-                                   outline=outline, sources=sources[:9000] or "(none)")
+                                   outline=outline, sources=sources[:9000] or "(none)",
+                                   image_rule=IMAGE_RULE if ai_images else "",
+                                   image_field=', "image_prompt": "illustration description"' if ai_images else "")
     for attempt in range(3):
         try:
             return _lines(md.extract_json(md.chat(prompt, temperature=0.6)))
@@ -133,7 +142,8 @@ def write_script(job: Job, sources: Sources) -> Script:
     sections: list[Section] = []
 
     def add(kind, title, role, words, open_loop=""):
-        lines = _section(kind, title, job.topic, promise, role, words, brief, sources.text)
+        lines = _section(kind, title, job.topic, promise, role, words, brief, sources.text,
+                         ai_images=job.visuals in ("ai", "mixed"))
         lines, dropped = ground(lines, sources.text)
         if dropped:
             log.info("fact-check dropped %d line(s) in %r", dropped, title)

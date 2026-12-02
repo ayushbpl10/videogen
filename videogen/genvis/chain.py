@@ -1,0 +1,78 @@
+"""Provider chain with failover in both directions: Cloudflare (sync, per image) <-> Kaggle (batch, minutes of latency)."""
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+from . import ProviderExhausted, cloudflare, kaggle_gpu
+
+log = logging.getLogger("videogen.genvis.chain")
+
+
+def order() -> list[str]:
+    names = [n.strip().lower() for n in os.getenv("GENVIS_ORDER", "cloudflare,kaggle").split(",") if n.strip()]
+    return [n for n in names if n in ("cloudflare", "kaggle")]
+
+
+def configured() -> list[str]:
+    ok = {"cloudflare": cloudflare.configured(), "kaggle": kaggle_gpu.configured()}
+    return [n for n in order() if ok[n]]
+
+
+def sync_images_available(width: int, height: int) -> int:
+    """How many more images Cloudflare can serve synchronously today (used for budget-aware Shorts planning)."""
+    return cloudflare.affordable(10_000, width, height) if cloudflare.configured() else 0
+
+
+def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[Path | None]:
+    """Generate one image per prompt, trying providers in GENVIS_ORDER and handing whatever is left to the next one.
+    Entries are None where every provider failed or was exhausted (caller falls back to stock footage)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results: list[Path | None] = [None] * len(prompts)
+    for name in order():
+        todo = [i for i, r in enumerate(results) if r is None]
+        if not todo:
+            break
+        try:
+            if name == "cloudflare":
+                for i in todo:
+                    try:
+                        path = out_dir / f"img_{i:03d}.png"
+                        path.write_bytes(cloudflare.generate(prompts[i], width, height))
+                        results[i] = path
+                    except ProviderExhausted:
+                        raise
+                    except Exception as e:     # one bad image must not sink the batch
+                        log.warning("cloudflare image %d failed: %s", i, e)
+            else:
+                items = [{"id": f"img_{i:03d}", "prompt": prompts[i], "w": _snap(width), "h": _snap(height)} for i in todo]
+                got = kaggle_gpu.images(items, out_dir / "kaggle")
+                for i in todo:
+                    if f"img_{i:03d}" in got:
+                        results[i] = got[f"img_{i:03d}"]
+        except ProviderExhausted as e:
+            log.info("%s unavailable (%s); trying next provider", name, e.reason or e)
+        except Exception as e:
+            log.warning("%s failed (%s); trying next provider", name, e)
+    done = sum(r is not None for r in results)
+    log.info("generated %d/%d images (order: %s)", done, len(prompts), ",".join(order()))
+    return results
+
+
+def animate(items: list[dict], out_dir: Path) -> dict[str, Path]:
+    """Hero motion clips via Kaggle (the only provider with video). Returns {} when unavailable so the caller keeps
+    the Cloudflare/Kaggle still with Ken Burns motion."""
+    if not items or os.getenv("GENVIS_MOTION", "true").lower() not in ("1", "true", "yes"):
+        return {}
+    try:
+        return kaggle_gpu.animate(items, out_dir)
+    except ProviderExhausted as e:
+        log.info("motion clips skipped: %s", e.reason or e)
+    except Exception as e:
+        log.warning("motion clips failed (%s); using Ken Burns stills", e)
+    return {}
+
+
+def _snap(v: int) -> int:
+    return max(512, (v // 64) * 64)

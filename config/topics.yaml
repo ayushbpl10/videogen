@@ -7,9 +7,11 @@
 # Every option below can be set at any of those levels.
 #
 #   platform:  youtube | instagram | tiktok   (duration targets; output is always 1080x1920 vertical)
-#   visuals:   stock  = free Pexels/Pixabay footage only (default, fully free)
-#              mixed  = let the director also use AI-generated images (needs a paid image API)
-#              ai     = AI-generated images wherever possible (needs a paid image API)
+#   visuals:   stock  = free Pexels/Pixabay footage only
+#              ai     = generated art (free: Cloudflare FLUX, Kaggle GPU fallback) with Ken Burns motion; stock
+#                       footage fills in automatically when the free budget for the day is used up
+#              mixed  = generated art for some scenes, stock footage for the rest
+#   image_style: art direction appended to every image prompt (visuals: ai | mixed)
 #   archetype: visual style (e.g. cinematic_documentary, infographic, warm_editorial, moody_cinematic,
 #              bold_illustration, comic_book, studio_realism ...) - omit to let the AI choose
 #   pacing:    fast | moderate | cinematic
@@ -28,13 +30,14 @@
 # channel from looking templated (YouTube demonetises "mass-produced, repetitive" content).
 defaults:
   platform: youtube
-  visuals: stock
+  visuals: ai
   music: true
   upload: [youtube, instagram]
   cta: send
 
 categories:
   mahabharata:
+    image_style: "epic cinematic illustration inspired by traditional Indian miniature painting, Mahabharata epic art, rich warm colors, dramatic lighting, highly detailed, no text, no watermark"
     archetype: [cinematic_documentary, warm_narrative, moody_cinematic]
     voice: [bm_george, am_fenrir, bf_emma]
     pacing: cinematic
@@ -44,9 +47,9 @@ categories:
       Tone: respectful, warm, non-sectarian, like a thoughtful elder telling a story. Stay faithful to the epic; where
       tellings differ, say "in many tellings". Name the character and the situation in the first sentence, state the lesson
       plainly at the end. No mockery, no politics, no claims that the events are proven history.
-      Visuals are stock footage, so use symbolic real-world imagery only (sunrise over rivers, forests, temples, diyas and
-      flames, bows and archery practice, horses, chariot-like wheels, dust, mountains, silhouettes, hands giving, a lone dog
-      on a path) and never imply the footage shows the actual characters.
+      Visuals are painted illustrations of the scene (the characters may be shown, respectfully, in a traditional art
+      style). If a scene falls back to stock footage, it shows symbolic real-world imagery only (sunrise over rivers,
+      forests, temples, diyas, archery practice, horses, mountains, hands giving) and never implies it is the characters.
     topics:
       - topic: "Ekalavya: the archer who taught himself"
         context: |
@@ -127,6 +130,7 @@ categories:
           work today. Present it as the epic's teaching, in a respectful non-sectarian tone.
 
   ramayana:
+    image_style: "epic cinematic illustration inspired by traditional Indian miniature painting, Ramayana epic art, rich warm colors, soft golden light, highly detailed, no text, no watermark"
     archetype: [warm_narrative, pastoral_watercolor, cinematic_documentary]
     voice: [bm_george, am_fenrir, bf_emma]
     pacing: moderate
@@ -137,9 +141,9 @@ categories:
       where a detail comes from later retellings or folk tradition, say "in popular tradition". Name the character and the
       situation in the first sentence, state the lesson plainly at the end. No mockery, no politics, no claims that the
       events are proven history.
-      Visuals are stock footage, so use symbolic real-world imagery only (sunrise over rivers, forests, boats on a river,
-      temples, diyas and flames, birds in flight, ocean waves, mountains, monkeys, hands giving food, footprints on a path)
-      and never imply the footage shows the actual characters.
+      Visuals are painted illustrations of the scene (the characters may be shown, respectfully, in a traditional art
+      style). If a scene falls back to stock footage, it shows symbolic real-world imagery only (sunrise over rivers,
+      forests, boats, temples, diyas, birds, ocean waves, mountains, hands giving) and never implies it is the characters.
     topics:
       - topic: "Rama accepted exile with a smile"
         context: |
