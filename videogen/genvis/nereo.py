@@ -76,6 +76,9 @@ def generate(prompt: str, width: int = 768, height: int = 1152) -> bytes:
             usage.add(NAME, "day", PRICE_PER_IMAGE)
             return img_resp.content
         if st == "failed":
-            raise RuntimeError(f"Nereo generation failed: {data.get('error') or 'unknown error'}")
+            err = str(data.get("error") or "unknown error")
+            if "INSUFFICIENT" in err.upper():
+                raise ProviderExhausted(NAME, "insufficient balance on Nereo account")
+            raise RuntimeError(f"Nereo generation failed: {err}")
 
     raise RuntimeError("Nereo generation timed out after 60s")

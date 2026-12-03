@@ -121,6 +121,13 @@ def test_nereo_poll_failure_and_timeout(monkeypatch):
     with pytest.raises(RuntimeError, match="nsfw detected"):
         nereo.generate("prompt")
 
+    # status: failed with insufficient balance
+    r_fail_bal = MagicMock(status_code=200, ok=True)
+    r_fail_bal.json.return_value = {"status": "failed", "error": {"code": "INSUFFICIENT_BALANCE"}}
+    monkeypatch.setattr(nereo.requests, "get", lambda *a, **k: r_fail_bal)
+    with pytest.raises(ProviderExhausted, match="insufficient balance"):
+        nereo.generate("prompt")
+
     # timeout
     calls_t = iter([0.0, 0.0, 70.0])
     monkeypatch.setattr(nereo.time, "time", lambda: next(calls_t))
