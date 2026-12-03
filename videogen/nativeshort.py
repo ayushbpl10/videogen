@@ -122,7 +122,8 @@ def _images(job, lines: list[Line], out_dir: Path) -> list[Path]:
     got = chain.verified_images(prompts, [ln.text for ln in lines], 768, 1152, out_dir)
     good = [i for i, p in enumerate(got) if p]
     if not good:
-        raise RuntimeError("no illustration could be generated (Cloudflare and Kaggle both unavailable)")
+        log.warning("all AI image generators exhausted today; building Hindi Short with devotional text cards")
+        return [cards.text_shot(out_dir / f"card_{i:03d}.png", ln.text, W, H) for i, ln in enumerate(lines)]
     return [got[min(good, key=lambda g: abs(g - i))] for i in range(len(got))]
 
 

@@ -74,8 +74,8 @@ def test_images_fill_gaps_with_nearest_and_fail_when_none(monkeypatch, tmp_path)
     out = ns._images(hindi_job(), lines, tmp_path)
     assert out == [a, a, b, b] and seen["size"] == (768, 1152) and all("oil painting" in p and "no mockery" in p for p in seen["p"])
     monkeypatch.setattr(ns.chain, "images", lambda *a: [None, None, None, None])
-    with pytest.raises(RuntimeError, match="no illustration"):
-        ns._images(hindi_job(), lines, tmp_path)
+    cards_out = ns._images(hindi_job(), lines, tmp_path)
+    assert len(cards_out) == 4 and all(c.exists() for c in cards_out)
 
 
 # ---------------- rendering ----------------
