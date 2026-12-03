@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import events, mdrender, settings, status
-from .genvis import chain, cloudflare, kaggle_gpu, usage
+from .genvis import chain, cloudflare, kaggle_gpu, nereo, usage
 from .metadata import backends
 from .topics import State, load_topics
 
@@ -44,6 +44,8 @@ CREDENTIALS = {
     "Kaggle GPU": ("KAGGLE_API_TOKEN",),
     "Pixabay footage": ("PIXABAY_API_KEY",),
     "Pexels footage": ("PEXELS_API_KEY",),
+    "ElevenLabs narration": ("ELEVENLABS_API_KEY",),
+    "Nereo (fast visual failover)": ("NEREO_API_KEY",),
 }
 PAGES = [("overview", "Overview"), ("workflow", "Workflow"), ("work", "Work done"), ("performance", "Performance"),
          ("providers", "Providers"), ("settings", "Settings"), ("system", "System"), ("guide", "Guide")]
@@ -229,6 +231,8 @@ def collect() -> dict:
         "providers": {
             "cloudflare": {"configured": cloudflare.configured(), "neurons_used": round(usage.get("cloudflare", "day")),
                            "neurons_left": round(cloudflare.remaining()), "ceiling": round(cloudflare.daily_budget())},
+            "nereo": {"configured": nereo.configured(), "spent": round(nereo.spent_today(), 3),
+                      "budget": round(nereo.budget_usd(), 2)},
             "kaggle": {"configured": kaggle_gpu.configured(), "usable_hours": round(kaggle_gpu.remaining_hours(), 1),
                        "cap": kaggle_gpu.weekly_budget_hours()},
             "llm": [{"name": n, "model": m} for n, _, m, _ in backends()],
@@ -429,12 +433,15 @@ def page_performance(d: dict) -> str:
 
 def page_providers(d: dict) -> str:
     pr = d["providers"]
-    cf, kg = pr["cloudflare"], pr["kaggle"]
-    budgets = _table(["Provider", "State", "Budget"], [
+    cf, kg, nr = pr["cloudflare"], pr["kaggle"], pr.get("nereo", {"configured": False, "spent": 0, "budget": 0})
+    rows = [
         ["Cloudflare images (FLUX)", "configured" if cf["configured"] else "not configured",
          _bar(cf["neurons_used"], cf["ceiling"], f'{cf["neurons_used"]} / {cf["ceiling"]} neurons used today')],
+        ["Nereo failover (Z-Image)", "configured" if nr["configured"] else "not configured",
+         _bar(nr["spent"], nr["budget"], f'${nr["spent"]:.2f} / ${nr["budget"]:.2f} USD spent today')],
         ["Kaggle GPU (SDXL, Wan 2.2)", "configured" if kg["configured"] else "not configured",
-         _bar(max(kg["cap"] - kg["usable_hours"], 0), kg["cap"], f'{kg["usable_hours"]} h usable this week of {kg["cap"]:g}')]])
+         _bar(max(kg["cap"] - kg["usable_hours"], 0), kg["cap"], f'{kg["usable_hours"]} h usable this week of {kg["cap"]:g}')]]
+    budgets = _table(["Provider", "State", "Budget"], rows)
     llm = _table(["Order", "Backend", "Model"], [[str(i + 1), E(b["name"]), E(b["model"])] for i, b in enumerate(pr["llm"])]) \
         if pr["llm"] else "<p><small>no text LLM configured</small></p>"
     creds = "".join(f'<li class="{"ok" if ok else "no"}">{E(n)}</li>' for n, ok in d["credentials"].items())

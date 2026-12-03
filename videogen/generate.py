@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import characters, postprocess, safety, status
+from . import archetypes, characters, postprocess, safety, status
 from . import factcheck
 from .genvis import chain, gateway
 from .metadata import chat, extract_json
@@ -56,6 +56,8 @@ CTA_RULES = {
 def build_direction(job: Job) -> str:
     parts = [f"# Creative Brief: {job.topic}", f"Category: {job.category}"]
     parts += ["", "## Hook", HOOK_RULES, "", "## Ending", CTA_RULES[job.cta]]
+    arch = archetypes.EPIC_ARCHETYPES.get(job.archetype or "") or archetypes.detect_archetype(job.topic, job.context)
+    parts += ["", archetypes.prompt_guidance(arch, job.language)]
     if job.direction:
         parts += ["", "## Direction", job.direction]
     if job.context:

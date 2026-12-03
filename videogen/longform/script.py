@@ -6,7 +6,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 
-from .. import factcheck
+from .. import archetypes, factcheck
 from .. import metadata as md
 from .research import Sources
 from ..topics import Job
@@ -129,7 +129,9 @@ def _section(kind, title, topic, promise, role, words, outline, sources, ai_imag
 def write_script(job: Job, sources: Sources) -> Script:
     minutes = _target_minutes()
     n = max(4, min(7, round(minutes / 1.4)))
-    direction = f"Creative direction: {job.direction}" if job.direction else ""
+    arch = archetypes.EPIC_ARCHETYPES.get(getattr(job, "archetype", None) or "") or archetypes.detect_archetype(job.topic, job.context)
+    arch_guide = archetypes.prompt_guidance(arch, job.language)
+    direction = (f"Creative direction: {job.direction}\n" if job.direction else "") + arch_guide
     outline = md.extract_json(md.chat(OUTLINE_PROMPT.format(
         moods=", ".join(MOODS), n=n, topic=job.topic, direction=direction, sources=sources.text[:12000] or "(none)")))
     chapters = outline["chapters"][:n]

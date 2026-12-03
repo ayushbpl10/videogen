@@ -145,6 +145,9 @@ def _produce(job: Job, runs: Path):
         hook = (result.score.get("scenes") or [{}])[0].get("script_line", "")
         duration = _duration(video)
         opts = {"instagram": {"trial": job.instagram_trial}}
+        thumb = result.run_dir / "thumbnail.jpg"
+        if thumb.exists():
+            opts["youtube"] = {"thumbnail": str(thumb)}
         queue_after = []
         style = {k: getattr(job, k) for k in ("archetype", "voice", "pacing", "visuals", "cta")}
     meta.language = job.language

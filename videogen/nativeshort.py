@@ -8,10 +8,10 @@ import os
 import time
 from pathlib import Path
 
-from . import characters, elevenlabs_tts, factcheck, gemini_tts, postprocess, safety, status
+from . import archetypes, characters, elevenlabs_tts, factcheck, gemini_tts, postprocess, safety, status
 from . import metadata as md
 from .genvis import chain
-from .longform import render as lf_render
+from .longform import cards, render as lf_render
 from .longform import research, voice as lf_voice
 from .longform import script as script_mod
 from .longform.script import MOODS, Line
@@ -29,6 +29,7 @@ Topic: {topic}
 Facts and angle to start from (verify nothing beyond these and well-known tradition):
 {sources}
 {cast}
+{arch_guide}
 Rules:
 - {n} lines. Each line is ONE short spoken sentence of 8-14 words.
 - Line 1 is the hook: a bold, true claim or a question in at most 10 words. No greeting, no "did you know".
@@ -42,9 +43,11 @@ def write_script(job, sources) -> tuple[list[Line], str]:
     """The narration lines (with image ideas) and a music mood. Retries the LLM up to 3 times on unusable replies."""
     language, note = LANGUAGES[job.language]
     cast = characters.cast_guide(f"{job.topic} {job.context}")
+    arch = archetypes.EPIC_ARCHETYPES.get(getattr(job, "archetype", None) or "") or archetypes.detect_archetype(job.topic, job.context)
+    arch_guide = archetypes.prompt_guidance(arch, job.language)
     prompt = SCRIPT_PROMPT.format(language=language, script_note=note, topic=job.topic, n="7-9", moods=", ".join(MOODS),
                                   sources=(sources.text[:6000] or "(none: rely on the well-known traditional telling)"),
-                                  cast=f"\n{cast}\n" if cast else "")
+                                  cast=f"\n{cast}\n" if cast else "", arch_guide=arch_guide)
     for attempt in range(3):
         try:
             data = md.extract_json(md.chat(prompt, temperature=0.6))
@@ -144,13 +147,13 @@ def render_video(lines: list[Line], audio: list[Path], images: list[Path], mood:
     final = out_dir / "short.mp4"
     music = lf_render._music(mood) if with_music else None
     if music:
-        fc = (f"[0:v]{sub}[v];[1:a]volume=0.18[m];[2:a]asplit=2[v1][v2];"
+        fc = (f"[0:v]{sub}[v];[1:a]volume=0.18[m];[2:a]{lf_render.VOICE_EQ},asplit=2[v1][v2];"
               "[m][v1]sidechaincompress=threshold=0.04:ratio=8:attack=20:release=500[duck];"
               "[duck][v2]amix=inputs=2:duration=shortest:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]")
         args = ["-i", str(video_only), "-stream_loop", "-1", "-i", str(music), "-i", str(voice_wav), "-filter_complex", fc]
         maps = ["-map", "[v]", "-map", "[a]"]
     else:
-        args = ["-i", str(video_only), "-i", str(voice_wav), "-filter_complex", f"[0:v]{sub}[v];[1:a]loudnorm=I=-16:TP=-1.5:LRA=11[a]"]
+        args = ["-i", str(video_only), "-i", str(voice_wav), "-filter_complex", f"[0:v]{sub}[v];[1:a]{lf_render.VOICE_EQ},loudnorm=I=-16:TP=-1.5:LRA=11[a]"]
         maps = ["-map", "[v]", "-map", "[a]"]
     lf_render._ff(*args, *maps, "-t", f"{total:.3f}", *lf_render._encode_args(), "-c:a", "aac", "-b:a", "192k",
                   "-movflags", "+faststart", str(final))
@@ -177,6 +180,7 @@ def generate(job, work_root: Path):
     audio, tts = _tts(job.language, [ln.text for ln in lines], job.voice, out / "tts")
     status.set_stage("visuals")
     images = _images(job, lines, out / "img")
+    cards.short_thumbnail(out / "thumbnail.jpg", job.topic, images[0] if images else None)
     status.set_stage("render")
     video, voice_wav, _ = render_video(lines, audio, images, mood, out, with_music=job.music)
     status.set_stage("postprocess")

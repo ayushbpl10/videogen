@@ -6,24 +6,26 @@ import os
 from pathlib import Path
 
 from .. import imgcheck
-from . import ProviderExhausted, cloudflare, kaggle_gpu
+from . import ProviderExhausted, cloudflare, kaggle_gpu, nereo
 
 log = logging.getLogger("videogen.genvis.chain")
 
 
 def order() -> list[str]:
-    names = [n.strip().lower() for n in os.getenv("GENVIS_ORDER", "cloudflare,kaggle").split(",") if n.strip()]
-    return [n for n in names if n in ("cloudflare", "kaggle")]
+    names = [n.strip().lower() for n in os.getenv("GENVIS_ORDER", "cloudflare,nereo,kaggle").split(",") if n.strip()]
+    return [n for n in names if n in ("cloudflare", "nereo", "kaggle")]
 
 
 def configured() -> list[str]:
-    ok = {"cloudflare": cloudflare.configured(), "kaggle": kaggle_gpu.configured()}
-    return [n for n in order() if ok[n]]
+    ok = {"cloudflare": cloudflare.configured(), "nereo": nereo.configured(), "kaggle": kaggle_gpu.configured()}
+    return [n for n in order() if ok.get(n, False)]
 
 
 def sync_images_available(width: int, height: int) -> int:
-    """How many more images Cloudflare can serve synchronously today (used for budget-aware Shorts planning)."""
-    return cloudflare.affordable(10_000, width, height) if cloudflare.configured() else 0
+    """How many more images synchronous providers can serve today (used for budget-aware Shorts planning)."""
+    cf = cloudflare.affordable(10_000, width, height) if cloudflare.configured() else 0
+    ne = max(0, int((nereo.budget_usd() - nereo.spent_today()) / nereo.PRICE_PER_IMAGE)) if nereo.configured() else 0
+    return cf + ne
 
 
 def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[Path | None]:
@@ -51,6 +53,16 @@ def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[P
                         break
                 if any(results[i] is None for i in todo):
                     log.info("cloudflare could not finish the batch (budget); trying next provider")
+            elif name == "nereo":
+                for i in todo:
+                    try:
+                        path = out_dir / f"img_{i:03d}.png"
+                        path.write_bytes(nereo.generate(prompts[i], width, height))
+                        results[i] = path
+                    except ProviderExhausted:
+                        raise
+                    except Exception as e:
+                        log.warning("nereo image %d failed: %s", i, e)
             else:
                 items = [{"id": f"img_{i:03d}", "prompt": prompts[i], "w": _snap(width), "h": _snap(height)} for i in todo]
                 got = kaggle_gpu.images(items, out_dir / "kaggle")

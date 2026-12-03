@@ -62,18 +62,23 @@ def render_still(png: Path, dur: float, out: Path, w: int, h: int, fps: int) -> 
     return out
 
 
+VOICE_EQ = "highpass=f=80,equalizer=f=300:t=q:w=1.5:g=-2.5,equalizer=f=3200:t=q:w=1.2:g=2.5,acompressor=threshold=-18dB:ratio=3:attack=15:release=100"
+
+
 def render_kenburns(img: Path, dur: float, out: Path, w: int, h: int, fps: int, idx: int = 0) -> Path:
     """Slow zoom/pan over a still image (alternating style per shot so consecutive stills do not feel identical)."""
     frames = max(int(dur * fps) + 1, 2)
     step = 0.25 / frames
     motions = [
-        f"z='min(1+{step}*on,1.25)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",                      # zoom in
-        f"z='max(1.25-{step}*on,1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",                    # zoom out
-        f"z=1.2:x='(iw-iw/zoom)*on/{frames}':y='ih/2-(ih/zoom/2)'",                                  # pan right
-        f"z=1.2:x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-(ih/zoom/2)'",                              # pan left
+        f"z='min(1+{step}*on,1.25)':x='iw/2-(iw/zoom/2)':y='ih*0.35-(ih/zoom*0.35)'",
+        f"z='max(1.25-{step}*on,1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+        f"z=1.18:x='(iw-iw/zoom)*on/{frames}':y='ih*0.4-(ih/zoom*0.4)'",
+        f"z=1.18:x='(iw-iw/zoom)*(1-on/{frames})':y='ih*0.4-(ih/zoom*0.4)'",
+        f"z='min(1.05+{step}*on*0.8,1.22)':x='(iw-iw/zoom)*on/{frames}':y='(ih-ih/zoom)*(1-on/{frames})'",
+        f"z='max(1.22-{step}*on*0.8,1.05)':x='(iw-iw/zoom)*(1-on/{frames})':y='(ih-ih/zoom)*on/{frames}'",
     ]
     vf = (f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
-          f"zoompan={motions[idx % 4]}:d={frames}:s={w}x{h}:fps={fps},setsar=1,format=yuv420p")
+          f"zoompan={motions[idx % len(motions)]}:d={frames}:s={w}x{h}:fps={fps},setsar=1,format=yuv420p")
     _ff("-i", str(img), "-t", f"{dur:.3f}", "-vf", vf, *_encode_args(), str(out))
     return out
 
@@ -173,7 +178,7 @@ def render(script: Script, texts_audio: list[Path], footage: Footage, work: Path
     music = _music(script.music_mood) if with_music else None
     final = work / "long.mp4"
     if music:
-        fc = ("[1:a]volume=0.20[m];[2:a]asplit=2[v1][v2];"
+        fc = (f"[1:a]volume=0.20[m];[2:a]{VOICE_EQ},asplit=2[v1][v2];"
               "[m][v1]sidechaincompress=threshold=0.04:ratio=8:attack=20:release=500[duck];"
               "[duck][v2]amix=inputs=2:duration=shortest:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]")
         _ff("-i", str(video_only), "-stream_loop", "-1", "-i", str(music), "-i", str(voice_wav),
@@ -181,7 +186,8 @@ def render(script: Script, texts_audio: list[Path], footage: Footage, work: Path
             "-map", "0:v", "-map", "[a]", "-t", f"{total:.3f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
             "-movflags", "+faststart", str(final))
     else:
-        _ff("-i", str(video_only), "-i", str(voice_wav), "-map", "0:v", "-map", "1:a", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+        _ff("-i", str(video_only), "-i", str(voice_wav), "-map", "0:v", "-map", "1:a",
+            "-af", f"{VOICE_EQ},loudnorm=I=-16:TP=-1.5:LRA=11",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(final))
 
     t, chapters = 0.0, [(0.0, "Intro")]
