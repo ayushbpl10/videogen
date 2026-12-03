@@ -130,7 +130,14 @@ def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int =
         elif max_tokens:
             body["max_tokens"] = max_tokens
         for attempt in range(retries + 1):
-            r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout, json=body)
+            try:
+                r = requests.post(f"{base}/chat/completions", headers=headers, timeout=timeout, json=body)
+            except (requests.RequestException, OSError) as e:
+                last = e
+                if attempt < retries:
+                    time.sleep(min(2 * (attempt + 1), 10))
+                    continue
+                break
             if r.status_code == 413 or (r.status_code == 429 and _daily_quota(r.text)):
                 last = RuntimeError(f"{name}/{model}: quota or request size exceeded")
                 break

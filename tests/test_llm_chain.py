@@ -133,3 +133,18 @@ def test_chat_falls_through_to_openrouter_and_its_key_never_reaches_subprocesses
     assert md.chat("hi") == "hello"
     assert "openrouter.ai" in post.call_args.args[0]
     assert "OPENROUTER_API_KEY" not in child_env()
+
+
+def test_chat_retries_connection_error_and_falls_over(monkeypatch):
+    import requests
+    from videogen import metadata as md
+    for k in ("GROQ_API_KEY", "GOOGLE_API_KEY", "TEXT_LLM_PROVIDER", "LLM_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("GOOGLE_API_KEY", "k")
+    monkeypatch.setattr(md.time, "sleep", lambda s: None)
+    err = requests.ConnectionError("Connection aborted")
+    ok = resp(200, content="from gemini")
+    post = MagicMock(side_effect=[err, err, err, err, err, ok])
+    monkeypatch.setattr(md.requests, "post", post)
+    assert md.chat("hi") == "from gemini"
