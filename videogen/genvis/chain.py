@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from .. import imgcheck
-from . import ProviderExhausted, cloudflare, kaggle_gpu, nereo
+from . import ProviderExhausted, cloudflare, hf_video, kaggle_gpu, nereo
 
 log = logging.getLogger("videogen.genvis.chain")
 
@@ -90,17 +90,35 @@ def verified_images(prompts: list[str], narrations: list[str], width: int, heigh
 
 
 def animate(items: list[dict], out_dir: Path) -> dict[str, Path]:
-    """Hero motion clips via Kaggle (the only provider with video). Returns {} when unavailable so the caller keeps
-    the Cloudflare/Kaggle still with Ken Burns motion."""
+    """Hero motion clips via Hugging Face ZeroGPU (LTX-Video distilled) or Kaggle (LTX-Video 2B).
+    Returns {} when unavailable so the caller keeps the still with dynamic Ken Burns motion."""
     if not items or os.getenv("GENVIS_MOTION", "true").lower() not in ("1", "true", "yes"):
         return {}
-    try:
-        return kaggle_gpu.animate(items, out_dir)
-    except ProviderExhausted as e:
-        log.info("motion clips skipped: %s", e.reason or e)
-    except Exception as e:
-        log.warning("motion clips failed (%s); using Ken Burns stills", e)
-    return {}
+    out: dict[str, Path] = {}
+    remaining = list(items)
+
+    # 1. Try Hugging Face ZeroGPU (fastest, ~20s per clip)
+    if hf_video.configured():
+        try:
+            got = hf_video.animate(remaining, out_dir / "hf")
+            out.update(got)
+            remaining = [it for it in remaining if it["id"] not in out]
+        except ProviderExhausted as e:
+            log.info("HF ZeroGPU video quota reached (%s); trying Kaggle", e.reason or e)
+        except Exception as e:
+            log.warning("HF ZeroGPU video failed (%s); trying Kaggle", e)
+
+    # 2. Try Kaggle GPU runner
+    if remaining and kaggle_gpu.configured():
+        try:
+            got = kaggle_gpu.animate(remaining, out_dir / "kaggle")
+            out.update(got)
+        except ProviderExhausted as e:
+            log.info("Kaggle motion clips skipped: %s", e.reason or e)
+        except Exception as e:
+            log.warning("Kaggle motion clips failed (%s); using Ken Burns stills", e)
+
+    return out
 
 
 def _smaller(w: int, h: int) -> tuple[int, int]:

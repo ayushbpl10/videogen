@@ -61,19 +61,20 @@ try:
                 status["failed"][it["id"]] = repr(e)[:300]
             save()
     else:
-        # Wan 2.2 TI2V-5B image-to-video (experimental on T4/P100: no native bf16, slow). One short hero clip per item.
-        from diffusers import AutoencoderKLWan, WanImageToVideoPipeline
+        # Lightricks LTX-Video 2B image-to-video (fits Kaggle T4 16GB VRAM cleanly with model CPU offload and VAE tiling).
+        from diffusers import LTXImageToVideoPipeline
         from diffusers.utils import export_to_video
-        mid = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
-        vae = AutoencoderKLWan.from_pretrained(mid, subfolder="vae", torch_dtype=torch.float32)
-        pipe = WanImageToVideoPipeline.from_pretrained(mid, vae=vae, torch_dtype=torch.bfloat16)
+        mid = "Lightricks/LTX-Video"
+        pipe = LTXImageToVideoPipeline.from_pretrained(mid, torch_dtype=torch.bfloat16)
         pipe.enable_model_cpu_offload()
-        neg = "blurry, distorted, extra limbs, text, watermark, static, low quality"
+        pipe.vae.enable_tiling()
+        neg = "worst quality, inconsistent motion, blurry, distorted, extra limbs, text, watermark"
         for it in P["items"]:
             try:
-                img = Image.open(io.BytesIO(base64.b64decode(it["image_b64"]))).convert("RGB").resize((it["w"], it["h"]))
-                frames = pipe(image=img, prompt=it["prompt"], negative_prompt=neg, height=it["h"], width=it["w"],
-                              num_frames=P.get("frames", 49), guidance_scale=5.0, num_inference_steps=P.get("steps", 25)).frames[0]
+                w, h = it["w"] - (it["w"] % 32), it["h"] - (it["h"] % 32)
+                img = Image.open(io.BytesIO(base64.b64decode(it["image_b64"]))).convert("RGB").resize((w, h))
+                frames = pipe(image=img, prompt=it["prompt"], negative_prompt=neg, height=h, width=w,
+                              num_frames=P.get("frames", 49), guidance_scale=3.0, num_inference_steps=P.get("steps", 20)).frames[0]
                 export_to_video(frames, os.path.join(OUT, it["id"] + ".mp4"), fps=24); status["ok"].append(it["id"])
             except Exception as e:
                 status["failed"][it["id"]] = repr(e)[:300]; traceback.print_exc()

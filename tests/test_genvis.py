@@ -124,7 +124,7 @@ def test_not_configured_is_exhausted():
 def test_kernel_script_compiles_and_embeds_payload():
     s = kaggle_gpu.build_script({"mode": "images", "items": [{"id": "a", "prompt": "it's \"quoted\"", "w": 512, "h": 512}]})
     compile(s, "run.py", "exec")
-    assert "SDXL-Lightning" in s and "Wan-AI/Wan2.2-TI2V-5B-Diffusers" in s and "__PAYLOAD_B64__" not in s
+    assert "SDXL-Lightning" in s and "Lightricks/LTX-Video" in s and "__PAYLOAD_B64__" not in s
 
 
 def test_status_parsing():
