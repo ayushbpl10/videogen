@@ -33,6 +33,8 @@
 defaults:
   platform: youtube
   visuals: ai
+  language: hi
+  languages: [hi]
   music: true
   upload: [youtube, instagram]
   cta: send

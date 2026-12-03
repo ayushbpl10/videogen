@@ -310,7 +310,7 @@ def test_library_record_stores_the_language(tmp_path, monkeypatch):
     assert json.loads((folder / "meta.json").read_text(encoding="utf-8"))["language"] == "hi"
     pending["job"].pop("language")
     pending["created"] = "2026-12-02T10:01:00"
-    assert json.loads((pipeline.archive(pending) / "meta.json").read_text(encoding="utf-8"))["language"] == "en"
+    assert json.loads((pipeline.archive(pending) / "meta.json").read_text(encoding="utf-8"))["language"] == "hi"
 
 
 def test_groq_json_mode_only_for_json_prompts(monkeypatch):

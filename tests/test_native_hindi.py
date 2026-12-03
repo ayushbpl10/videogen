@@ -183,7 +183,7 @@ def test_build_job_languages(tmp_path):
     j = build_job(c, "a", {"topic": "X", "language": "hi", "languages": ["hi"]})
     assert (j.language, j.languages) == ("hi", ["hi"])
     j = build_job(cfg(tmp_path, "categories:\n  a: {topics: [X]}\n"), "a", "X")
-    assert (j.language, j.languages) == ("en", ["en"])
+    assert (j.language, j.languages) == ("hi", ["hi"])
     j = build_job(cfg(tmp_path, "categories:\n  a: {topics: [X], language: hi}\n"), "a", "X")
     assert (j.language, j.languages) == ("hi", ["hi"])
     with pytest.raises(ValueError, match="English only"):

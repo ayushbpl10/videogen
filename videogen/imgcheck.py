@@ -21,11 +21,17 @@ from .genvis import ProviderExhausted
 
 log = logging.getLogger("videogen.imgcheck")
 OPENROUTER_VISION = "nvidia/nemotron-3.5-super-vl:free"
-PROMPT = """You verify an illustration for a devotional video about the Hindu epics.
+PROMPT = """You verify an illustration for a devotional video about the Hindu epics with theological and iconographical precision.
 Narration: {narration}
 Expected traditional look of the characters named: {looks}
-Rate 0-10 how well the image shows what the narration says: the right characters (with their traditional appearance, e.g. Hanuman is a monkey-faced vanara, Rama is blue-skinned with a bow), the right setting and action.
-List concrete problems: a wrong or missing character, a missing key element, modern or anachronistic items, text or watermarks, distorted anatomy, or anything disrespectful or indecent.
+
+STRICT HINDU ICONOGRAPHY RULES (CRITICAL - SCORE 0-2 IF VIOLATED):
+1. YOUTHFULNESS & CLEAN-SHAVEN: Rama, Lakshmana, Krishna, Bharata, Arjuna, and divine avatars MUST be depicted as youthful, radiant, and strictly clean-shaven. Depicting Rama, Lakshmana, or Krishna as an elderly man, or with a beard or moustache, is an unacceptable theological distortion (score 0-1).
+2. DEITY FEATURES: Rama must have luminous dark blue-green (shyamavarna) skin carrying a bow. Krishna must have dark blue complexion and peacock feather. Hanuman must be a divine vanara (monkey face, fur, tail), NEVER a normal human man.
+3. ELDERS VS AVATARS: Ascetic sages (Valmiki, Vashistha, Agastya) or aged elders (Dasharatha, Bhishma, Shabari) can be elderly, but divine avatars (Rama, Lakshmana, Sita, Krishna) must NEVER be elderly or aged.
+
+Rate 0-10 how well the image follows Hindu iconography and shows the narration: right characters (exact traditional appearance), right setting and action.
+List concrete problems: e.g. "Rama depicted as elderly/bearded", "wrong skin tone", "Hanuman depicted as human", "distorted anatomy", "watermark", "disrespectful/indecent".
 Reply with JSON only: {{"score": <0-10>, "problems": ["..."], "fix": "one sentence telling the image generator what to change"}}"""
 
 
@@ -80,8 +86,17 @@ def check(image: Path | bytes, narration: str, prompt: str = "") -> Check | None
             if r.status_code != 200:
                 raise RuntimeError(f"HTTP {r.status_code}")
             j = md.extract_json(r.json()["choices"][0]["message"]["content"])
-            return Check(max(0, min(10, int(float(j["score"])))), [str(p)[:160] for p in j.get("problems", [])][:5],
-                         str(j.get("fix", ""))[:300])
+            raw_score = max(0, min(10, int(float(j["score"]))))
+            problems = [str(p)[:160] for p in j.get("problems", [])][:5]
+            fix = str(j.get("fix", ""))[:300]
+            joined_prob = " ".join(problems).lower()
+            context_text = f"{narration} {prompt}".lower()
+            if any(t in joined_prob for t in ("elderly", "beard", "old man", "aged", "moustache", "gray hair", "grey hair", "white hair")):
+                if any(n in context_text for n in ("rama", "ram", "shri ram", "krishna", "lakshman", "bharat", "arjun")):
+                    raw_score = min(raw_score, 1)
+            if "human" in joined_prob and any(n in context_text for n in ("hanuman", "maruti", "bajrangbali")):
+                raw_score = min(raw_score, 1)
+            return Check(raw_score, problems, fix)
         except Exception as e:
             log.warning("image check via %s failed: %s", name, e)
     return None

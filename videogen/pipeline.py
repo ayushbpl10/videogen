@@ -69,7 +69,7 @@ def archive(pending: dict[str, Any]) -> Path:
             shutil.copy2(src, dest / fname)
     (dest / "meta.json").write_text(json.dumps({
         "topic": job["topic"], "category": job["category"], "format": job.get("format", "short"),
-        "language": job.get("language", "en"), "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
+        "language": job.get("language", "hi"), "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
         "instagram_caption": metadata.Metadata(**meta).instagram_caption(),
         "created": pending["created"], "targets": pending["targets"], "uploaded": pending["done"],
     }, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -56,8 +56,9 @@ LANG_NOTE = {"hi": ("Write the title, ig_hook and description in Hindi (Devanaga
 def fallback_metadata(job: Job, score: dict) -> Metadata:
     script = " ".join(s["script_line"] for s in score.get("scenes", []))
     first = (score.get("scenes") or [{}])[0].get("script_line", "")
+    is_dev = any("\u0900" <= ch <= "\u097f" for ch in first)
     return Metadata(
-        title=(first if job.language != "en" and first else job.topic)[:95],
+        title=(first if (job.language == "hi" and is_dev and first) else job.topic)[:95],
         language=job.language,
         description=script[:400],
         hashtags=_clean_tags(["shorts", "reels", job.category, *job.hashtags]),

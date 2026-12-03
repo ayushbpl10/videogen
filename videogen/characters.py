@@ -8,8 +8,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-RESPECT = ("Reverent, dignified, traditional devotional art; deities and sages shown with calm divine grace and "
-           "modest traditional attire; no mockery, caricature, comedy, nudity or gore; no text or logos")
+RESPECT = ("Reverent, dignified, traditional devotional art; divine avatars (Rama, Lakshmana, Krishna, Bharata, Arjuna) "
+           "are strictly youthful and clean-shaven (NEVER old, NO beard, NO moustache, NO grey hair); deities and sages shown "
+           "with calm divine grace and modest traditional attire; no mockery, caricature, comedy, nudity or gore; no text or logos")
 
 
 @dataclass(frozen=True)
@@ -28,21 +29,18 @@ def _c(key: str, epic: str, names: str, role: str, look: str) -> Character:
 CHARACTERS: tuple[Character, ...] = (
     # ---- Ramayana
     _c("Rama", "Ramayana", "Rama|Sri Rama|Shri Ram|Ram|राम|श्रीराम", "prince of Ayodhya, seventh avatar of Vishnu",
-       "serene noble young man with dark blue-green skin, lotus-shaped eyes, vermilion tilak, tall golden crown, golden "
-       "ornaments, saffron-yellow silk dhoti, holding the Kodanda bow; in exile bark-cloth, matted hair and a plain bow"),
+       "strictly a youthful handsome prince with clean-shaven face (NEVER old, NO beard, NO moustache), luminous dark blue-green skin, lotus-shaped eyes, vermilion tilak, tall golden crown or ascetic matted hair, yellow silk pitambara, holding the Kodanda bow"),
     _c("Sita", "Ramayana", "Sita|Mata Sita|Janaki|सीता|जानकी", "princess of Mithila, Rama's wife",
-       "graceful woman with warm golden-brown complexion, gentle luminous face, long dark braid, red and gold silk sari, "
-       "gold jewellery and sindoor; in exile a simple ochre sari"),
+       "strictly a radiant youthful princess (NEVER elderly or frail), warm golden-brown complexion, gentle luminous face, long dark braid, red and gold silk sari or simple ochre sari, gold jewellery and sindoor"),
     _c("Lakshmana", "Ramayana", "Lakshmana|Lakshman|लक्ष्मण", "Rama's devoted younger brother",
-       "sturdy alert young warrior with fair-brown skin, quiver and bow, simple ascetic attire, stern loyal expression"),
+       "strictly a youthful alert warrior prince with clean-shaven face (NEVER old, NO beard), fair-brown skin, quiver and bow, simple ascetic attire, stern loyal expression"),
     _c("Hanuman", "Ramayana", "Hanuman|Hanumana|Bajrangbali|Maruti|हनुमान|बजरंगबली", "vanara devotee of Rama, son of Vayu",
-       "powerful monkey-faced figure with golden-orange fur and vermilion glow, muscular build, gold earrings, a mace "
-       "(gada) in hand, devotional humble posture; may carry the Sanjeevani mountain"),
+       "strictly a divine monkey-faced vanara warrior with golden-orange fur and tail (NEVER a plain human man), muscular build, gold earrings, mace in hand, devotional humble posture"),
     _c("Ravana", "Ramayana", "Ravana|Ravan|रावण|दशानन", "scholar-king of Lanka with ten heads",
        "imposing king with ten crowned heads, dark complexion, thick moustaches, heavy golden armour and jewels, "
        "majestic and formidable, not a caricature"),
     _c("Bharata", "Ramayana", "Bharata|Bharat|भरत", "Rama's brother who ruled in his name",
-       "humble prince in plain ascetic clothes carrying Rama's wooden sandals (paduka) reverently on his head"),
+       "strictly a youthful prince with clean-shaven face (NEVER old, NO beard), plain ascetic clothes carrying Rama's wooden sandals reverently on his head"),
     _c("Shatrughna", "Ramayana", "Shatrughna|Shatrughan|शत्रुघ्न", "Rama's youngest brother", "young prince, fair, bow at his side"),
     _c("Dasharatha", "Ramayana", "Dasharatha|Dashrath|दशरथ", "aged king of Ayodhya",
        "elderly regal king with grey beard, golden crown, white and gold royal robes, sorrowful dignified eyes"),
@@ -64,12 +62,11 @@ CHARACTERS: tuple[Character, ...] = (
     _c("Valmiki", "Ramayana", "Valmiki|Valmik|वाल्मीकि", "sage who composed the Ramayana", "ascetic sage with long grey beard, saffron robes, palm-leaf manuscript, forest hermitage"),
     # ---- Mahabharata
     _c("Krishna", "Mahabharata", "Krishna|Shri Krishna|Krishn|कृष्ण|श्रीकृष्ण", "eighth avatar of Vishnu, Arjuna's charioteer and guide",
-       "youthful divine figure with dark blue skin, peacock-feather crown, yellow silk pitambara, flute, flower garland, "
-       "gentle knowing smile; on the battlefield as charioteer"),
+       "strictly an eternally youthful divine figure with clean-shaven face (NEVER old, NO beard), dark blue skin, peacock-feather crown, yellow silk pitambara, flute, flower garland, gentle knowing smile; on the battlefield as charioteer"),
     _c("Arjuna", "Mahabharata", "Arjuna|Arjun|अर्जुन", "greatest archer of the Pandavas",
-       "handsome focused warrior prince with a diadem, quiver and the divine Gandiva bow, white horses and a chariot flying a Hanuman banner"),
+       "strictly a youthful focused warrior prince with clean-shaven face (NEVER old, NO beard), diadem, quiver and Gandiva bow, white horses and chariot"),
     _c("Karna", "Mahabharata", "Karna|Karn|कर्ण", "generous warrior, son of Surya",
-       "radiant sun-like warrior with golden natural armour (kavacha) and earrings (kundala), noble sorrowful bearing, bow in hand"),
+       "strictly a youthful radiant warrior with clean-shaven face (NEVER old, NO beard), golden natural armour (kavacha) and earrings (kundala), noble sorrowful bearing, bow in hand"),
     _c("Bhishma", "Mahabharata", "Bhishma|Bheeshma|भीष्म", "grandsire of the Kurus, vow-bound warrior",
        "venerable white-haired and white-bearded warrior in white robes, majestic and calm; at the end resting on a bed of arrows"),
     _c("Draupadi", "Mahabharata", "Draupadi|Panchali|Krishnaa|द्रौपदी|पांचाली", "queen of the Pandavas",

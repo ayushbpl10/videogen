@@ -75,6 +75,21 @@ def test_scores_are_clamped(monkeypatch, raw, expected):
     assert imgcheck.check(b"x", "n").score == expected
 
 
+def test_strict_iconography_clamping_for_avatars(monkeypatch):
+    keys(monkeypatch)
+    # Rama depicted as elderly/bearded -> clamped to 1
+    post_old_rama = MagicMock(return_value=reply(8, ["Rama is depicted as an elderly bearded man"], "Draw Rama youthful and clean-shaven"))
+    monkeypatch.setattr(imgcheck.requests, "post", post_old_rama)
+    c_rama = imgcheck.check(b"png", "Lord Rama blessed the devotee")
+    assert c_rama.score <= 1
+
+    # Hanuman depicted as human -> clamped to 1
+    post_human_h = MagicMock(return_value=reply(9, ["Hanuman looks like a normal human without monkey features"], "Draw Hanuman as a vanara"))
+    monkeypatch.setattr(imgcheck.requests, "post", post_human_h)
+    c_h = imgcheck.check(b"png", "Hanuman stood with folded hands")
+    assert c_h.score <= 1
+
+
 def test_check_falls_back_to_the_next_backend_then_gives_up(monkeypatch):
     keys(monkeypatch, openrouter=True)
     post = MagicMock(side_effect=[reply(status=503), reply(5)])

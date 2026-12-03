@@ -54,8 +54,8 @@ class Job:
     cta: str = "send"
     instagram_trial: bool = False
     format: str = "short"
-    language: str = "en"
-    languages: list[str] = field(default_factory=lambda: ["en"])
+    language: str = "hi"
+    languages: list[str] = field(default_factory=lambda: ["hi"])
     link: str = ""
     image_style: str = ""
 
@@ -117,9 +117,11 @@ def build_job(
         if isinstance(merged[key], list):
             opts = merged[key]
             merged[key] = (chooser(key, opts) if chooser else opts[rotation % len(opts)]) if opts else None
-    raw = merged.get("languages") or merged.get("language") or "en"
+    raw = merged.get("languages") or merged.get("language") or ("en" if merged.get("format") == "long" else "hi")
     languages = [str(x) for x in (raw if isinstance(raw, list) else [raw])]
     language = str(merged.get("language") or languages[0])
+    if merged.get("format") == "long" and "language" not in (overrides or {}) and "language" not in entry and "language" not in cat:
+        language, languages = "en", ["en"]
     job = Job(
         category=category,
         topic=str(merged["topic"]).strip(),

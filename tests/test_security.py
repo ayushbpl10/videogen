@@ -82,7 +82,7 @@ def test_generate_retries_with_fallback_model(monkeypatch, tmp_path):
         return "ok"
 
     monkeypatch.setattr(generate, "_generate", fake)
-    assert generate.generate_video(Job(category="a", topic="t"), tmp_path) == "ok"
+    assert generate.generate_video(Job(category="a", topic="t", language="en"), tmp_path) == "ok"
     assert models == [None, "gemini-2.5-flash"]            # default primary is Lite, so the retry uses the full Flash
     assert generate.primary_model() == "gemini-flash-lite-latest"
     monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
@@ -91,7 +91,7 @@ def test_generate_retries_with_fallback_model(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_FALLBACK_MODEL", "none")
     models.clear()
     try:
-        generate.generate_video(Job(category="a", topic="t"), tmp_path)
+        generate.generate_video(Job(category="a", topic="t", language="en"), tmp_path)
     except RuntimeError:
         pass
     assert models == [None]
