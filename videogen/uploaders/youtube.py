@@ -104,7 +104,9 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
             log.warning("custom thumbnail not set: %s", e)
     if captions and captions_enabled():
         try:
-            svc.captions().insert(part="snippet", body={"snippet": {"videoId": vid, "language": "en", "name": "English"}},
+            lang = getattr(meta, "language", "en") or "en"
+            name = "Hindi" if lang == "hi" else "English"
+            svc.captions().insert(part="snippet", body={"snippet": {"videoId": vid, "language": lang, "name": name}},
                                   media_body=MediaFileUpload(captions, mimetype="application/octet-stream")).execute()
         except Exception as e:  # needs the youtube.force-ssl scope (re-run auth-youtube)
             log.warning("captions not uploaded: %s", e)

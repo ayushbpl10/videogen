@@ -56,7 +56,7 @@ def _numbers(text: str) -> set[str]:
 def unsupported_numbers(line: str, source: str) -> set[str]:
     """Numbers/years in `line` (11 and above, or any year-like value) that never occur in `source`."""
     src = _numbers(source)
-    return {n for n in _numbers(line) if (len(n.split(".")[0]) >= 2 and int(float(n)) > 10) and n not in src}
+    return {n for n in _numbers(line) if (len(n.split(".")[0]) >= 2 and float(n) > 10) and n not in src}
 
 
 def ground(lines: list[Line], source: str) -> tuple[list[Line], int]:

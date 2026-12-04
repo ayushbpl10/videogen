@@ -31,25 +31,32 @@ def generate(prompt: str, width: int = 768, height: int = 1152) -> bytes:
     if usage.is_exhausted(NAME, "day"):
         raise ProviderExhausted(NAME, "daily pollinations quota reached")
 
-    model = os.getenv("POLLINATIONS_MODEL", "turbo")
+    model_pref = os.getenv("POLLINATIONS_MODEL", "turbo")
+    models = [model_pref] if model_pref == "turbo" else [model_pref, "turbo"]
     seed = random.randint(1, 999999)
     safe_prompt = urllib.parse.quote(prompt[:1200])
-    url = f"{BASE}/{safe_prompt}?width={width}&height={height}&model={model}&nologo=true&seed={seed}"
 
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) videogen/1.0"})
-    try:
-        with urlopen(req, timeout=45) as r:
-            if r.status != 200:
-                raise RuntimeError(f"Pollinations HTTP {r.status}")
-            data = r.read()
-            if len(data) < 2000:
-                raise RuntimeError("Pollinations returned an invalid or empty image")
-            usage.add(NAME, "day", 1)
-            return data
-    except HTTPError as e:
-        if e.code in (429, 503):
-            usage.mark_exhausted(NAME, "day")
-            raise ProviderExhausted(NAME, f"Pollinations busy or rate limited ({e.code})")
-        raise RuntimeError(f"Pollinations HTTP {e.code}: {e.reason}")
-    except Exception as e:
-        raise RuntimeError(f"Pollinations image generation failed: {e}") from e
+    last_err: Exception | None = None
+    for model in models:
+        url = f"{BASE}/{safe_prompt}?width={width}&height={height}&model={model}&nologo=true&seed={seed}"
+        req = Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) videogen/1.0"})
+        try:
+            with urlopen(req, timeout=45) as r:
+                if r.status != 200:
+                    raise RuntimeError(f"Pollinations HTTP {r.status}")
+                data = r.read()
+                if len(data) < 2000:
+                    raise RuntimeError("Pollinations returned an invalid or empty image")
+                usage.add(NAME, "day", 1)
+                return data
+        except HTTPError as e:
+            last_err = e
+            if e.code in (429, 503):
+                continue
+            raise RuntimeError(f"Pollinations HTTP {e.code}: {e.reason}") from e
+        except (ConnectionError, OSError) as e:
+            last_err = e
+            continue
+
+    usage.mark_exhausted(NAME, "day")
+    raise ProviderExhausted(NAME, f"Pollinations unavailable ({last_err})")

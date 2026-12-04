@@ -150,6 +150,8 @@ def cmd_check(_: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    getattr(sys.stdout, "reconfigure", lambda **k: None)(encoding="utf-8", errors="backslashreplace")
+    getattr(sys.stderr, "reconfigure", lambda **k: None)(encoding="utf-8", errors="backslashreplace")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     load_dotenv()
     settings.apply()

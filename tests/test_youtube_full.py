@@ -104,6 +104,11 @@ def test_upload_thumbnail_and_captions_success_and_failure(monkeypatch, tmp_path
     monkeypatch.setenv("YOUTUBE_CAPTIONS", "true")
     assert youtube.upload(tmp_path / "v.mp4", META, shorts=False, thumbnail="t.jpg", captions="c.srt") == "VID"
     assert svc.thumbnails().set.called and svc.captions().insert.called
+    assert svc.captions().insert.call_args.kwargs["body"]["snippet"]["language"] == "en"
+    # Hindi captions
+    svc_hi, _ = upload_rig(monkeypatch)
+    youtube.upload(tmp_path / "v.mp4", Metadata("T", "D", language="hi"), captions="c.srt")
+    assert svc_hi.captions().insert.call_args.kwargs["body"]["snippet"]["language"] == "hi"
     svc2, _ = upload_rig(monkeypatch)
     svc2.thumbnails().set().execute.side_effect = RuntimeError("channel not verified")
     svc2.captions().insert().execute.side_effect = RuntimeError("scope")

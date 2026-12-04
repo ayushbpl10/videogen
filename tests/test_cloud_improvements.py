@@ -307,7 +307,7 @@ def test_pollinations_configured_and_generate(monkeypatch):
     def mock_503(*a, **k):
         raise HTTPError("url", 503, "Service Unavailable", {}, None)
     monkeypatch.setattr(pollinations, "urlopen", mock_503)
-    with pytest.raises(ProviderExhausted, match="busy or rate limited"):
+    with pytest.raises(ProviderExhausted, match="Pollinations unavailable"):
         pollinations.generate("prompt")
     assert usage.is_exhausted("pollinations", "day")
 
@@ -323,9 +323,23 @@ def test_pollinations_configured_and_generate(monkeypatch):
     with pytest.raises(RuntimeError, match="HTTP 400"):
         pollinations.generate("prompt")
 
-    # generic exception
+    # model fallback: flux fails with 503, turbo succeeds
+    monkeypatch.setenv("POLLINATIONS_MODEL", "flux")
+    calls_url = []
+    def mock_flux_to_turbo(req, timeout=None):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        calls_url.append(url)
+        if "model=flux" in url:
+            raise HTTPError(url, 503, "Flux busy", {}, None)
+        return mock_resp
+    monkeypatch.setattr(pollinations, "urlopen", mock_flux_to_turbo)
+    d_fb = pollinations.generate("Rama", 768, 1152)
+    assert d_fb.startswith(b"\xff\xd8\xff")
+    assert any("model=flux" in u for u in calls_url) and any("model=turbo" in u for u in calls_url)
+
+    # connection exception
     monkeypatch.setattr(pollinations, "urlopen", MagicMock(side_effect=ConnectionResetError("reset")))
-    with pytest.raises(RuntimeError, match="image generation failed"):
+    with pytest.raises(ProviderExhausted, match="Pollinations unavailable"):
         pollinations.generate("prompt")
 
 
