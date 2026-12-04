@@ -38,7 +38,7 @@ def test_check_returns_channel_title(monkeypatch):
     creds_on(monkeypatch)
     svc = MagicMock()
     svc.channels().list().execute.return_value = {"items": [{"snippet": {"title": "graphic designer"}}]}
-    monkeypatch.setattr(youtube, "_service", lambda: svc)
+    monkeypatch.setattr(youtube, "_service", lambda profile="": svc)
     assert youtube.check() == "graphic designer"
 
 
@@ -54,7 +54,7 @@ def test_metrics_analytics_defaults_and_fallback(monkeypatch):
     data = MagicMock()
     data.videos().list().execute.return_value = {"items": [{"statistics": {"viewCount": "7", "likeCount": "2"}}]}
     monkeypatch.setattr(youtube, "build", MagicMock(side_effect=RuntimeError("analytics api off")))
-    monkeypatch.setattr(youtube, "_service", lambda: data)
+    monkeypatch.setattr(youtube, "_service", lambda profile="": data)
     assert youtube.metrics("V", date(2026, 12, 1)) == {"views": 7, "likes": 2, "comments": 0}
 
 
@@ -63,7 +63,7 @@ def upload_rig(monkeypatch, chunks=((None, {"id": "VID"}),)):
     svc = MagicMock()
     req = svc.videos().insert.return_value
     req.next_chunk.side_effect = list(chunks)
-    monkeypatch.setattr(youtube, "_service", lambda: svc)
+    monkeypatch.setattr(youtube, "_service", lambda profile="": svc)
     media = MagicMock()
     monkeypatch.setattr(youtube, "MediaFileUpload", media)
     return svc, media

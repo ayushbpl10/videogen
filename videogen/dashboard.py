@@ -28,6 +28,7 @@ from . import events, mdrender, settings, status
 from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 from .metadata import backends
 from .topics import State, load_topics
+from .uploaders import youtube
 
 log = logging.getLogger("videogen.dashboard")
 STARTED = time.time()
@@ -47,6 +48,7 @@ CREDENTIALS = {
     "ElevenLabs narration": ("ELEVENLABS_API_KEY",),
     "Nereo (fast visual failover)": ("NEREO_API_KEY",),
     "Hugging Face ZeroGPU (LTX-Video)": ("HF_TOKEN",),
+    "YouTube cartoon channel": ("CARTOON_YOUTUBE_CLIENT_ID", "CARTOON_YOUTUBE_CLIENT_SECRET", "CARTOON_YOUTUBE_REFRESH_TOKEN"),
 }
 PAGES = [("overview", "Overview"), ("workflow", "Workflow"), ("work", "Work done"), ("performance", "Performance"),
          ("providers", "Providers"), ("settings", "Settings"), ("system", "System"), ("guide", "Guide")]
@@ -181,6 +183,19 @@ def _image_stats(evs: list[dict]) -> dict:
             "regenerated": sum(e.get("regenerated", 0) for e in evs), "dropped": sum(e.get("dropped", 0) for e in evs)}
 
 
+def _cartoon_info() -> dict:
+    """The separate children's cartoon pipeline: channel login, topic progress, held items, last run."""
+    path = os.getenv("CARTOON_TOPICS_FILE") or str(Path(os.getenv("TOPICS_FILE", "/app/config/topics.yaml")).with_name("cartoons.yaml"))
+    state = State(_data() / "state_cartoon.json")
+    try:
+        cats = [{"category": n, "total": len(c["topics"]), "used": len(state.data["used"].get(n, []))}
+                for n, c in load_topics(path)["categories"].items()]
+    except (OSError, ValueError):
+        cats = []
+    return {"configured": youtube.configured("cartoon"), "categories": cats, "held": len(state.data.get("held", [])),
+            "last": (state.data["history"] or [{}])[-1].get("created"), "every_days": os.getenv("CARTOON_RUN_EVERY_DAYS", "2")}
+
+
 def collect() -> dict:
     """Everything the pages show, as plain JSON-serialisable data."""
     data = _data()
@@ -242,6 +257,7 @@ def collect() -> dict:
             "image_order": chain.order(),
         },
         "credentials": creds,
+        "cartoon": _cartoon_info(),
         "workflow": _workflow(creds),
         "system": {**sysm, **_system_info()},
         "samples": list(SAMPLES),
@@ -454,7 +470,14 @@ def page_providers(d: dict) -> str:
     llm = _table(["Order", "Backend", "Model"], [[str(i + 1), E(b["name"]), E(b["model"])] for i, b in enumerate(pr["llm"])]) \
         if pr["llm"] else "<p><small>no text LLM configured</small></p>"
     creds = "".join(f'<li class="{"ok" if ok else "no"}">{E(n)}</li>' for n, ok in d["credentials"].items())
+    ct = d.get("cartoon") or {"configured": False, "categories": [], "held": 0, "last": None, "every_days": "2"}
+    login = "connected" if ct["configured"] else "not connected: run <code>videogen auth-youtube --profile cartoon</code>"
+    crows = [[E(c["category"]), _bar(c["used"], c["total"], f'{c["used"]} of {c["total"]} stories told')] for c in ct["categories"]]
+    cartoon = (f'<p>Channel login: <b>{login}</b> &middot; a story every {E(str(ct["every_days"]))} days in Hindi and English &middot; '
+               f'made for kids &middot; held for review: <b>{ct["held"]}</b> &middot; last video: {E(str(ct["last"] or "none yet"))}</p>'
+               + (_table(["Story list", "Progress"], crows) if crows else ""))
     return (_section("Free-tier budgets", budgets) + _section("Text LLM chain (first available wins)", llm)
+            + _section("Cartoon channel (children, separate pipeline)", cartoon)
             + _section("Image providers", f"<p>Order: <b>{E(' then '.join(pr['image_order']))}</b>; stock footage and text cards are the final fallback.</p>")
             + _section("Credentials configured", f"<ul>{creds}</ul><p><small>Secrets live in .env and are never shown.</small></p>"))
 

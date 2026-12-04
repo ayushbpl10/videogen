@@ -143,8 +143,8 @@ def test_generate_wires_every_stage(monkeypatch, tmp_path):
     monkeypatch.setattr(ns.research, "gather", lambda job: MagicMock(text="src"))
     monkeypatch.setattr(ns, "write_script", lambda job, src: ([Line("एक", "", "p1"), Line("दो", "", "p2")], "mood"))
     monkeypatch.setattr(ns.factcheck, "check", lambda texts, src, topic, kind: {1: "दो (सुधारा)"})
-    monkeypatch.setattr(ns.safety, "vet", lambda texts, topic, lang, label: [t + "!" for t in texts])
-    monkeypatch.setattr(ns, "_tts", lambda lang, texts, voice, d: ([tmp_path / "a.wav"] * len(texts), "elevenlabs"))
+    monkeypatch.setattr(ns.safety, "vet", lambda texts, topic, lang, label, **k: [t + "!" for t in texts])
+    monkeypatch.setattr(ns, "_tts", lambda lang, texts, voice, d, **k: ([tmp_path / "a.wav"] * len(texts), "elevenlabs"))
     monkeypatch.setattr(ns, "_images", lambda job, lines, d: [tmp_path / "i.png"] * len(lines))
     monkeypatch.setattr(ns, "render_video", lambda lines, audio, images, mood, out, with_music: (tmp_path / "short.mp4", tmp_path / "v.wav", 4.0))
     monkeypatch.setattr(ns.postprocess, "finalize", lambda v, a: (v, ["fps 10"]))
@@ -164,7 +164,7 @@ def test_native_generate_propagates_a_safety_hold(monkeypatch, tmp_path):
     monkeypatch.setattr(ns.research, "gather", lambda job: MagicMock(text=""))
     monkeypatch.setattr(ns, "write_script", lambda job, src: ([Line("x", "", "p")], "m"))
     monkeypatch.setattr(ns.factcheck, "check", lambda *a: {})
-    monkeypatch.setattr(ns.safety, "vet", lambda *a: (_ for _ in ()).throw(safety.ContentBlocked(["why"])))
+    monkeypatch.setattr(ns.safety, "vet", lambda *a, **k: (_ for _ in ()).throw(safety.ContentBlocked(["why"])))
     with pytest.raises(safety.ContentBlocked):
         ns.generate(hindi_job(), tmp_path)
 
@@ -213,13 +213,13 @@ def test_variants_queue_runs_the_other_language_the_same_day(tmp_path, monkeypat
 def test_scheduler_runs_the_variants_after_the_main_video(monkeypatch):
     from videogen import cli
     runs, flags = [], iter([True, True, False])
-    monkeypatch.setattr(cli.pipeline, "run_once", lambda f: runs.append(f))
-    monkeypatch.setattr(cli.pipeline, "sameday_pending", lambda: next(flags))
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, profile="main": runs.append(f))
+    monkeypatch.setattr(cli.pipeline, "sameday_pending", lambda profile="main": next(flags))
     cli._run_with_retries()
     assert len(runs) == 3                                                           # main + two variants
     runs.clear()
     monkeypatch.setenv("MAX_LANGUAGE_VARIANTS", "1")
-    monkeypatch.setattr(cli.pipeline, "sameday_pending", lambda: True)
+    monkeypatch.setattr(cli.pipeline, "sameday_pending", lambda profile="main": True)
     cli._run_with_retries()
     assert len(runs) == 2                                                           # capped
 
@@ -228,7 +228,7 @@ def test_cli_language_flag(monkeypatch, capsys):
     import argparse
     from videogen import cli
     got = {}
-    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, c, t, o, upload: got.update(o=o) or {"video": "v", "archive": "a", "done": {}})
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, c, t, o, upload, profile="main": got.update(o=o) or {"video": "v", "archive": "a", "done": {}})
     a = argparse.Namespace(category=None, topic=None, format=None, visuals=None, platform=None, archetype=None, pacing=None,
                            voice=None, no_music=False, direction=None, upload=None, no_upload=True, language="hi,en")
     cli.cmd_run(a)
@@ -260,7 +260,7 @@ def test_youtube_declares_the_language(monkeypatch, tmp_path):
     from videogen.uploaders import youtube
     svc = MagicMock()
     svc.videos().insert.return_value.next_chunk.return_value = (None, {"id": "V"})
-    monkeypatch.setattr(youtube, "_service", lambda: svc)
+    monkeypatch.setattr(youtube, "_service", lambda profile="": svc)
     monkeypatch.setattr(youtube, "MediaFileUpload", MagicMock())
     youtube.upload(tmp_path / "v.mp4", Metadata("शीर्षक", "विवरण", ["a"], language="hi"))
     body = svc.videos().insert.call_args.kwargs["body"]["snippet"]

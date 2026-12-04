@@ -50,12 +50,12 @@ def test_topics_file_resolution(tmp_path, monkeypatch):
 def test_run_with_retries(monkeypatch):
     calls, sleeps = [], []
     monkeypatch.setattr(cli.time, "sleep", sleeps.append)
-    monkeypatch.setattr(cli.pipeline, "run_once", lambda f: calls.append(f))
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, profile="main": calls.append(f))
     cli._run_with_retries()
     assert len(calls) == 1 and sleeps == []
     seq = iter([RuntimeError("x"), None])
 
-    def flaky(f):
+    def flaky(f, profile="main"):
         r = next(seq)
         if r:
             raise r
@@ -65,7 +65,7 @@ def test_run_with_retries(monkeypatch):
     cli._run_with_retries()
     assert sleeps == [60]
     sleeps.clear()
-    monkeypatch.setattr(cli.pipeline, "run_once", lambda f: (_ for _ in ()).throw(RuntimeError("always")))
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, profile="main": (_ for _ in ()).throw(RuntimeError("always")))
     cli._run_with_retries()                                          # gives up quietly after the last attempt
     assert sleeps == [60, 60]
 
@@ -94,7 +94,7 @@ def test_serve_starts_dashboard_and_scheduler(monkeypatch):
 
 def test_cmd_run_builds_overrides(monkeypatch, capsys):
     got = {}
-    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, c, t, o, upload: got.update(c=c, t=t, o=o, up=upload) or
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, c, t, o, upload, profile="main": got.update(c=c, t=t, o=o, up=upload) or
                         {"video": "v.mp4", "archive": "lib/x", "done": {"youtube": "ID"}})
     a = argparse.Namespace(category="a", topic=None, format="long", visuals="ai", platform="youtube", archetype=None,
                            pacing=None, voice="v", no_music=True, direction="d", upload="youtube,instagram", no_upload=True, language=None)
@@ -141,7 +141,7 @@ def test_cmd_dashboard_runs_until_interrupted(monkeypatch, capsys):
 
 
 def test_cmd_check_outcomes(monkeypatch, capsys):
-    yt = MagicMock(configured=lambda: True, check=lambda: "My Channel")
+    yt = MagicMock(configured=lambda profile="": not profile, check=lambda profile="": "My Channel")
     ig = MagicMock(configured=lambda: False)
     monkeypatch.setattr(cli, "youtube", yt)
     monkeypatch.setattr(cli, "instagram", ig)
@@ -149,7 +149,7 @@ def test_cmd_check_outcomes(monkeypatch, capsys):
         cli.cmd_check(argparse.Namespace())
     assert e.value.code == 0
     out = capsys.readouterr().out
-    assert "youtube: OK (My Channel)" in out and "instagram: NOT CONFIGURED" in out
+    assert "youtube: OK (My Channel)" in out and "instagram: NOT CONFIGURED" in out and "youtube-cartoon: NOT CONFIGURED" in out
     yt.check = MagicMock(side_effect=RuntimeError("bad token"))
     with pytest.raises(SystemExit) as e:
         cli.cmd_check(argparse.Namespace())

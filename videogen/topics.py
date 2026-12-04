@@ -28,10 +28,13 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     "instagram_trial": False,
     "format": "short",
     "link": "",
+    "kind": "main",
+    "made_for_kids": False,
     "image_style": "epic cinematic illustration inspired by traditional Indian art, rich warm colors, dramatic lighting, "
                    "highly detailed, no text, no watermark",
 }
 FORMATS = ("short", "long")
+KINDS = ("main", "cartoon")
 LANGUAGES = ("en", "hi")
 CTAS = ("send", "comment", "follow", "none")
 ROTATABLE = ("archetype", "voice", "pacing")
@@ -58,6 +61,8 @@ class Job:
     languages: list[str] = field(default_factory=lambda: ["hi"])
     link: str = ""
     image_style: str = ""
+    kind: str = "main"
+    made_for_kids: bool = False
 
     def validate(self) -> None:
         if self.visuals not in VISUALS:
@@ -70,6 +75,10 @@ class Job:
             raise ValueError(f"language must be one of {LANGUAGES}, got {self.language!r} / {self.languages!r}")
         if self.format == "long" and self.language != "en":
             raise ValueError("long-form videos are English only for now")
+        if self.kind not in KINDS:
+            raise ValueError(f"kind must be one of {KINDS}, got {self.kind!r}")
+        if self.kind == "cartoon" and self.format == "long":
+            raise ValueError("cartoons are vertical Shorts only")
         if self.cta not in CTAS:
             raise ValueError(f"cta must be one of {CTAS}, got {self.cta!r}")
         bad = [u for u in self.upload if u not in UPLOAD_TARGETS]
@@ -142,8 +151,10 @@ def build_job(
         format=merged["format"],
         link=str(merged.get("link") or ""),
         image_style=str(merged.get("image_style") or ""),
+        kind=str(merged["kind"]),
+        made_for_kids=bool(merged["made_for_kids"]),
     )
-    if job.format == "long":
+    if job.format == "long" or job.kind == "cartoon":      # long-form and the cartoon channel are YouTube only
         job.upload = [u for u in job.upload if u == "youtube"]
     job.validate()
     return job

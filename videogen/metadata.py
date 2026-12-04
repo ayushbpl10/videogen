@@ -25,16 +25,17 @@ class Metadata:
     ig_hook: str = ""
     title_options: list[str] = field(default_factory=list)
     language: str = "en"
+    kind: str = "main"
 
     def youtube_description(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:10])
-        credit = "" if "Footage:" in self.description else "\n\nFootage: Pexels / Pixabay contributors."
-        note = disclaimer.text(self.language)
+        credit = "" if "Footage:" in self.description or self.kind == "cartoon" else "\n\nFootage: Pexels / Pixabay contributors."
+        note = disclaimer.text(self.language, kids=self.kind == "cartoon")
         return f"{self.description}{credit}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
 
     def instagram_caption(self) -> str:
         tags = " ".join(f"#{t}" for t in self.hashtags[:8])
-        note = disclaimer.text(self.language, short=True)
+        note = disclaimer.text(self.language, short=True, kids=self.kind == "cartoon")
         body = f"{self.ig_hook or self.title}\n\n{self.description}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
         return body[:2200]
 
@@ -53,6 +54,10 @@ LANG_NOTE = {"hi": ("Write the title, ig_hook and description in Hindi (Devanaga
                     "summary sentence for search. Hashtags: a mix of Hindi (Devanagari) and English tags.\n")}
 
 
+KIDS_NOTE = ("This is a cartoon for young children: a warm, playful, child-friendly title (no clickbait, no scary words) and a "
+             "description that states the moral of the story. Hashtags include kids/stories words.\n")
+
+
 def fallback_metadata(job: Job, score: dict) -> Metadata:
     script = " ".join(s["script_line"] for s in score.get("scenes", []))
     first = (score.get("scenes") or [{}])[0].get("script_line", "")
@@ -60,6 +65,7 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
     return Metadata(
         title=(first if (job.language == "hi" and is_dev and first) else job.topic)[:95],
         language=job.language,
+        kind=job.kind,
         description=script[:400],
         hashtags=_clean_tags(["shorts", "reels", job.category, *job.hashtags]),
     )
@@ -183,7 +189,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         '{"title": "<=60 chars for YouTube Shorts: put the hook in the title, curiosity-driven, never promise something the video does not deliver", '
         '"ig_hook": "first line of the Instagram caption, <=90 chars, different wording from the title, makes people want to watch", '
         '"description": "2-3 sentences, <=350 chars", "hashtags": ["6-10 relevant tags without #"]}\n\n'
-        f"{LANG_NOTE.get(job.language, '')}Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
+        f"{LANG_NOTE.get(job.language, '')}{KIDS_NOTE if job.kind == 'cartoon' else ''}Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
     )
     try:
         data = extract_json(chat(prompt, light=True))
@@ -193,6 +199,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
             description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
             hashtags=_clean_tags(["shorts", "reels", *data.get("hashtags", []), *job.hashtags]),
             language=job.language,
+            kind=job.kind,
         ), job)
     except Exception as e:  # metadata must never block an upload
         log.warning("LLM metadata failed (%s); using fallback", e)

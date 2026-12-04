@@ -5,6 +5,9 @@ import logging
 import os
 from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlparse
+
+import requests
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -25,27 +28,32 @@ def captions_enabled() -> bool:
 SCOPES = BASE_SCOPES + ([CAPTION_SCOPE] if captions_enabled() else [])
 
 
-def configured() -> bool:
-    return all(os.getenv(k) for k in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"))
+def _key(name: str, profile: str = "") -> str:
+    """Environment variable for a credential. The cartoon channel has its own set: CARTOON_YOUTUBE_CLIENT_ID etc."""
+    return f"{profile.upper()}_YOUTUBE_{name}" if profile else f"YOUTUBE_{name}"
 
 
-def _creds() -> Credentials:
+def configured(profile: str = "") -> bool:
+    return all(os.getenv(_key(k, profile)) for k in ("CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"))
+
+
+def _creds(profile: str = "") -> Credentials:
     return Credentials(
         None,
-        refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        refresh_token=os.environ[_key("REFRESH_TOKEN", profile)],
         token_uri=TOKEN_URI,
-        client_id=os.environ["YOUTUBE_CLIENT_ID"],
-        client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+        client_id=os.environ[_key("CLIENT_ID", profile)],
+        client_secret=os.environ[_key("CLIENT_SECRET", profile)],
         scopes=SCOPES,
     )
 
 
-def _service():
-    return build("youtube", "v3", credentials=_creds(), cache_discovery=False)
+def _service(profile: str = ""):
+    return build("youtube", "v3", credentials=_creds(profile), cache_discovery=False)
 
 
-def check() -> str:
-    resp = _service().channels().list(part="snippet", mine=True).execute()
+def check(profile: str = "") -> str:
+    resp = _service(profile).channels().list(part="snippet", mine=True).execute()
     return resp["items"][0]["snippet"]["title"]
 
 
@@ -67,8 +75,10 @@ def metrics(video_id: str, since: date) -> dict:
 
 
 def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | None = None,
-           captions: str | None = None) -> str:
-    """Upload a Short (default) or a long-form video (shorts=False) with optional custom thumbnail and SRT captions."""
+           captions: str | None = None, profile: str = "", made_for_kids: bool = False) -> str:
+    """Upload a Short (default) or a long-form video (shorts=False) with optional custom thumbnail and SRT captions.
+    `profile` picks the channel's credentials ("" = main channel, "cartoon" = the cartoon channel); `made_for_kids`
+    is YouTube's COPPA audience declaration."""
     description = meta.youtube_description()
     if shorts and "#shorts" not in description.lower():
         description += " #Shorts"
@@ -77,18 +87,19 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
             "title": meta.title[:100],
             "description": description[:5000],
             "tags": meta.hashtags[:15],
-            "categoryId": os.getenv("YOUTUBE_CATEGORY_ID", "27"),
+            "categoryId": os.getenv(_key("CATEGORY_ID", profile), "1" if profile == "cartoon" else "27"),
             "defaultLanguage": meta.language,
             "defaultAudioLanguage": meta.language,
         },
         "status": {
             "privacyStatus": os.getenv("YOUTUBE_PRIVACY", "public"),
-            "selfDeclaredMadeForKids": False,
+            "selfDeclaredMadeForKids": made_for_kids,
             "containsSyntheticMedia": os.getenv("YOUTUBE_SYNTHETIC_DISCLOSURE", "true").lower() in ("1", "true", "yes"),
         },
     }
     media = MediaFileUpload(str(video), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
-    req = _service().videos().insert(part="snippet,status", body=body, media_body=media)
+    svc = _service(profile)
+    req = svc.videos().insert(part="snippet,status", body=body, media_body=media)
     resp = None
     while resp is None:
         status, resp = req.next_chunk()
@@ -96,7 +107,6 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
             log.info("youtube upload %d%%", int(status.progress() * 100))
     vid = resp["id"]
     log.info("youtube uploaded: https://youtu.be/%s", vid)
-    svc = _service()
     if thumbnail:
         try:
             svc.thumbnails().set(videoId=vid, media_body=MediaFileUpload(thumbnail, mimetype="image/jpeg")).execute()
@@ -129,3 +139,28 @@ def authorize() -> None:
                                   access_type="offline", prompt="consent",
                                   authorization_prompt_message="Open this URL in your browser:\n{url}\n")
     print("\nAdd this to your .env:\nYOUTUBE_REFRESH_TOKEN=" + creds.refresh_token)
+
+
+REDIRECT = "http://localhost"
+AUTH_URI = "https://accounts.google.com/o/oauth2/v2/auth"
+
+
+def auth_url(profile: str) -> str:
+    """Consent URL for a channel's OAuth *web* client whose only redirect URI is http://localhost: after approving, the
+    browser lands on a page that fails to load; copy that page's address and pass it to `exchange_code`."""
+    return AUTH_URI + "?" + urlencode({
+        "client_id": os.environ[_key("CLIENT_ID", profile)], "redirect_uri": REDIRECT, "response_type": "code",
+        "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent"})
+
+
+def exchange_code(profile: str, code_or_url: str) -> str:
+    """Trade the authorisation code (or the whole http://localhost/?code=... address) for a refresh token."""
+    code = parse_qs(urlparse(code_or_url).query).get("code", [code_or_url])[0] if "code=" in code_or_url else code_or_url.strip()
+    r = requests.post(TOKEN_URI, timeout=30, data={
+        "code": code, "client_id": os.environ[_key("CLIENT_ID", profile)], "client_secret": os.environ[_key("CLIENT_SECRET", profile)],
+        "redirect_uri": REDIRECT, "grant_type": "authorization_code"})
+    token = r.json().get("refresh_token") if r.ok else None
+    if not token:
+        raise RuntimeError(f"Google did not return a refresh token ({r.status_code}: {r.text[:200]}); the code is single-use and "
+                           "expires in minutes, so open the URL again and approve with the cartoon channel's account")
+    return token

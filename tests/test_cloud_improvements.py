@@ -264,7 +264,7 @@ def test_produce_short_passes_thumbnail_when_present(monkeypatch, tmp_path):
     fake_res = gen_mod.Result(video=video, score={"scenes": [{"script_line": "hello"}]}, run_dir=tmp_path)
     monkeypatch.setattr(gen_mod, "generate_video", lambda job, runs: fake_res)
     monkeypatch.setattr(pipeline.metadata, "generate_metadata", lambda j, s: Metadata("Title", "Desc", []))
-    monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, t, l: m)
+    monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, t, l, kids=False: m)
 
     job = Job(category="c", topic="Topic", format="short")
     v, meta, hook, dur, opts, q, st = pipeline._produce(job, tmp_path / "runs")
@@ -274,6 +274,7 @@ def test_produce_short_passes_thumbnail_when_present(monkeypatch, tmp_path):
 # ---------------- pollinations image generation ----------------
 def test_pollinations_configured_and_generate(monkeypatch):
     from videogen.genvis import pollinations
+    monkeypatch.setenv("POLLINATIONS_ENABLED", "true")
     assert pollinations.configured()
     monkeypatch.setenv("POLLINATIONS_ENABLED", "false")
     assert not pollinations.configured()
@@ -344,6 +345,7 @@ def test_pollinations_configured_and_generate(monkeypatch):
 
 
 def test_chain_order_includes_pollinations(monkeypatch, tmp_path):
+    monkeypatch.setenv("POLLINATIONS_ENABLED", "true")
     assert "pollinations" in chain.order()
     assert "pollinations" in chain.configured()
 
@@ -364,6 +366,7 @@ def test_chain_order_includes_pollinations(monkeypatch, tmp_path):
 
 def test_pollinations_non_200_status(monkeypatch):
     from videogen.genvis import pollinations
+    monkeypatch.setenv("POLLINATIONS_ENABLED", "true")
     mock_resp = MagicMock()
     mock_resp.status = 500
     mock_resp.__enter__.return_value = mock_resp
@@ -375,6 +378,7 @@ def test_pollinations_non_200_status(monkeypatch):
 
 def test_chain_images_pollinations_and_nereo_exhaustion(monkeypatch, tmp_path):
     from videogen.genvis import pollinations
+    monkeypatch.setenv("POLLINATIONS_ENABLED", "true")
     monkeypatch.setenv("GENVIS_ORDER", "pollinations,nereo")
     monkeypatch.setattr(pollinations, "generate", MagicMock(side_effect=ProviderExhausted("pollinations", "quota")))
     monkeypatch.setattr(nereo, "configured", lambda: True)

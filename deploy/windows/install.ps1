@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Force $InstallDir, $bin, $data, $logs | Out-Null
 Step "Back up config (it is never overwritten by an upgrade)"
 $backup = Join-Path $InstallDir ("backup\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Force $backup | Out-Null
-foreach ($f in @(".env", "topics.yaml", "data\settings.json", "data\state.json", "data\genvis_usage.json")) {
+foreach ($f in @(".env", "topics.yaml", "cartoons.yaml", "data\settings.json", "data\state.json", "data\state_cartoon.json", "data\genvis_usage.json")) {
   $src = Join-Path $InstallDir $f
   if (Test-Path $src) { Copy-Item $src (Join-Path $backup ($f -replace "[\\/]", "_")) -Force }
 }
@@ -46,6 +46,8 @@ $global:LASTEXITCODE = 0
 # keep user-edited topics file across upgrades
 $topics = Join-Path $InstallDir "topics.yaml"
 if (-not (Test-Path $topics)) { Copy-Item (Join-Path $app "config\topics.yaml") $topics }
+$cartoons = Join-Path $InstallDir "cartoons.yaml"
+if (-not (Test-Path $cartoons)) { Copy-Item (Join-Path $app "config\cartoons.yaml") $cartoons }
 
 Step "ffmpeg"
 if (-not (Test-Path (Join-Path $bin "ffmpeg.exe")) -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {

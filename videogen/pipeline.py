@@ -25,6 +25,17 @@ def data_dir() -> Path:
     return Path(os.getenv("DATA_DIR", "/data"))
 
 
+def state_path(profile: str = "main") -> Path:
+    """The main channel keeps state.json; the cartoon channel has its own rotation, history and held list."""
+    return data_dir() / ("state.json" if profile == "main" else f"state_{profile}.json")
+
+
+def channel_opts(job: Any) -> dict[str, Any]:
+    """YouTube upload options that select a job's channel and audience (cartoons: own channel, made for kids)."""
+    kind, kids = (job.get("kind", "main"), job.get("made_for_kids", False)) if isinstance(job, dict) else (job.kind, job.made_for_kids)
+    return {} if kind == "main" else {"profile": kind, "made_for_kids": bool(kids)}
+
+
 def _cleanup_runs(runs_dir: Path, keep: int, protect: Path | None) -> None:
     dirs = sorted((d for d in runs_dir.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime)
     for d in dirs[:-keep] if keep > 0 else []:
@@ -69,7 +80,7 @@ def archive(pending: dict[str, Any]) -> Path:
             shutil.copy2(src, dest / fname)
     (dest / "meta.json").write_text(json.dumps({
         "topic": job["topic"], "category": job["category"], "format": job.get("format", "short"),
-        "language": job.get("language", "hi"), "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
+        "language": job.get("language", "hi"), "kind": job.get("kind", "main"), "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
         "instagram_caption": metadata.Metadata(**meta).instagram_caption(),
         "created": pending["created"], "targets": pending["targets"], "uploaded": pending["done"],
     }, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -85,7 +96,8 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
         if target in pending["done"]:
             continue
         mod = UPLOADERS[target]
-        if not mod.configured():
+        profile = pending.get("opts", {}).get(target, {}).get("profile", "")
+        if not (mod.configured(profile) if profile else mod.configured()):
             log.error("%s requested but credentials are not set; skipping", target)
             pending["done"][target] = "SKIPPED:not-configured"
             continue
@@ -148,11 +160,13 @@ def _produce(job: Job, runs: Path):
         thumb = result.run_dir / "thumbnail.jpg"
         if thumb.exists():
             opts["youtube"] = {"thumbnail": str(thumb)}
+        if channel_opts(job):
+            opts["youtube"] = {**opts.get("youtube", {}), **channel_opts(job)}
         queue_after = []
         style = {k: getattr(job, k) for k in ("archetype", "voice", "pacing", "visuals", "cta")}
-    meta.language = job.language
+    meta.language, meta.kind = job.language, job.kind
     try:
-        meta = safety.vet_metadata(meta, job.topic, job.language)
+        meta = safety.vet_metadata(meta, job.topic, job.language, kids=job.kind == "cartoon")
     except safety.ContentBlocked as blocked:
         blocked.video, blocked.meta = video, meta
         raise
@@ -169,23 +183,24 @@ def _variants(job: Job, entry: Any) -> list[dict[str, Any]]:
             for lang in job.languages if lang != job.language]
 
 
-def due(today: Any = None) -> bool:
-    """False when RUN_EVERY_DAYS is 2 or more and a video was already made fewer than that many days ago."""
-    n = int(os.getenv("RUN_EVERY_DAYS", "1"))
+def due(today: Any = None, profile: str = "main") -> bool:
+    """False when RUN_EVERY_DAYS (CARTOON_RUN_EVERY_DAYS for the cartoon channel) is 2 or more and a video was already
+    made fewer than that many days ago."""
+    n = int(os.getenv("RUN_EVERY_DAYS" if profile == "main" else f"{profile.upper()}_RUN_EVERY_DAYS", "1" if profile == "main" else "2"))
     if n <= 1:
         return True
     from datetime import date
 
-    made = [h["created"][:10] for h in State(data_dir() / "state.json").data["history"] if h.get("created")]
+    made = [h["created"][:10] for h in State(state_path(profile)).data["history"] if h.get("created")]
     if not made:
         return True
     today = today or date.today()
     return (today - date.fromisoformat(max(made))).days >= n
 
 
-def sameday_pending() -> bool:
+def sameday_pending(profile: str = "main") -> bool:
     """True when the next queued item is another language of the topic just made (to be produced right away)."""
-    q = State(data_dir() / "state.json").data.get("queue") or []
+    q = State(state_path(profile)).data.get("queue") or []
     return bool(q and q[0].get("sameday"))
 
 
@@ -226,8 +241,8 @@ def release(name: str) -> dict[str, Any]:
         meta = metadata.Metadata(**rec["metadata"])
         job = rec["job"]
         pending = {"job": job, "video": str(video), "meta": rec["metadata"], "targets": rec["targets"],
-                   "opts": {"youtube": {"shorts": rec["format"] != "long"}}, "done": {}}
-        state = State(data_dir() / "state.json")
+                   "opts": {"youtube": {"shorts": rec["format"] != "long", **channel_opts(job)}}, "done": {}}
+        state = State(state_path(job.get("kind", "main")))
         failed = _upload_all(pending, state)
         if failed:
             raise RuntimeError(f"uploads failed for: {', '.join(failed)}")
@@ -248,10 +263,11 @@ def _run_once(
     topic: str | None = None,
     overrides: dict[str, Any] | None = None,
     upload: bool = True,
+    profile: str = "main",
 ) -> dict[str, Any]:
     """Raises RuntimeError if generation or any upload failed (pending uploads are retried on the next call)."""
     cfg = load_topics(topics_file)
-    state = State(data_dir() / "state.json")
+    state = State(state_path(profile))
     manual = bool(category or topic)
 
     pending = state.data.get("pending")

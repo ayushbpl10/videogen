@@ -209,7 +209,7 @@ def run_rig(monkeypatch, env, blocked_at):
     monkeypatch.setattr(generate, "generate_video", fake_generate)
     monkeypatch.setattr(pipeline.metadata, "generate_metadata", lambda j, s: Metadata("Title", "Desc", ["tag"]))
     if blocked_at == "metadata":
-        monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, t, l: (_ for _ in ()).throw(safety.ContentBlocked(["metadata item 1: clickbait (llm)"])))
+        monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, t, l, kids=False: (_ for _ in ()).throw(safety.ContentBlocked(["metadata item 1: clickbait (llm)"])))
     return str(env / "t.yaml")
 
 

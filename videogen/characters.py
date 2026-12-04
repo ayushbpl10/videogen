@@ -13,6 +13,13 @@ RESPECT = ("Reverent, dignified, traditional devotional art; divine avatars (Ram
            "with calm divine grace and modest traditional attire; no mockery, caricature, comedy, nudity or gore; no text or logos")
 
 
+CARTOON_RULES = ("Child-friendly animated cartoon storybook style, bright cheerful colours, soft warm lighting, big expressive eyes, "
+                 "cute rounded character design, the same character design in every scene, gentle and never scary, no weapons aimed at "
+                 "anyone, no blood, no gore, no nudity, no text or logos; deities and sages drawn with warmth and dignity, never mocked; "
+                 "Rama, Lakshmana, Krishna, Bharata and Arjuna are always youthful and clean-shaven (never old, no beard); "
+                 "Hanuman is a friendly monkey-faced vanara with golden fur and a tail")
+
+
 @dataclass(frozen=True)
 class Character:
     key: str
@@ -128,13 +135,15 @@ def describe(chars: list[Character]) -> str:
     return " ".join(f"{c.key} ({c.role}): {c.look}." for c in chars)
 
 
-def enrich_prompt(prompt: str, narration: str = "", limit: int = 3, max_chars: int = 1900) -> str:
-    """Add canonical looks for the characters in the prompt/narration, then the respect rules. The prompt's own
-    text always survives truncation, and a prompt that names nobody still gets the respect rules."""
+def enrich_prompt(prompt: str, narration: str = "", limit: int = 3, max_chars: int = 1900, cartoon: bool = False) -> str:
+    """Add canonical looks for the characters in the prompt/narration, then the respect rules (or, for the cartoon
+    channel, the child-friendly cartoon rules). The prompt's own text always survives truncation, and a prompt that
+    names nobody still gets the rules."""
+    rules = CARTOON_RULES if cartoon else RESPECT
     named = find(f"{prompt} {narration}")[:limit]
-    extra = (f" Characters, true to traditional iconography: {describe(named)}" if named else "") + f" {RESPECT}."
-    if len(extra) > max_chars - 40:                      # tiny limits: keep the respect rules, drop the looks
-        extra = f" {RESPECT}."
+    extra = (f" Characters, true to traditional iconography: {describe(named)}" if named else "") + f" {rules}."
+    if len(extra) > max_chars - 40:                      # tiny limits: keep the rules, drop the looks
+        extra = f" {rules}."
     room = max(max_chars - len(extra), 0)
     return (prompt[:room].rstrip() if len(prompt) > room else prompt.rstrip()) + extra
 

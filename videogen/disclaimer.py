@@ -19,13 +19,27 @@ SHORT = {
 }
 
 
+KIDS = {
+    "en": ("Disclaimer: This is an AI-generated cartoon made for children. The story, pictures and voice are AI-created and simplified "
+           "from folk tales, fables and the Indian epics, so details may differ from the original texts. Made with love and respect, "
+           "with no intention to hurt anyone's feelings. Please watch with your child and read the original stories together."),
+    "hi": ("अस्वीकरण: यह बच्चों के लिए एआई द्वारा बनाया गया कार्टून है। कहानी, चित्र और आवाज़ एआई से बनाए गए हैं और लोककथाओं, नीति-कथाओं "
+           "तथा भारतीय महाकाव्यों से सरल रूप में ली गई हैं, इसलिए मूल ग्रंथों से अंतर हो सकता है। यह प्रेम और सम्मान से बनाया गया है, किसी की "
+           "भावना को ठेस पहुँचाना उद्देश्य नहीं है। कृपया बच्चे के साथ देखें और मूल कहानियाँ साथ बैठकर पढ़ें।"),
+}
+KIDS_SHORT = {
+    "en": "AI-generated cartoon for children, simplified from folk tales and the epics. Made with love and respect.",
+    "hi": "बच्चों के लिए एआई-निर्मित कार्टून, लोककथाओं और महाकाव्यों से सरल रूप में। प्रेम और सम्मान से बनाया गया।",
+}
+
+
 def enabled() -> bool:
     return os.getenv("DISCLAIMER", "true").lower() in ("1", "true", "yes")
 
 
-def text(language: str = "en", short: bool = False) -> str:
+def text(language: str = "en", short: bool = False, kids: bool = False) -> str:
     """The disclaimer for `language` (falls back to English); empty when switched off."""
     if not enabled():
         return ""
-    table = SHORT if short else FULL
+    table = (KIDS_SHORT if short else KIDS) if kids else (SHORT if short else FULL)
     return table.get(language, table["en"])

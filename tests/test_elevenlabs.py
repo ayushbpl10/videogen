@@ -199,12 +199,12 @@ def test_due_follows_run_every_days(tmp_path, monkeypatch):
 def test_scheduler_skips_the_off_days(monkeypatch):
     runs = []
     monkeypatch.setenv("RUN_EVERY_DAYS", "2")
-    monkeypatch.setattr(cli.pipeline, "due", lambda: False)
-    monkeypatch.setattr(cli.pipeline, "run_once", lambda f: runs.append(f))
+    monkeypatch.setattr(cli.pipeline, "due", lambda profile="main": False)
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, profile="main": runs.append(f))
     cli._run_with_retries()
     assert runs == []
-    monkeypatch.setattr(cli.pipeline, "due", lambda: True)
-    monkeypatch.setattr(cli.pipeline, "sameday_pending", lambda: False)
+    monkeypatch.setattr(cli.pipeline, "due", lambda profile="main": True)
+    monkeypatch.setattr(cli.pipeline, "sameday_pending", lambda profile="main": False)
     cli._run_with_retries()
     assert len(runs) == 1
 

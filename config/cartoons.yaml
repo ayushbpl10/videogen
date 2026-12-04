@@ -1,0 +1,93 @@
+# Topics for the separate children's CARTOON pipeline (its own YouTube channel, its own state and schedule).
+#
+#   videogen run --pipeline cartoon            make the next cartoon now
+#   videogen list --pipeline cartoon           show the story lists and the next story
+#   videogen auth-youtube --profile cartoon    one-time login for the cartoon channel (see the Guide)
+#
+# Same option precedence as topics.yaml (flags > topic entry > category > defaults > built-ins). Differences:
+#   kind: cartoon          cartoon script (simple words, one small story, a moral), cartoon art direction, child-safety
+#                          review, kids disclaimer; always a vertical Short, uploaded to the cartoon channel only
+#   made_for_kids: true    YouTube's audience declaration (COPPA). It turns comments and personalised ads off for these
+#                          videos. Only set it to false if the channel is NOT aimed at children.
+#   languages: [hi, en]    each story is made in Hindi first and in English right after
+# Every story needs a short `context`: the faithful outline the script must stay inside (nothing beyond it and the
+# well-known telling), which keeps the retellings accurate and gentle.
+defaults:
+  kind: cartoon
+  made_for_kids: true
+  platform: youtube
+  visuals: ai
+  languages: [hi, en]
+  upload: [youtube]
+  music: true
+  voice: af_heart
+  cta: none
+  image_style: "cute friendly 2D animated children's storybook cartoon, bright cheerful colours, soft warm lighting, rounded character design, big expressive eyes, clean lines, full-body characters in a simple colourful background, vertical composition, no text, no watermark"
+
+categories:
+  moral_stories:
+    hashtags: [kidsstories, moralstories, cartoon, panchatantra, storytime, kidscartoon]
+    direction: |
+      A gentle animal folk tale or fable for small children with one clear, kind lesson at the end.
+    topics:
+      - topic: "The clever rabbit and the proud lion"
+        context: "Panchatantra. A lion in a forest kept hunting every animal, so the animals agreed to send him one animal each day. When it was the little rabbit's turn she walked slowly to the lion. She told him another, even bigger lion lived in a well and had stopped her. The angry lion looked into the well, saw his own reflection, roared, and jumped in to fight the other lion. Never to be seen again, the forest was safe. Lesson: cleverness is stronger than pride and strength."
+      - topic: "The monkey and the crocodile"
+        context: "Panchatantra. A monkey living on a jamun tree by a river shared his sweet fruits with a crocodile who became his friend. The crocodile's wife wanted to eat the monkey's heart, so the crocodile invited the monkey to ride on his back across the river. In the middle of the river he confessed the plan. The quick-thinking monkey said his heart was left on the tree and he must go back to fetch it. Back on the bank he climbed up the tree and never trusted the crocodile again. Lesson: keep a calm mind, and be careful whom you trust."
+      - topic: "The birds and the hunter's net"
+        context: "Panchatantra. A flock of pigeons led by a wise king pigeon saw grains scattered on the ground and were all caught in a hunter's net. The king told them to fly up together at once, carrying the net with them. They flew to the hole of the king's friend, a mouse, who nibbled the net until everyone was free. Lesson: unity is strength, and a good friend helps in trouble."
+      - topic: "The four friends: deer, crow, mouse and tortoise"
+        context: "Hitopadesha and Panchatantra. A crow, a mouse, a tortoise and a deer became close friends in a forest. When the deer was caught in a hunter's net, the mouse chewed through the net and set him free. When the slow tortoise came to see if everyone was safe, the hunter caught him instead. The three friends made a clever plan: the deer pretended to be hurt and lay still, the hunter dropped the tortoise to chase the deer, and the mouse quickly chewed the tortoise free. All four friends escaped. Lesson: true friends always help each other."
+      - topic: "The blue jackal"
+        context: "Panchatantra. A hungry jackal fell into a pot of blue dye in a town and came out completely blue. The forest animals had never seen such a colour and bowed to him as their new king. He grew proud and stopped playing with other jackals. One night when he heard jackals howl together he forgot himself and howled too, and the animals knew he was only a jackal, and he ran away ashamed. Lesson: do not pretend to be what you are not."
+      - topic: "The lion and the mouse"
+        context: "A famous fable. A little mouse woke a sleeping lion by accident. The lion caught her but let her go when she promised to help him one day. Later hunters trapped the lion in a net. The mouse heard his roar, came and gnawed through the ropes and set him free. Lesson: even the smallest friend can help, and kindness is always rewarded."
+      - topic: "The monkey king who made a bridge"
+        context: "Jataka tale. A monkey king and his many monkeys lived by a mango tree beside a river. When the king's men chased them, the monkey king stretched his own body across the river as a bridge so that the whole troop could cross safely. The human king was so moved by his kindness that he put down his bow and cared for the monkey king. Lesson: a good leader thinks of others before himself."
+      - topic: "The woodcutter and the honest axe"
+        context: "A well-known folk tale. A poor woodcutter dropped his iron axe into a river. A kind river spirit rose and showed him a golden axe and a silver axe, but he said honestly that neither was his. The spirit was so pleased with his honesty that he gave the woodcutter his own iron axe, and also the golden and silver axes as gifts. Lesson: honesty is the best policy."
+      - topic: "Birbal's pot of khichdi"
+        context: "Akbar and Birbal tale. Emperor Akbar promised a reward to anyone who could stand in a cold lake all night. A poor man did it, staying warm only by looking at a lamp far away on the shore, but the king refused to pay him, saying the lamp had warmed him. When Birbal did not come to court, Akbar went to find him and saw him hanging a pot of khichdi very high above a small fire. Birbal said it was cooking. Akbar laughed that the heat was too far. Birbal gently replied that if a far-away lamp could warm a man, then the fire could cook the khichdi. Akbar understood his mistake and rewarded the poor man. Lesson: be fair and keep your promises."
+      - topic: "The crow and the clever pebbles"
+        context: "A well-known fable. A thirsty crow found a pot with only a little water at the bottom and could not reach it. It dropped small pebbles into the pot one by one until the water rose to the top and it could drink. Lesson: patience and clever thinking solve problems."
+      - topic: "The little rabbit and the moon in the lake"
+        context: "Panchatantra. A herd of big elephants trampled the homes of the little rabbits when they went to drink at a lake. A clever rabbit told the elephant king that the Moon was angry with him for hurting the rabbits. He showed the king the moon's reflection in the lake and, as the king touched the water, the reflection shook. The elephant king believed the Moon was angry, apologised, and led his herd away, never harming the rabbits again. Lesson: a clever mind can protect the weak."
+      - topic: "The greedy dog and his reflection"
+        context: "A well-known fable. A dog carrying a bone crossed a bridge and saw his own reflection in the water. Thinking it was another dog with a bigger bone, he barked at it and his own bone fell into the river. Lesson: do not be greedy, be happy with what you have."
+      - topic: "The ant and the grasshopper"
+        context: "A well-known fable. All summer a busy ant carried grains of food to her home while a grasshopper sang and played and laughed at her. When winter came the grasshopper was cold and hungry. The kind ant shared some of her food with him, and the grasshopper promised to work hard and prepare next summer. Lesson: work hard and plan ahead, and share with those in need."
+      - topic: "The turtle and the hare race"
+        context: "A famous fable. A fast hare laughed at a slow turtle and challenged him to a race. The hare ran far ahead, then lay down to nap. The turtle kept walking slowly and steadily and crossed the finish line first. Lesson: slow and steady wins the race, and we should never be proud."
+  mythology_kids:
+    hashtags: [kidsstories, krishna, hanuman, ganesha, indianmythology, cartoon, bedtimestories]
+    direction: |
+      A cheerful, gentle story from Hindu mythology told to small children as a loving grandparent would, with a simple lesson. Keep the deities dignified and warm, never silly.
+    topics:
+      - topic: "Little Krishna and the butter pot"
+        context: "Bhagavata Purana, the childhood of Krishna in Gokul. Baby Krishna loved fresh butter and, with his friends, he climbed up on one another to reach the butter pots hung high. Mother Yashoda would gently scold him, but his sweet smile always melted her heart. Lesson: love and innocence win every heart."
+      - topic: "Little Krishna lifts the Govardhan hill"
+        context: "Bhagavata Purana. When heavy rains threatened Vrindavan, little Krishna lifted the Govardhan hill on his little finger and all the villagers and cows took shelter beneath it for seven days until the rains stopped. Lesson: we are safe when we help and protect one another."
+      - topic: "Krishna and his friend Sudama"
+        context: "Bhagavata Purana. Poor Sudama went to meet his childhood friend Krishna, now a king in Dwarka, with only a small bundle of flattened rice (poha) as a gift. Krishna welcomed him with great love, washed his feet and happily ate the poha. When Sudama returned home he found his hut had become a beautiful home. Lesson: true friendship and love matter more than gifts."
+      - topic: "Baby Hanuman and the sun"
+        context: "Ramayana tradition. As a little child, Hanuman saw the red rising sun and thought it was a sweet red fruit. He leapt high into the sky to catch it. The gods were surprised, and Indra's thunderbolt touched him gently, and the gods then blessed little Hanuman with many gifts of strength and kindness. Lesson: curiosity and courage, with humility, make us strong."
+      - topic: "Hanuman leaps over the ocean"
+        context: "Valmiki Ramayana. When the vanaras stood on the seashore wondering who could cross the ocean to find Sita, old Jambavan reminded Hanuman of his own great strength. Hanuman folded his hands, remembered Rama, grew tall, and leapt across the ocean while the others cheered. Lesson: believe in yourself when someone who loves you reminds you of your strength."
+      - topic: "The little squirrel who helped Rama build the bridge"
+        context: "Ramayana tradition. While the vanaras carried big rocks to build the bridge to Lanka, a tiny squirrel rolled in the sand and shook sand into the gaps between the stones, working with all her heart. Some laughed, but Rama lovingly picked her up and stroked her back with three fingers, and the squirrel's stripes are said to be from that touch. Lesson: every small effort matters."
+      - topic: "Shabari and the sweet berries"
+        context: "Valmiki Ramayana. Kind old Shabari lived in the forest and waited for years for Rama to visit. When Rama and Lakshmana came, she offered them berries, tasting each first to be sure it was sweet, and Rama happily accepted them with love. Lesson: kindness and love are more important than the gift."
+      - topic: "Ganesha and the race around the world"
+        context: "Shiva Purana tradition. Shiva and Parvati said whoever of Ganesha and Kartikeya circled the world first would get a golden mango. Kartikeya flew off on his peacock. Clever Ganesha walked around his parents instead, saying they were his whole world. His parents were delighted and gave him the mango. Lesson: parents are our whole world, and wisdom is more than speed."
+      - topic: "Ganesha writes the Mahabharata"
+        context: "Mahabharata tradition. The sage Vyasa asked Ganesha to write down the great story as he spoke. Ganesha agreed on one condition, that Vyasa must never stop speaking. Vyasa said Ganesha must understand each verse before writing it. When his pen broke, Ganesha broke off his own tusk and used it so that the writing would never stop. Lesson: dedication and wisdom go together."
+      - topic: "Baby Krishna shows Mother Yashoda the whole universe"
+        context: "Bhagavata Purana. Friends told Yashoda that Krishna had eaten mud. She asked him to open his mouth, and inside she saw the whole wide universe with the sky, the stars and the rivers. Amazed, she hugged her son again, and he made her forget what she had seen, and she loved him as her little boy. Lesson: the world is full of wonder."
+      - topic: "Dhruva and the bright pole star"
+        context: "Vishnu Purana. Little Prince Dhruva was not allowed to sit on his father's lap, so he went to the forest to pray with all his heart. Seeing his deep devotion, Lord Vishnu blessed him and gave him a shining place in the sky, the Pole Star, which never moves. Lesson: determination and a pure heart lead to great things."
+      - topic: "Bhagiratha brings the river Ganga to earth"
+        context: "Ramayana and Puranas. King Bhagiratha prayed for many years so the river Ganga would come down from heaven. Lord Shiva held the powerful Ganga in his hair so that she would flow gently to the earth. Bhagiratha led her to the sea and she brought blessings and water to all. Lesson: patience and hard work help everyone."
+      - topic: "Krishna and the bansuri that made everyone dance"
+        context: "Bhagavata Purana. In Vrindavan, little Krishna played his flute under a tree, and the cows, birds, peacocks and his friends all gathered and danced with joy. Lesson: music and kindness bring everybody together."
+      - topic: "The boatman Kevat who washed Rama's feet"
+        context: "Ramayana tradition as told by Tulsidas. When Rama, Sita and Lakshmana reached the river Ganga on their way to the forest, the humble boatman Kevat said he would take them across only after washing Rama's feet, because of a story that Rama's touch turned stone into a person and he feared his little boat might change too. With great love he washed Rama's feet, and they crossed the river. Rama smiled and blessed him. Lesson: love and humility are dear to God."

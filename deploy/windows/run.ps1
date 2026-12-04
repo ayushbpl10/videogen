@@ -3,6 +3,7 @@ $root = "__INSTALL_DIR__"
 $env:ENV_FILE = "$root\.env"
 $env:DATA_DIR = "$root\data"
 $env:TOPICS_FILE = "$root\topics.yaml"
+$env:CARTOON_TOPICS_FILE = "$root\cartoons.yaml"
 $env:OPENREELS_DIR = "$root\openreels"
 $env:NODE_BIN = (Get-Command node).Source
 $env:Path = "$root\bin;$root\venv\Scripts;$env:Path"

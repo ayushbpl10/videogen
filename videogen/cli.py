@@ -28,35 +28,37 @@ def load_dotenv() -> None:
                 os.environ.setdefault(k.strip(), v)
 
 
-def _topics_file() -> str:
-    val = os.getenv("TOPICS_FILE")
+def _topics_file(profile: str = "main") -> str:
+    """The topics file of a pipeline: topics.yaml (TOPICS_FILE) or, for the cartoon channel, cartoons.yaml (CARTOON_TOPICS_FILE)."""
+    name = "topics" if profile == "main" else "cartoons"
+    val = os.getenv("TOPICS_FILE" if profile == "main" else f"{profile.upper()}_TOPICS_FILE")
     if val:
         return val
     candidates = (
-        Path.cwd() / "topics.yaml",
-        Path.cwd() / "config" / "topics.yaml",
-        Path(__file__).resolve().parent.parent / "topics.yaml",
-        Path(__file__).resolve().parent.parent / "config" / "topics.yaml",
-        Path("/app/config/topics.yaml"),
+        Path.cwd() / f"{name}.yaml",
+        Path.cwd() / "config" / f"{name}.yaml",
+        Path(__file__).resolve().parent.parent / f"{name}.yaml",
+        Path(__file__).resolve().parent.parent / "config" / f"{name}.yaml",
+        Path(f"/app/config/{name}.yaml"),
     )
     for c in candidates:
         if c.exists():
             return str(c)
-    return "/app/config/topics.yaml"
+    return f"/app/config/{name}.yaml"
 
 
-def _run_with_retries() -> None:
+def _run_with_retries(profile: str = "main") -> None:
     retries, delay = int(os.getenv("MAX_RETRIES", "2")), int(os.getenv("RETRY_DELAY_MINUTES", "30"))
-    if not pipeline.due():
-        log.info("skipping today: videos are made every %s days", os.getenv("RUN_EVERY_DAYS"))
+    if not pipeline.due(profile=profile):
+        log.info("skipping today: %s videos are made every few days (RUN_EVERY_DAYS)", profile)
         return
     for attempt in range(retries + 1):
         try:
-            pipeline.run_once(_topics_file())
+            pipeline.run_once(_topics_file(profile), profile=profile)
             for _ in range(int(os.getenv("MAX_LANGUAGE_VARIANTS", "3"))):
-                if not pipeline.sameday_pending():
+                if not pipeline.sameday_pending(profile=profile):
                     break
-                pipeline.run_once(_topics_file())
+                pipeline.run_once(_topics_file(profile), profile=profile)
             return
         except Exception:
             log.exception("daily run failed (attempt %d/%d)", attempt + 1, retries + 1)
@@ -77,6 +79,11 @@ def cmd_serve(_: argparse.Namespace) -> None:
     sched.add_job(_run_with_retries, CronTrigger.from_crontab(cron, timezone=os.getenv("TZ", "UTC")),
                   max_instances=1, coalesce=True, misfire_grace_time=3600)
     log.info("scheduler started: cron=%r tz=%s", cron, os.getenv("TZ", "UTC"))
+    if os.getenv("CARTOON_ENABLED", "true").lower() in ("1", "true", "yes") and youtube.configured("cartoon"):
+        ccron = os.getenv("CARTOON_SCHEDULE_CRON", "0 15 * * *")
+        sched.add_job(_run_with_retries, CronTrigger.from_crontab(ccron, timezone=os.getenv("TZ", "UTC")), args=["cartoon"],
+                      id="cartoon", max_instances=1, coalesce=True, misfire_grace_time=3600)
+        log.info("cartoon channel scheduled: cron=%r", ccron)
     sched.add_job(pipeline.collect_metrics, CronTrigger.from_crontab(os.getenv("ANALYTICS_CRON", "0 */12 * * *"),
                   timezone=os.getenv("TZ", "UTC")), max_instances=1, coalesce=True)
     if os.getenv("RUN_ON_START", "false").lower() in ("1", "true", "yes"):
@@ -91,7 +98,8 @@ def cmd_run(a: argparse.Namespace) -> None:
         "upload": a.upload.split(",") if a.upload else None, "direction": a.direction, "format": a.format,
         "language": a.language.split(",")[0] if a.language else None, "languages": a.language.split(",") if a.language else None,
     }
-    res = pipeline.run_once(_topics_file(), a.category, a.topic, overrides, upload=not a.no_upload)
+    profile = getattr(a, "pipeline", "main")
+    res = pipeline.run_once(_topics_file(profile), a.category, a.topic, overrides, upload=not a.no_upload, profile=profile)
     if res.get("held"):
         print("HELD for human review, nothing was uploaded:\n  - " + "\n  - ".join(res["held"]))
         print(f"review folder: {res.get('archive')}\nafter checking it, publish with: videogen release <folder name>")
@@ -99,9 +107,10 @@ def cmd_run(a: argparse.Namespace) -> None:
     print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
 
 
-def cmd_list(_: argparse.Namespace) -> None:
-    cfg = load_topics(_topics_file())
-    state = State(pipeline.data_dir() / "state.json")
+def cmd_list(a: argparse.Namespace) -> None:
+    profile = getattr(a, "pipeline", "main")
+    cfg = load_topics(_topics_file(profile))
+    state = State(pipeline.state_path(profile))
     nxt_cat, nxt = pick_next(cfg, state)
     for name, cat in cfg["categories"].items():
         used = state.data["used"].get(name, [])
@@ -135,14 +144,25 @@ def cmd_dashboard(_: argparse.Namespace) -> None:
         server.shutdown()
 
 
+def cmd_auth(a: argparse.Namespace) -> None:
+    if not a.profile:
+        return youtube.authorize()
+    if a.code:
+        print(f"Add this to your .env:\n{a.profile.upper()}_YOUTUBE_REFRESH_TOKEN={youtube.exchange_code(a.profile, a.code)}")
+    else:
+        print("Open this URL signed in as the owner of the channel, approve, then copy the ADDRESS of the page that fails to "
+              f"load (http://localhost/?code=...) and run:\n  videogen auth-youtube --profile {a.profile} --code \"<address>\"\n\n"
+              + youtube.auth_url(a.profile))
+
+
 def cmd_check(_: argparse.Namespace) -> None:
     ok = True
-    for name, mod in (("youtube", youtube), ("instagram", instagram)):
-        if not mod.configured():
+    for name, mod, profile in (("youtube", youtube, ""), ("youtube-cartoon", youtube, "cartoon"), ("instagram", instagram, "")):
+        if not (mod.configured(profile) if profile else mod.configured()):
             print(f"{name}: NOT CONFIGURED")
             continue
         try:
-            print(f"{name}: OK ({mod.check()})")
+            print(f"{name}: OK ({mod.check(profile) if profile else mod.check()})")
         except Exception as e:
             ok = False
             print(f"{name}: FAILED ({e})")
@@ -160,6 +180,7 @@ def main() -> None:
     sub.add_parser("serve", help="run the daily scheduler (default)").set_defaults(fn=cmd_serve)
 
     r = sub.add_parser("run", help="generate (+upload) one video now")
+    r.add_argument("--pipeline", choices=["main", "cartoon"], default="main", help="cartoon = the separate children's cartoon channel")
     r.add_argument("--category")
     r.add_argument("--topic", help="ad-hoc topic (not taken from topics file)")
     r.add_argument("--format", choices=["short", "long"], help="long = 16:9 documentary (YouTube only)")
@@ -175,14 +196,18 @@ def main() -> None:
     r.add_argument("--no-upload", action="store_true", help="only generate the video")
     r.set_defaults(fn=cmd_run)
 
-    sub.add_parser("list", help="show categories and the next topic").set_defaults(fn=cmd_list)
+    ls = sub.add_parser("list", help="show categories and the next topic")
+    ls.add_argument("--pipeline", choices=["main", "cartoon"], default="main")
+    ls.set_defaults(fn=cmd_list)
     sub.add_parser("stats", help="collect and show performance metrics + best-performing styles").set_defaults(fn=cmd_stats)
     rl = sub.add_parser("release", help="upload a video that was held for review, after you checked it")
     rl.add_argument("name", help="folder name under library/held")
     rl.set_defaults(fn=cmd_release)
     sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
-    sub.add_parser("auth-youtube", help="one-time OAuth to get YOUTUBE_REFRESH_TOKEN").set_defaults(
-        fn=lambda _: youtube.authorize())
+    au = sub.add_parser("auth-youtube", help="one-time OAuth to get a YouTube refresh token")
+    au.add_argument("--profile", choices=["cartoon"], help="authorise the cartoon channel (prints a URL; then re-run with --code)")
+    au.add_argument("--code", help="the http://localhost/?code=... address (or the code) you were redirected to")
+    au.set_defaults(fn=cmd_auth)
     a = p.parse_args()
     a.fn(a)

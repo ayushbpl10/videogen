@@ -124,6 +124,24 @@ The most useful options:
 
 Check the rotation any time with `python -m videogen list`.
 
+### 4.1 The cartoon channel (separate pipeline)
+
+Children's cartoons run as their own pipeline: `cartoons.yaml` (moral stories and gentle mythology, 14 stories each), its own
+state, its own schedule (default every 2 days at 15:00) and its own YouTube channel.
+
+* **What is different:** a simple script (one small story, a moral), cartoon art direction, a stricter child-safety review,
+  a kids disclaimer, Hindi and English versions of every story, and uploads declared **made for kids** (YouTube turns
+  comments and personalised ads off for these videos). A cartoon whose illustrations cannot be drawn is retried later, never
+  published as text cards.
+* **Run it:** `videogen run --pipeline cartoon`, `videogen list --pipeline cartoon`. Held items are released with `videogen release <folder>`.
+* **One-time login for the cartoon channel:** put `CARTOON_YOUTUBE_CLIENT_ID` and `CARTOON_YOUTUBE_CLIENT_SECRET` in `.env`, then run
+  `videogen auth-youtube --profile cartoon`. Open the printed URL signed in as the channel's owner, approve, copy the address of
+  the page that fails to load (`http://localhost/?code=...`) and run `videogen auth-youtube --profile cartoon --code "<address>"`.
+  Put the printed `CARTOON_YOUTUBE_REFRESH_TOKEN` in `.env`. The OAuth consent screen must list that Google account as a test
+  user, and should be set to "In production" (unverified is fine) or the token expires after 7 days.
+* Settings: `CARTOON_ENABLED`, `CARTOON_SCHEDULE_CRON`, `CARTOON_RUN_EVERY_DAYS`; Hindi voice `CARTOON_GEMINI_VOICE` (default Leda) and
+  `CARTOON_HINDI_TTS` (default `gemini,elevenlabs`). Videos stay private while `YOUTUBE_PRIVACY=private`.
+
 ## 5. Day-to-day use
 
 | Command | What it does |

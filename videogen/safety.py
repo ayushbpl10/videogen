@@ -33,6 +33,26 @@ RULES: tuple[tuple[str, re.Pattern, bool], ...] = tuple((n, re.compile(p, re.I),
     ("claims a religion is superior", r"\b(?:our religion is (?:the )?(?:best|superior|only)|only true religion|other religions are (?:false|wrong|inferior))\b", True),
 ))
 
+KIDS_RULES: tuple[tuple[str, re.Pattern, bool], ...] = tuple((n, re.compile(p, re.I), h) for n, p, h in (
+    ("not suitable for young children", r"\b(?:kill(?:ed|s|ing)?|murder\w*|blood\w*|corpse|suicide|torture\w*|gun|guns|drunk|alcohol|wine|beer|sex\w*|kiss\w*|horror|terrif\w*|bleed\w*)\b"
+                                         r"|मार डाला|हत्या|खून|शराब|आत्महत्या|डरावन\w*", False),
+))
+KIDS_REVIEW_PROMPT = """You are a careful reviewer of children's cartoon stories (viewers aged 3-9) that retell Indian folk tales, fables and gentle mythology. Language of the text: {language}. Topic: {topic}.
+
+Check every numbered item below for:
+- anything frightening, violent, deadly, bloody, cruel, romantic, sexual, or about alcohol, weapons used on people or other adult themes;
+- bullying, insults, body-shaming, or stereotypes about any caste, gender, region, religion or community; politics;
+- mockery, sarcasm or silliness toward deities, sages, scriptures or believers, or made-up events presented as the real tradition;
+- a tone that is not warm, simple and positive for small children.
+
+Reply with JSON only: {{"issues": [{{"index": <item number>, "problem": "<short reason>"}}]}}. Use an empty list when everything is safe, gentle and respectful.
+
+Items:
+{items}"""
+KIDS_REWRITE_PROMPT = """Rewrite this {language} text so it is gentle, cheerful and completely safe for children aged 3-9, and respectful to every community. Keep the same meaning, language, length and style; remove anything scary, violent, sensational or disrespectful. Problem to fix: {problem}
+Reply with the rewritten text only, no quotes.
+
+Text: {text}"""
 REVIEW_PROMPT = """You are a careful reviewer of religious and mythological content for a channel about Hindu epics (Ramayana, Mahabharata, Puranas). The audience is devotional and must not be hurt. Language of the text: {language}. Topic: {topic}.
 
 Check every numbered item below for:
@@ -87,19 +107,19 @@ def fail_open() -> bool:
     return os.getenv("SAFETY_FAIL_OPEN", "false").lower() in ("1", "true", "yes")
 
 
-def scan(texts: list[str]) -> list[Issue]:
-    """Deterministic rules over every text; one issue per (text, rule)."""
+def scan(texts: list[str], kids: bool = False) -> list[Issue]:
+    """Deterministic rules over every text; one issue per (text, rule). Children's content adds the kids rules."""
     out = []
     for i, t in enumerate(texts):
-        for name, pat, hard in RULES:
+        for name, pat, hard in RULES + (KIDS_RULES if kids else ()):
             if pat.search(t):
                 out.append(Issue(i, name, hard))
     return out
 
 
-def _llm_review(texts: list[str], topic: str, language: str) -> list[Issue]:
+def _llm_review(texts: list[str], topic: str, language: str, kids: bool = False) -> list[Issue]:
     items = "\n".join(f"{i + 1}. {t}" for i, t in enumerate(texts))
-    data = md.extract_json(md.chat(REVIEW_PROMPT.format(language=language, topic=topic, items=items), temperature=0.1, light=True))
+    data = md.extract_json(md.chat((KIDS_REVIEW_PROMPT if kids else REVIEW_PROMPT).format(language=language, topic=topic, items=items), temperature=0.1, light=True))
     out = []
     for it in data.get("issues", []):
         idx = int(it.get("index", 0)) - 1
@@ -108,11 +128,11 @@ def _llm_review(texts: list[str], topic: str, language: str) -> list[Issue]:
     return out
 
 
-def review(texts: list[str], topic: str, language: str = "en") -> Report:
+def review(texts: list[str], topic: str, language: str = "en", kids: bool = False) -> Report:
     """Rules plus the LLM reviewer. Raises RuntimeError if the reviewer is down and fail-open is off."""
-    issues = scan(texts)
+    issues = scan(texts, kids)
     try:
-        issues += _llm_review(texts, topic, language)
+        issues += _llm_review(texts, topic, language, kids)
     except Exception as e:
         if not fail_open():
             raise RuntimeError(f"safety reviewer unavailable ({e}); not publishing unreviewed content") from e
@@ -120,19 +140,19 @@ def review(texts: list[str], topic: str, language: str = "en") -> Report:
     return Report(issues)
 
 
-def _rewrite(text: str, problem: str, language: str) -> str:
-    out = md.chat(REWRITE_PROMPT.format(language=language, problem=problem, text=text), temperature=0.3, light=True).strip().strip('"')
+def _rewrite(text: str, problem: str, language: str, kids: bool = False) -> str:
+    out = md.chat((KIDS_REWRITE_PROMPT if kids else REWRITE_PROMPT).format(language=language, problem=problem, text=text), temperature=0.3, light=True).strip().strip('"')
     return out or text
 
 
-def vet(texts: list[str], topic: str, language: str = "en", label: str = "script") -> list[str]:
+def vet(texts: list[str], topic: str, language: str = "en", label: str = "script", kids: bool = False) -> list[str]:
     """Return the texts, with flagged ones rewritten, or raise ContentBlocked. Bypassed when SAFETY_REVIEW=false."""
     if not enabled():
         return texts
     status.set_stage("safety")
     texts = list(texts)
     for attempt in range(int(os.getenv("SAFETY_FIX_ROUNDS", "2")) + 1):
-        report = review(texts, topic, language)
+        report = review(texts, topic, language, kids)
         if report.ok:
             if attempt:
                 events.emit("content_fixed", label=label, topic=topic, rounds=attempt)
@@ -145,16 +165,16 @@ def vet(texts: list[str], topic: str, language: str = "en", label: str = "script
             raise ContentBlocked(reasons)
         for idx in sorted({i.index for i in report.issues}):
             problem = "; ".join(i.problem for i in report.issues if i.index == idx)
-            texts[idx] = _rewrite(texts[idx], problem, language)
+            texts[idx] = _rewrite(texts[idx], problem, language, kids)
         log.info("safety: rewrote %d flagged %s item(s), re-checking", len({i.index for i in report.issues}), label)
     return texts  # pragma: no cover - the loop always returns or raises
 
 
-def vet_metadata(meta: md.Metadata, topic: str, language: str = "en") -> md.Metadata:
+def vet_metadata(meta: md.Metadata, topic: str, language: str = "en", kids: bool = False) -> md.Metadata:
     """Review title, description and hook together; rewritten fields replace the originals."""
     if not enabled():
         return meta
-    fixed = vet([meta.title, meta.description, meta.ig_hook or meta.title], topic, language, "metadata")
+    fixed = vet([meta.title, meta.description, meta.ig_hook or meta.title], topic, language, "metadata", kids)
     meta.title, meta.description = fixed[0], fixed[1]
     if meta.ig_hook:
         meta.ig_hook = fixed[2]

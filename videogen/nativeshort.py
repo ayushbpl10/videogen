@@ -39,15 +39,41 @@ Rules:
 Reply with JSON only: {{"music_mood": "<one of: {moods}>", "lines": [{{"text": "one sentence in {language}", "image_prompt": "illustration in English"}}]}}"""
 
 
+CARTOON_PROMPT = """You write the narration of a 40-50 second vertical cartoon Short for children aged 3-9, in {language}: {script_note}.
+Topic: {topic}
+Story material to start from (keep it faithful, nothing beyond this and the well-known telling):
+{sources}
+{cast}
+Rules:
+- {n} lines. Each line is ONE short, simple spoken sentence of 6-12 words, easy for a child to follow.
+- Line 1 is a friendly hook: a playful question or a surprising little moment, at most 10 words. No greeting.
+- Tell ONE small story with a clear beginning, a funny or exciting middle and a happy ending. Use cheerful, warm, playful words; sound effects like "hmm" or "wow" are welcome.
+- The second last line states the moral or lesson in one gentle sentence. The last line is a loving closing in the same language ("share this story with a friend").
+- Completely child-safe: no violence beyond a gentle cartoon level, no death, blood, weapons used on anyone, scary or frightening scenes, romance, politics, religion-versus-religion talk, alcohol or any adult theme. If the tradition has a scary part, soften it or leave it out.
+- Mythology stories stay faithful to the tradition and respectful to the deities, told like a loving grandparent would; never invent events or make the divine figures silly.
+- image_prompt: ONE vivid English sentence describing the cartoon illustration for that line (setting, named characters, simple action, bright light). Same character design every time. No text inside the image.
+Reply with JSON only: {{"music_mood": "<one of: {moods}>", "lines": [{{"text": "one sentence in {language}", "image_prompt": "cartoon illustration in English"}}]}}"""
+KIDS_TTS_STYLE = "Narrate in {language} in a cheerful, warm, playful storyteller voice for young children, at a natural, unhurried pace: "
+
+
 def write_script(job, sources) -> tuple[list[Line], str]:
     """The narration lines (with image ideas) and a music mood. Retries the LLM up to 3 times on unusable replies."""
     language, note = LANGUAGES[job.language]
     cast = characters.cast_guide(f"{job.topic} {job.context}")
+    if job.kind == "cartoon":
+        prompt = CARTOON_PROMPT.format(language=language, script_note=note, topic=job.topic, n="8-10", moods=", ".join(MOODS),
+                                       sources=(sources.text[:6000] or "(none: rely on the well-known telling)"),
+                                       cast=f"\n{cast}\n" if cast else "")
+        return _script_from(prompt)
     arch = archetypes.EPIC_ARCHETYPES.get(getattr(job, "archetype", None) or "") or archetypes.detect_archetype(job.topic, job.context)
     arch_guide = archetypes.prompt_guidance(arch, job.language)
     prompt = SCRIPT_PROMPT.format(language=language, script_note=note, topic=job.topic, n="7-9", moods=", ".join(MOODS),
                                   sources=(sources.text[:6000] or "(none: rely on the well-known traditional telling)"),
                                   cast=f"\n{cast}\n" if cast else "", arch_guide=arch_guide)
+    return _script_from(prompt)
+
+
+def _script_from(prompt: str) -> tuple[list[Line], str]:
     for attempt in range(3):
         try:
             data = md.extract_json(md.chat(prompt, temperature=0.6))
@@ -95,15 +121,21 @@ def _fpath(p: Path) -> str:
     return str(p).replace("\\", "/").replace(":", r"\:")
 
 
-def _tts(language: str, texts: list[str], voice: str, out_dir: Path) -> tuple[list[Path], str]:
+def _tts(language: str, texts: list[str], voice: str, out_dir: Path, kids: bool = False) -> tuple[list[Path], str]:
     """Narration and the name of the provider that made it. Hindi tries HINDI_TTS in order (default ElevenLabs, then
-    Gemini); a provider that is not configured, out of credits or failing is skipped."""
+    Gemini); a provider that is not configured, out of credits or failing is skipped. Children's cartoons prefer Gemini
+    (a playful voice and no ElevenLabs credit line in the title): CARTOON_HINDI_TTS."""
     if language != "hi":
         return lf_voice.synthesize(texts, voice, out_dir), "kokoro"
+    gemini = gemini_tts.synthesize
+    if kids:
+        def gemini(t, v, o):
+            return gemini_tts.synthesize(t, os.getenv("CARTOON_GEMINI_VOICE", "Leda"), o, style=KIDS_TTS_STYLE.format(language="Hindi"))
     providers = {"elevenlabs": (elevenlabs_tts.configured, elevenlabs_tts.synthesize),
-                 "gemini": (gemini_tts.configured, gemini_tts.synthesize)}
+                 "gemini": (gemini_tts.configured, gemini)}
     last: Exception | None = None
-    for name in [p.strip() for p in os.getenv("HINDI_TTS", "elevenlabs,gemini").split(",")]:
+    order = os.getenv("CARTOON_HINDI_TTS", "gemini,elevenlabs") if kids else os.getenv("HINDI_TTS", "elevenlabs,gemini")
+    for name in [p.strip() for p in order.split(",")]:
         configured, synth = providers.get(name, (lambda: False, None))
         if not configured():
             continue
@@ -117,10 +149,13 @@ def _tts(language: str, texts: list[str], voice: str, out_dir: Path) -> tuple[li
 
 def _images(job, lines: list[Line], out_dir: Path) -> list[Path]:
     """One illustration per line (Cloudflare, Kaggle fallback). A line whose image failed reuses the nearest good one."""
-    prompts = [characters.enrich_prompt(f"{(ln.image_prompt or ln.text).rstrip('. ')}. {job.image_style}".strip(), ln.text)
+    cartoon = job.kind == "cartoon"
+    prompts = [characters.enrich_prompt(f"{(ln.image_prompt or ln.text).rstrip('. ')}. {job.image_style}".strip(), ln.text, cartoon=cartoon)
                for ln in lines]
     got = chain.verified_images(prompts, [ln.text for ln in lines], 768, 1152, out_dir)
     good = [i for i, p in enumerate(got) if p]
+    if cartoon and len(good) * 2 < len(lines):      # a children's cartoon of text cards is not worth publishing: retry later
+        raise RuntimeError(f"cartoon needs illustrations but only {len(good)} of {len(lines)} could be drawn today")
     if not good:
         log.warning("all AI image generators exhausted today; building Hindi Short with devotional text cards")
         return [cards.text_shot(out_dir / f"card_{i:03d}.png", ln.text, W, H) for i, ln in enumerate(lines)]
@@ -174,11 +209,12 @@ def generate(job, work_root: Path):
     for i, text in factcheck.check([ln.text for ln in lines], sources.text, job.topic, "short").items():
         lines[i].text = text
     n = len(lines)
-    vetted = safety.vet([ln.text for ln in lines] + [ln.image_prompt for ln in lines], job.topic, job.language, "script")
+    kids = job.kind == "cartoon"
+    vetted = safety.vet([ln.text for ln in lines] + [ln.image_prompt for ln in lines], job.topic, job.language, "script", kids=kids)
     for ln, text, prompt in zip(lines, vetted[:n], vetted[n:]):
         ln.text, ln.image_prompt = text, prompt
     status.set_stage("voice")
-    audio, tts = _tts(job.language, [ln.text for ln in lines], job.voice, out / "tts")
+    audio, tts = _tts(job.language, [ln.text for ln in lines], job.voice, out / "tts", kids=kids)
     status.set_stage("visuals")
     images = _images(job, lines, out / "img")
     cards.short_thumbnail(out / "thumbnail.jpg", job.topic, images[0] if images else None)
