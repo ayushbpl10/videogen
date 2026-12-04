@@ -6,18 +6,19 @@ import os
 from pathlib import Path
 
 from .. import imgcheck
-from . import ProviderExhausted, cloudflare, hf_video, kaggle_gpu, nereo
+from . import ProviderExhausted, cloudflare, hf_video, kaggle_gpu, nereo, pollinations
 
 log = logging.getLogger("videogen.genvis.chain")
 
 
 def order() -> list[str]:
-    names = [n.strip().lower() for n in os.getenv("GENVIS_ORDER", "cloudflare,nereo,kaggle").split(",") if n.strip()]
-    return [n for n in names if n in ("cloudflare", "nereo", "kaggle")]
+    names = [n.strip().lower() for n in os.getenv("GENVIS_ORDER", "cloudflare,pollinations,nereo,kaggle").split(",") if n.strip()]
+    return [n for n in names if n in ("cloudflare", "pollinations", "nereo", "kaggle")]
 
 
 def configured() -> list[str]:
-    ok = {"cloudflare": cloudflare.configured(), "nereo": nereo.configured(), "kaggle": kaggle_gpu.configured()}
+    ok = {"cloudflare": cloudflare.configured(), "pollinations": pollinations.configured(),
+          "nereo": nereo.configured(), "kaggle": kaggle_gpu.configured()}
     return [n for n in order() if ok.get(n, False)]
 
 
@@ -53,6 +54,16 @@ def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[P
                         break
                 if any(results[i] is None for i in todo):
                     log.info("cloudflare could not finish the batch (budget); trying next provider")
+            elif name == "pollinations":
+                for i in todo:
+                    try:
+                        path = out_dir / f"img_{i:03d}.png"
+                        path.write_bytes(pollinations.generate(prompts[i], width, height))
+                        results[i] = path
+                    except ProviderExhausted:
+                        raise
+                    except Exception as e:
+                        log.warning("pollinations image %d failed: %s", i, e)
             elif name == "nereo":
                 for i in todo:
                     try:

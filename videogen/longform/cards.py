@@ -49,7 +49,7 @@ def _gradient(w: int, h: int, top=(14, 18, 28), bottom=(36, 52, 84)) -> Image.Im
 
 def _centered(img: Image.Image, text: str, size: int, y: int, fill, stroke=0) -> int:
     d = ImageDraw.Draw(img)
-    fnt = font(size)
+    fnt = font(size, text)
     for ln in wrap(d, text, fnt, int(img.width * 0.82)):
         w = d.textlength(ln, font=fnt)
         d.text(((img.width - w) / 2, y), ln, font=fnt, fill=fill, stroke_width=stroke, stroke_fill=(0, 0, 0))

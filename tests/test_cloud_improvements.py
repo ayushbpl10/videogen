@@ -2,6 +2,7 @@ import json
 import time
 from pathlib import Path
 from unittest.mock import MagicMock
+from urllib.error import HTTPError
 
 import pytest
 
@@ -268,3 +269,101 @@ def test_produce_short_passes_thumbnail_when_present(monkeypatch, tmp_path):
     job = Job(category="c", topic="Topic", format="short")
     v, meta, hook, dur, opts, q, st = pipeline._produce(job, tmp_path / "runs")
     assert opts.get("youtube", {}).get("thumbnail") == str(thumb)
+
+
+# ---------------- pollinations image generation ----------------
+def test_pollinations_configured_and_generate(monkeypatch):
+    from videogen.genvis import pollinations
+    assert pollinations.configured()
+    monkeypatch.setenv("POLLINATIONS_ENABLED", "false")
+    assert not pollinations.configured()
+    with pytest.raises(ProviderExhausted, match="disabled via POLLINATIONS_ENABLED"):
+        pollinations.generate("prompt")
+
+    monkeypatch.setenv("POLLINATIONS_ENABLED", "true")
+    # success
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+    mock_resp.read.return_value = b"\xff\xd8\xff" + b"x" * 2500
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = None
+    monkeypatch.setattr(pollinations, "urlopen", lambda *a, **k: mock_resp)
+
+    data = pollinations.generate("Rama in forest", 768, 1152)
+    assert data.startswith(b"\xff\xd8\xff")
+    assert usage.get("pollinations", "day") == 1
+
+    # short invalid image
+    mock_resp_short = MagicMock()
+    mock_resp_short.status = 200
+    mock_resp_short.read.return_value = b"short"
+    mock_resp_short.__enter__.return_value = mock_resp_short
+    mock_resp_short.__exit__.return_value = None
+    monkeypatch.setattr(pollinations, "urlopen", lambda *a, **k: mock_resp_short)
+    with pytest.raises(RuntimeError, match="invalid or empty"):
+        pollinations.generate("prompt")
+
+    # 503 Service Unavailable -> ProviderExhausted
+    def mock_503(*a, **k):
+        raise HTTPError("url", 503, "Service Unavailable", {}, None)
+    monkeypatch.setattr(pollinations, "urlopen", mock_503)
+    with pytest.raises(ProviderExhausted, match="busy or rate limited"):
+        pollinations.generate("prompt")
+    assert usage.is_exhausted("pollinations", "day")
+
+    # already exhausted
+    with pytest.raises(ProviderExhausted, match="daily pollinations quota reached"):
+        pollinations.generate("prompt")
+
+    # other HTTP error
+    monkeypatch.setattr(usage, "is_exhausted", lambda *a: False)
+    def mock_400(*a, **k):
+        raise HTTPError("url", 400, "Bad Request", {}, None)
+    monkeypatch.setattr(pollinations, "urlopen", mock_400)
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        pollinations.generate("prompt")
+
+    # generic exception
+    monkeypatch.setattr(pollinations, "urlopen", MagicMock(side_effect=ConnectionResetError("reset")))
+    with pytest.raises(RuntimeError, match="image generation failed"):
+        pollinations.generate("prompt")
+
+
+def test_chain_order_includes_pollinations(monkeypatch, tmp_path):
+    assert "pollinations" in chain.order()
+    assert "pollinations" in chain.configured()
+
+    # chain.images using pollinations
+    monkeypatch.setenv("GENVIS_ORDER", "pollinations")
+    calls = []
+    def fake_pol_gen(prompt, w, h):
+        calls.append(prompt)
+        if "bad" in prompt:
+            raise RuntimeError("pol failed")
+        return b"\xff\xd8\xff" + b"x" * 2500
+
+    from videogen.genvis import pollinations
+    monkeypatch.setattr(pollinations, "generate", fake_pol_gen)
+    res = chain.images(["good", "bad"], 768, 1152, tmp_path)
+    assert res[0] is not None and res[1] is None
+
+
+def test_pollinations_non_200_status(monkeypatch):
+    from videogen.genvis import pollinations
+    mock_resp = MagicMock()
+    mock_resp.status = 500
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = None
+    monkeypatch.setattr(pollinations, "urlopen", lambda *a, **k: mock_resp)
+    with pytest.raises(RuntimeError, match="Pollinations HTTP 500"):
+        pollinations.generate("prompt")
+
+
+def test_chain_images_pollinations_and_nereo_exhaustion(monkeypatch, tmp_path):
+    from videogen.genvis import pollinations
+    monkeypatch.setenv("GENVIS_ORDER", "pollinations,nereo")
+    monkeypatch.setattr(pollinations, "generate", MagicMock(side_effect=ProviderExhausted("pollinations", "quota")))
+    monkeypatch.setattr(nereo, "configured", lambda: True)
+    monkeypatch.setattr(nereo, "generate", MagicMock(side_effect=ProviderExhausted("nereo", "quota")))
+    res = chain.images(["p1"], 768, 1152, tmp_path)
+    assert res == [None]

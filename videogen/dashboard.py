@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import events, mdrender, settings, status
-from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, usage
+from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 from .metadata import backends
 from .topics import State, load_topics
 
@@ -232,6 +232,7 @@ def collect() -> dict:
         "providers": {
             "cloudflare": {"configured": cloudflare.configured(), "neurons_used": round(usage.get("cloudflare", "day")),
                            "neurons_left": round(cloudflare.remaining()), "ceiling": round(cloudflare.daily_budget())},
+            "pollinations": {"configured": pollinations.configured(), "count": round(usage.get("pollinations", "day"))},
             "nereo": {"configured": nereo.configured(), "spent": round(nereo.spent_today(), 3),
                       "budget": round(nereo.budget_usd(), 2)},
             "hf_video": {"configured": hf_video.configured(), "minutes_used": round(usage.get("hf_video", "day"), 2), "cap": 5.0},
@@ -437,9 +438,12 @@ def page_providers(d: dict) -> str:
     pr = d["providers"]
     cf, kg, nr = pr["cloudflare"], pr["kaggle"], pr.get("nereo", {"configured": False, "spent": 0, "budget": 0})
     hf = pr.get("hf_video", {"configured": False, "minutes_used": 0, "cap": 5.0})
+    pol = pr.get("pollinations", {"configured": True, "count": 0})
     rows = [
         ["Cloudflare images (FLUX)", "configured" if cf["configured"] else "not configured",
          _bar(cf["neurons_used"], cf["ceiling"], f'{cf["neurons_used"]} / {cf["ceiling"]} neurons used today')],
+        ["Pollinations images (Turbo/FLUX)", "configured" if pol["configured"] else "not configured",
+         f'{pol["count"]} images generated today (free, fast failover)'],
         ["Nereo failover (Z-Image)", "configured" if nr["configured"] else "not configured",
          _bar(nr["spent"], nr["budget"], f'${nr["spent"]:.2f} / ${nr["budget"]:.2f} USD spent today')],
         ["Hugging Face ZeroGPU (LTX-Video)", "configured" if hf["configured"] else "not configured",

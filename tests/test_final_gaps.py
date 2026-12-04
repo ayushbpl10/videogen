@@ -189,6 +189,7 @@ def test_chain_stops_when_everything_is_done_and_survives_provider_errors(monkey
     assert all(chain.images(["a", "b"], 512, 512, tmp_path))
     assert not boom.called
     monkeypatch.setattr(chain.cloudflare, "generate", lambda *a, **k: (_ for _ in ()).throw(ProviderExhausted("cloudflare")))
+    monkeypatch.setattr(chain.pollinations, "generate", lambda *a, **k: (_ for _ in ()).throw(ProviderExhausted("pollinations")))
     monkeypatch.setattr(chain.kaggle_gpu, "images", MagicMock(side_effect=RuntimeError("kernel crashed")))
     assert chain.images(["a"], 512, 512, tmp_path / "b") == [None]
     monkeypatch.setattr(chain.kaggle_gpu, "animate", MagicMock(side_effect=ProviderExhausted("kaggle", "weekly")))
