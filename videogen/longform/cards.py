@@ -7,6 +7,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from .. import characters
+
 DEV_FONT = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "NotoSansDevanagari-Bold.ttf"
 CANDIDATES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -48,6 +50,7 @@ def _gradient(w: int, h: int, top=(14, 18, 28), bottom=(36, 52, 84)) -> Image.Im
 
 
 def _centered(img: Image.Image, text: str, size: int, y: int, fill, stroke=0) -> int:
+    text = characters.proofread_devanagari(text)
     d = ImageDraw.Draw(img)
     fnt = font(size, text)
     for ln in wrap(d, text, fnt, int(img.width * 0.82)):
@@ -108,6 +111,7 @@ def thumbnail(out: Path, text: str, background: Path | None, w: int = 1280, h: i
 
 def short_thumbnail(out: Path, text: str, background: Path | None, w: int = 1080, h: int = 1920) -> Path:
     """1080x1920 vertical thumbnail / poster for Shorts: cinematic gradient overlay, gold accent banner."""
+    text = characters.proofread_devanagari(text)
     if background and background.exists():
         bg = Image.open(background).convert("RGB")
         scale = max(w / bg.width, h / bg.height)

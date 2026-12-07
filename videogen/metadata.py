@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import requests
 
-from . import disclaimer
+from . import characters, disclaimer
 from .topics import Job
 
 log = logging.getLogger("videogen.metadata")
@@ -62,11 +62,13 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
     script = " ".join(s["script_line"] for s in score.get("scenes", []))
     first = (score.get("scenes") or [{}])[0].get("script_line", "")
     is_dev = any("\u0900" <= ch <= "\u097f" for ch in first)
+    raw_title = (first if (job.language == "hi" and is_dev and first) else job.topic)[:95]
+    title = characters.proofread_devanagari(raw_title)
     return Metadata(
-        title=(first if (job.language == "hi" and is_dev and first) else job.topic)[:95],
+        title=title,
         language=job.language,
         kind=job.kind,
-        description=script[:400],
+        description=characters.proofread_devanagari(script[:400]),
         hashtags=_clean_tags(["shorts", "reels", job.category, *job.hashtags]),
     )
 
@@ -198,7 +200,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
             raw_tags = [x.strip() for x in re.split(r"[\s,]+", raw_tags) if x.strip()]
         elif not isinstance(raw_tags, list):
             raw_tags = []
-        return _with_link(Metadata(
+        meta = _with_link(Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],
             description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
@@ -206,6 +208,11 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
             language=job.language,
             kind=job.kind,
         ), job)
+        meta.title = characters.proofread_devanagari(meta.title)
+        meta.description = characters.proofread_devanagari(meta.description)
+        if meta.ig_hook:
+            meta.ig_hook = characters.proofread_devanagari(meta.ig_hook)
+        return meta
     except Exception as e:  # metadata must never block an upload
         log.warning("LLM metadata failed (%s); using fallback", e)
         return fb

@@ -80,6 +80,8 @@ def _script_from(prompt: str) -> tuple[list[Line], str]:
             lines = script_mod._lines(data)
             if not 5 <= len(lines) <= 12:
                 raise ValueError(f"{len(lines)} lines")
+            for ln in lines:
+                ln.text = characters.proofread_devanagari(ln.text)
             mood = data.get("music_mood")
             return lines, mood if mood in MOODS else MOODS[0]
         except Exception as e:
@@ -209,12 +211,12 @@ def generate(job, work_root: Path):
     status.set_stage("script")
     lines, mood = write_script(job, sources)
     for i, text in factcheck.check([ln.text for ln in lines], sources.text, job.topic, "short").items():
-        lines[i].text = text
+        lines[i].text = characters.proofread_devanagari(text)
     n = len(lines)
     kids = job.kind == "cartoon"
     vetted = safety.vet([ln.text for ln in lines] + [ln.image_prompt for ln in lines], job.topic, job.language, "script", kids=kids)
     for ln, text, prompt in zip(lines, vetted[:n], vetted[n:]):
-        ln.text, ln.image_prompt = text, prompt
+        ln.text, ln.image_prompt = characters.proofread_devanagari(text), prompt
     status.set_stage("voice")
     audio, tts = _tts(job.language, [ln.text for ln in lines], job.voice, out / "tts", kids=kids)
     status.set_stage("visuals")

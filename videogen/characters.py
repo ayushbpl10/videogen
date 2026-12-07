@@ -155,3 +155,71 @@ def cast_guide(text: str, limit: int = 8) -> str:
         return ""
     return ("Cast reference (name characters explicitly in every visual_prompt so they are drawn consistently and in the "
             "traditional way):\n" + "\n".join(f"- {c.key} ({c.epic}): {c.role}; {c.look}." for c in named))
+
+
+def _dev_word(pattern: str) -> re.Pattern:
+    """Match a Devanagari word boundary without ASCII \\b boundary limitations on combining matras."""
+    return re.compile(rf"(?<![ऀ-ॿ])(?:{pattern})(?![ऀ-ॿ])")
+
+
+# Canonical Devanagari spellings of deities, characters, places and sacred nouns (fixing common LLM typos/transliteration errors)
+CANONICAL_DEV_CORRECTIONS: tuple[tuple[re.Pattern, str], ...] = (
+    # Ashok / Ashoka vatika / tree (common typo in Hindi LLM output: अषोक -> अशोक)
+    (_dev_word(r"अषोक"), "अशोक"),
+    # Sita (ensure long 'ii' matra)
+    (_dev_word(r"सिता"), "सीता"),
+    # Rama
+    (_dev_word(r"रामा"), "राम"),
+    # Lakshmana
+    (_dev_word(r"लछमन|लक्षमण|लक्ष्मन"), "लक्ष्मण"),
+    # Krishna
+    (_dev_word(r"क्रिशन|कृष्णा(?!\s+(?:नदी|की))"), "कृष्ण"),
+    # Draupadi
+    (_dev_word(r"द्रोपदी"), "द्रौपदी"),
+    # Hanuman
+    (_dev_word(r"हनुमाना|ह्नुमान"), "हनुमान"),
+    (_dev_word(r"बजरंग\s+बली"), "बजरंगबली"),
+    # Bhishma
+    (_dev_word(r"भीषम"), "भीष्म"),
+    # Yudhishthira
+    (_dev_word(r"युधिश्ठिर|युधिष्ठर"), "युधिष्ठिर"),
+    # Drona
+    (_dev_word(r"द्रोणचार्य"), "द्रोणाचार्य"),
+    # Vibhishana
+    (_dev_word(r"विभिशन|विभीषन"), "विभीषण"),
+    # Kumbhakarna
+    (_dev_word(r"कुंभकरण|कुम्भकरण"), "कुंभकर्ण"),
+    # Ashwatthama
+    (_dev_word(r"अश्वथामा"), "अश्वत्थामा"),
+    # Dasharatha
+    (_dev_word(r"दसरथ"), "दशरथ"),
+    # Kaikeyi
+    (_dev_word(r"कैकई"), "कैकेयी"),
+    # Kausalya
+    (_dev_word(r"कोशल्या"), "कौशल्या"),
+    # Dhritarashtra
+    (_dev_word(r"धृतराश्ट्र"), "धृतराष्ट्र"),
+    # Shabari
+    (_dev_word(r"सबरी"), "शबरी"),
+    # Jatayu
+    (_dev_word(r"जटायू"), "जटायु"),
+    # Sacred places & terms
+    (_dev_word(r"अयोद्ध्या"), "अयोध्या"),
+    (_dev_word(r"हस्तिनापुर"), "हस्तिनापुर"),
+    (_dev_word(r"कुरुक्षेत्र"), "कुरुक्षेत्र"),
+    (_dev_word(r"चित्रकूट"), "चित्रकूट"),
+    (_dev_word(r"पंचवटी"), "पंचवटी"),
+    (_dev_word(r"चक्रव्यूह"), "चक्रव्यूह"),
+    (_dev_word(r"गोवर्धन"), "गोवर्धन"),
+    (_dev_word(r"बृंदावन"), "वृंदावन"),
+    (_dev_word(r"द्वारिका"), "द्वारका"),
+)
+
+
+def proofread_devanagari(text: str) -> str:
+    """Correct common Hindi/Devanagari misspellings of sacred character names, deities, and places."""
+    if not text:
+        return text
+    for pat, repl in CANONICAL_DEV_CORRECTIONS:
+        text = pat.sub(repl, text)
+    return text

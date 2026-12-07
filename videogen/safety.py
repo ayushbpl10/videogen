@@ -11,7 +11,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from . import events, status
+from . import characters, events, status
 from . import metadata as md
 
 log = logging.getLogger("videogen.safety")
@@ -60,7 +60,8 @@ Check every numbered item below for:
 - statements that distort or contradict the well-known stories without saying "according to ..." (traditions differ; never invent events);
 - sexualised, violent-gory or demeaning treatment of deities or women characters;
 - caste, gender, regional or community stereotypes, comparisons that rank religions, or political content;
-- claims of miracles, cures or guaranteed blessings.
+- claims of miracles, cures or guaranteed blessings;
+- spelling of names of deities, characters, places, and sacred terms in Hindi / Devanagari (e.g. अशोक not अषोक, सीता not सिता, राम, लक्ष्मण, कृष्ण, द्रौपदी, भीष्म, हनुमान, चक्रव्यूह): flag any misspelled sacred name so it is corrected.
 
 Reply with JSON only: {{"issues": [{{"index": <item number>, "problem": "<short reason>"}}]}}. Use an empty list when everything is respectful and accurate.
 
@@ -156,7 +157,7 @@ def vet(texts: list[str], topic: str, language: str = "en", label: str = "script
         if report.ok:
             if attempt:
                 events.emit("content_fixed", label=label, topic=topic, rounds=attempt)
-            return texts
+            return [characters.proofread_devanagari(t) for t in texts]
         hard = [i for i in report.issues if i.hard]
         last = attempt == int(os.getenv("SAFETY_FIX_ROUNDS", "2"))
         if hard or last:
@@ -167,7 +168,7 @@ def vet(texts: list[str], topic: str, language: str = "en", label: str = "script
             problem = "; ".join(i.problem for i in report.issues if i.index == idx)
             texts[idx] = _rewrite(texts[idx], problem, language, kids)
         log.info("safety: rewrote %d flagged %s item(s), re-checking", len({i.index for i in report.issues}), label)
-    return texts  # pragma: no cover - the loop always returns or raises
+    return [characters.proofread_devanagari(t) for t in texts]  # pragma: no cover - the loop always returns or raises
 
 
 def vet_metadata(meta: md.Metadata, topic: str, language: str = "en", kids: bool = False) -> md.Metadata:
@@ -175,7 +176,7 @@ def vet_metadata(meta: md.Metadata, topic: str, language: str = "en", kids: bool
     if not enabled():
         return meta
     fixed = vet([meta.title, meta.description, meta.ig_hook or meta.title], topic, language, "metadata", kids)
-    meta.title, meta.description = fixed[0], fixed[1]
+    meta.title, meta.description = characters.proofread_devanagari(fixed[0]), characters.proofread_devanagari(fixed[1])
     if meta.ig_hook:
-        meta.ig_hook = fixed[2]
+        meta.ig_hook = characters.proofread_devanagari(fixed[2])
     return meta
