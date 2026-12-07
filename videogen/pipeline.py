@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import analytics, elevenlabs_tts, events, generate, metadata, postprocess, safety, settings, status
+from . import analytics, elevenlabs_tts, events, failures, generate, metadata, postprocess, safety, settings, status
 from .genvis import ProviderExhausted
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
@@ -109,6 +109,9 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
         except Exception as e:
             log.exception("%s upload failed", target)
             events.emit("upload_failed", target=target, error=str(e)[:300], title=meta.title)
+            failures.record_failure("upload_failed", e, stage="upload", target=target,
+                                    topic=pending.get("job", {}).get("topic", ""),
+                                    category=pending.get("job", {}).get("category", ""), title=meta.title)
             failed.append(target)
         state.data["pending"] = pending
         state.save()
@@ -125,6 +128,8 @@ def run_once(*args, **kwargs) -> dict[str, Any]:
             result = _run_once(*args, **kwargs)
         except Exception as e:
             events.emit("run_failed", error=str(e)[:300], seconds=int(time.time() - started))
+            stg = status.read().get("stage", "generating")
+            failures.record_failure("run_failed", e, stage=stg, seconds=int(time.time() - started))
             status.idle()
             raise
         events.emit("run_finished", topic=result["job"]["topic"], category=result["job"]["category"],
@@ -242,6 +247,7 @@ def _hold(state: State, job: Job, reasons: list[str], video: Path | None, meta: 
     state.data.setdefault("held", []).append(record)
     state.data["held"] = state.data["held"][-50:]
     events.emit("run_held", topic=job.topic, category=job.category, reasons=reasons[:3])
+    failures.record_failure("content_held", "; ".join(reasons), stage="safety", job=job, reasons=reasons)
     log.warning("HELD for human review (%s): %s", job.topic, "; ".join(reasons))
     return {"job": dataclasses.asdict(job), "video": str(video) if video else None,
             "archive": str(folder) if folder else None, "done": {}, "held": reasons}

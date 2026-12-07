@@ -158,7 +158,7 @@ def test_cmd_check_outcomes(monkeypatch, capsys):
 
 @pytest.mark.parametrize("argv,fn", [
     (["serve"], "cmd_serve"), (["list"], "cmd_list"), (["stats"], "cmd_stats"),
-    (["dashboard"], "cmd_dashboard"), (["check"], "cmd_check"),
+    (["dashboard"], "cmd_dashboard"), (["check"], "cmd_check"), (["failures"], "cmd_failures"),
     (["run", "--category", "a", "--no-upload", "--visuals", "ai", "--format", "long"], "cmd_run"),
 ])
 def test_main_dispatches_subcommands(monkeypatch, argv, fn):

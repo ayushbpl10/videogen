@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
 import time
 from pathlib import Path
 
-from . import analytics, pipeline, settings
+from . import analytics, failures, pipeline, settings
 from .topics import State, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -68,6 +69,7 @@ def _run_with_retries(profile: str = "main") -> None:
                 break
             except pipeline.ProviderExhausted as e:
                 log.info("daily provider quota exhausted (%s); stopping for today", e)
+                failures.record_failure("provider_exhausted", e, stage="quota", profile=profile)
                 return
             except Exception:
                 log.exception("%s run failed (attempt %d/%d)", profile, attempt + 1, retries + 1)
@@ -143,6 +145,40 @@ def cmd_list(a: argparse.Namespace) -> None:
 def cmd_release(a: argparse.Namespace) -> None:
     res = pipeline.release(a.name)
     print(f"released: {res['folder']}\nuploads: {res['done']}")
+
+
+def cmd_failures(a: argparse.Namespace) -> None:
+    if getattr(a, "id", None):
+        rep = failures.get_failure(a.id)
+        if not rep:
+            print(f"No failure report found matching {a.id!r}")
+            return
+        print(f"--- FAILURE REPORT {rep.get('id')} ---")
+        print(f"Time:       {rep.get('timestamp')}")
+        print(f"Kind:       {rep.get('kind')} (Stage: {rep.get('stage')})")
+        print(f"Topic:      {rep.get('topic') or '(none)'} [{rep.get('category') or '?'}] ({rep.get('language') or '?'})")
+        print(f"Error Type: {rep.get('error_type')}")
+        print(f"Message:    {rep.get('error_message')}")
+        if rep.get("traceback"):
+            print(f"\nTraceback:\n{rep['traceback']}")
+        if rep.get("context"):
+            print(f"\nContext:\n{json.dumps(rep['context'], indent=2)}")
+        if rep.get("system"):
+            print(f"\nSystem State:\n{json.dumps(rep['system'], indent=2)}")
+        return
+
+    recs = failures.list_failures(limit=getattr(a, "limit", 20) or 20)
+    if not recs:
+        print("No failures recorded.")
+        return
+    print(f"Recent failures ({len(recs)}):")
+    print(f"{'TIME':<20} {'KIND':<18} {'STAGE':<12} {'TOPIC':<30} {'ERROR'}")
+    print("-" * 105)
+    for r in recs:
+        top = (r.get("topic") or "")[:28]
+        err = (r.get("error") or "")[:35]
+        print(f"{r.get('ts', ''):<20} {r.get('kind', ''):<18} {r.get('stage', ''):<12} {top:<30} {err}")
+    print("\nRun `videogen failures <id>` for full diagnosis report.")
 
 
 def cmd_stats(_: argparse.Namespace) -> None:
@@ -223,6 +259,10 @@ def main() -> None:
     rl = sub.add_parser("release", help="upload a video that was held for review, after you checked it")
     rl.add_argument("name", help="folder name under library/held")
     rl.set_defaults(fn=cmd_release)
+    f_p = sub.add_parser("failures", help="list or inspect stored failure diagnosis logs")
+    f_p.add_argument("id", nargs="?", help="failure ID or filename to inspect in full")
+    f_p.add_argument("--limit", type=int, default=20, help="how many recent failures to list (default 20)")
+    f_p.set_defaults(fn=cmd_failures)
     sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     au = sub.add_parser("auth-youtube", help="one-time OAuth to get a YouTube refresh token")

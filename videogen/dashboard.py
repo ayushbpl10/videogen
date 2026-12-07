@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import events, mdrender, settings, status
+from . import events, failures, mdrender, settings, status
 from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 from .metadata import backends
 from .topics import State, load_topics
@@ -244,6 +244,7 @@ def collect() -> dict:
         "topics": topics, "next_category": nxt,
         "queue": state.data.get("queue", []), "pending": bool(state.data.get("pending")),
         "held": state.data.get("held", []),
+        "failures": failures.list_failures(limit=25),
         "providers": {
             "cloudflare": {"configured": cloudflare.configured(), "neurons_used": round(usage.get("cloudflare", "day")),
                            "neurons_left": round(cloudflare.remaining()), "ceiling": round(cloudflare.daily_budget())},
@@ -424,6 +425,20 @@ def page_work(d: dict) -> str:
             + _section("Activity", _table(["Time", "Event", "Details"], _event_rows(d["events"]))))
 
 
+def _failures_view(items: list[dict]) -> str:
+    if not items:
+        return "<p><small>no failure diagnostic logs recorded</small></p>"
+    rows = []
+    for it in items:
+        file_name = it.get("file", it.get("id"))
+        file_link = f'<code>{E(file_name)}</code>'
+        top = f' &middot; topic: <b>{E(it.get("topic"))}</b>' if it.get("topic") else ""
+        details = (f'<b>{E(it.get("kind", ""))}</b> (stage: <i>{E(it.get("stage", "unknown"))}</i>){top}<br>'
+                   f'<small style="color:var(--err)">{E(it.get("error", ""))}</small>')
+        rows.append([E(str(it.get("ts", ""))), details, file_link])
+    return _table(["Time", "Failure Diagnostic Summary", "Report File"], rows)
+
+
 def page_performance(d: dict) -> str:
     p, s = d["perf"], d["system"]
     rate = "n/a" if p["success_rate"] is None else f'{p["success_rate"]}%'
@@ -447,7 +462,8 @@ def page_performance(d: dict) -> str:
     imgs = _cards([("Images checked", ic["checked"]), ("Right first time", pct), ("Redrawn", ic["regenerated"]), ("Dropped", ic["dropped"])])
     return (_section("Image-vs-story check", imgs) + _section("Runs", runs + "<h3>Duration of recent runs (seconds)</h3>" + _bars([(str(i + 1), v) for i, v in enumerate(p["durations"])]))
             + _section("Uploads by platform", tgt) + _section("System resources", res)
-            + _section("Video performance scores", f"<ul>{scores}</ul>") + _section("Recent errors", errs))
+            + _section("Video performance scores", f"<ul>{scores}</ul>") + _section("Recent errors", errs)
+            + _section("Failure diagnosis logs (stored in DATA_DIR/failures)", _failures_view(d.get("failures", []))))
 
 
 def page_providers(d: dict) -> str:
@@ -659,6 +675,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"ok", "text/plain", extra)
         if url.path == "/api/status":
             return self._send(200, json.dumps(collect(), default=str).encode(), "application/json", extra)
+        if url.path == "/api/failures":
+            return self._send(200, json.dumps(failures.list_failures(limit=50), default=str).encode(), "application/json", extra)
+        mf = re.fullmatch(r"/api/failures/([^/]+)", url.path)
+        if mf:
+            rep = failures.get_failure(unquote(mf.group(1)))
+            if rep:
+                return self._send(200, json.dumps(rep, default=str).encode(), "application/json", extra)
+            return self._send(404, b"failure report not found", "text/plain")
         name = url.path.strip("/") or "overview"
         if name in RENDERERS:
             return self._send(200, render_page(name, collect()).encode(), "text/html; charset=utf-8", extra)
