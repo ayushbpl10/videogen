@@ -62,6 +62,8 @@ SPEC: tuple[Setting, ...] = (
             choices=("eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5")),
     Setting("GEMINI_TTS_VOICE", "Hindi narration voice (Gemini TTS)", "Generation", "choice", "Charon", "Charon/Orus = steady male, Kore/Leda = female",
             choices=("Charon", "Orus", "Fenrir", "Puck", "Kore", "Leda", "Aoede", "Sulafat")),
+    Setting("EDGE_TTS_ENABLED", "Use Edge Neural TTS", "Generation", "bool", "true", "Free, keyless neural TTS failover"),
+    Setting("EDGE_TTS_VOICE", "Edge TTS voice", "Generation", "choice", "hi-IN-MadhurNeural", choices=("hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "en-IN-PrabhatNeural", "en-US-GuyNeural")),
     Setting("MAX_LANGUAGE_VARIANTS", "Extra language versions per day", "Schedule", "int", "3", "How many other-language videos may follow a topic", lo=0, hi=5),
     Setting("EPIC_ARCHETYPE", "Default epic storytelling mode", "Generation", "choice", "auto", "Narrative tension style",
             choices=("auto", "dharma_sankat", "shaap_vardaan", "veer_gatha", "rahasya_bodh")),

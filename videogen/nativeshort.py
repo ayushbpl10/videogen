@@ -8,7 +8,7 @@ import os
 import time
 from pathlib import Path
 
-from . import archetypes, characters, elevenlabs_tts, factcheck, gemini_tts, postprocess, safety, status
+from . import archetypes, characters, edge_tts_provider, elevenlabs_tts, factcheck, gemini_tts, postprocess, safety, status
 from . import metadata as md
 from .genvis import ProviderExhausted, chain
 from .longform import cards, render as lf_render
@@ -134,9 +134,10 @@ def _tts(language: str, texts: list[str], voice: str, out_dir: Path, kids: bool 
         def gemini(t, v, o):
             return gemini_tts.synthesize(t, os.getenv("CARTOON_GEMINI_VOICE", "Leda"), o, style=KIDS_TTS_STYLE.format(language="Hindi"))
     providers = {"elevenlabs": (elevenlabs_tts.configured, elevenlabs_tts.synthesize),
+                 "edge_tts": (edge_tts_provider.configured, edge_tts_provider.synthesize),
                  "gemini": (gemini_tts.configured, gemini)}
     last: Exception | None = None
-    order = os.getenv("CARTOON_HINDI_TTS", "gemini,elevenlabs") if kids else os.getenv("HINDI_TTS", "elevenlabs,gemini")
+    order = os.getenv("CARTOON_HINDI_TTS", "gemini,elevenlabs,edge_tts") if kids else os.getenv("HINDI_TTS", "elevenlabs,gemini,edge_tts")
     for name in [p.strip() for p in order.split(",")]:
         configured, synth = providers.get(name, (lambda: False, None))
         if not configured():

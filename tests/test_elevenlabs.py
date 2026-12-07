@@ -121,9 +121,10 @@ def test_synthesize_refuses_when_credits_are_short_and_pads_each_line(monkeypatc
 
 
 # ---------------- Hindi provider order ----------------
-def providers(monkeypatch, el_ok=True, gem_ok=True, el_fail=False, gem_fail=False):
+def providers(monkeypatch, el_ok=True, gem_ok=True, el_fail=False, gem_fail=False, edge_ok=False, edge_fail=False):
     monkeypatch.setattr(ns.elevenlabs_tts, "configured", lambda: el_ok)
     monkeypatch.setattr(ns.gemini_tts, "configured", lambda: gem_ok)
+    monkeypatch.setattr(ns.edge_tts_provider, "configured", lambda: edge_ok)
 
     def synth(name, fail):
         def f(texts, voice, d):
@@ -133,6 +134,7 @@ def providers(monkeypatch, el_ok=True, gem_ok=True, el_fail=False, gem_fail=Fals
         return f
     monkeypatch.setattr(ns.elevenlabs_tts, "synthesize", synth("eleven", el_fail))
     monkeypatch.setattr(ns.gemini_tts, "synthesize", synth("gemini", gem_fail))
+    monkeypatch.setattr(ns.edge_tts_provider, "synthesize", synth("edge", edge_fail))
 
 
 def test_hindi_prefers_elevenlabs_then_falls_back(monkeypatch, tmp_path):

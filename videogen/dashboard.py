@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import events, failures, mdrender, settings, status
+from . import edge_tts_provider, events, failures, mdrender, settings, status
 from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 from .metadata import backends
 from .topics import State, load_topics
@@ -254,6 +254,7 @@ def collect() -> dict:
             "hf_video": {"configured": hf_video.configured(), "minutes_used": round(usage.get("hf_video", "day"), 2), "cap": 5.0},
             "kaggle": {"configured": kaggle_gpu.configured(), "usable_hours": round(kaggle_gpu.remaining_hours(), 1),
                        "cap": kaggle_gpu.weekly_budget_hours()},
+            "edge_tts": {"configured": edge_tts_provider.configured()},
             "llm": [{"name": n, "model": m} for n, _, m, _ in backends()],
             "image_order": chain.order(),
         },
@@ -471,6 +472,7 @@ def page_providers(d: dict) -> str:
     cf, kg, nr = pr["cloudflare"], pr["kaggle"], pr.get("nereo", {"configured": False, "spent": 0, "budget": 0})
     hf = pr.get("hf_video", {"configured": False, "minutes_used": 0, "cap": 5.0})
     pol = pr.get("pollinations", {"configured": True, "count": 0})
+    et = pr.get("edge_tts", {"configured": True})
     cf_state = f"{len(cloudflare.accounts())} account(s) active" if cf["configured"] else "not configured"
     rows = [
         ["Cloudflare images (FLUX)", cf_state,
@@ -481,6 +483,8 @@ def page_providers(d: dict) -> str:
          _bar(nr["spent"], nr["budget"], f'${nr["spent"]:.2f} / ${nr["budget"]:.2f} USD spent today')],
         ["Hugging Face ZeroGPU (LTX-Video)", "configured" if hf["configured"] else "not configured",
          _bar(hf["minutes_used"], hf["cap"], f'{hf["minutes_used"]} / {hf["cap"]} GPU min used today')],
+        ["Microsoft Edge Neural TTS", "configured" if et["configured"] else "not configured",
+         "Unlimited keyless voices (Madhur, Swara, Prabhat)"],
         ["Kaggle GPU (SDXL, LTX-Video)", "configured" if kg["configured"] else "not configured",
          _bar(max(kg["cap"] - kg["usable_hours"], 0), kg["cap"], f'{kg["usable_hours"]} h usable this week of {kg["cap"]:g}')]]
     budgets = _table(["Provider", "State", "Budget"], rows)
