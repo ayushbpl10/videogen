@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from .. import imgcheck
-from . import ProviderExhausted, cloudflare, hf_video, kaggle_gpu, nereo, pollinations
+from . import ProviderExhausted, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 
 log = logging.getLogger("videogen.genvis.chain")
 
@@ -27,6 +27,24 @@ def sync_images_available(width: int, height: int) -> int:
     cf = cloudflare.affordable(10_000, width, height) if cloudflare.configured() else 0
     ne = max(0, int((nereo.budget_usd() - nereo.spent_today()) / nereo.PRICE_PER_IMAGE)) if nereo.configured() else 0
     return cf + ne
+
+
+def has_quota() -> bool:
+    """True if at least one image provider in order() has quota remaining today."""
+    for name in order():
+        if name == "cloudflare":
+            if cloudflare.configured() and not usage.is_exhausted(name, "day") and cloudflare.remaining() > 0:
+                return True
+        elif name == "pollinations":
+            if pollinations.configured() and not usage.is_exhausted(name, "day"):
+                return True
+        elif name == "nereo":
+            if nereo.configured() and not usage.is_exhausted(name, "day") and nereo.spent_today() < nereo.budget_usd():
+                return True
+        elif name == "kaggle":
+            if kaggle_gpu.configured() and not usage.is_exhausted(name, "day") and not usage.is_exhausted(name, "week"):
+                return True
+    return False
 
 
 def images(prompts: list[str], width: int, height: int, out_dir: Path) -> list[Path | None]:

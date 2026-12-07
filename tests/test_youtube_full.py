@@ -139,3 +139,10 @@ def test_authorize_prints_refresh_token(monkeypatch, capsys):
     kw = flow.run_local_server.call_args.kwargs
     assert kw["host"] == "localhost" and kw["bind_addr"] == "0.0.0.0" and kw["port"] == 8080 and kw["open_browser"] is False
     assert "YOUTUBE_REFRESH_TOKEN=REFRESH" in capsys.readouterr().out
+
+
+def test_upload_re_raises_non_quota_errors(monkeypatch, tmp_path):
+    svc, _ = upload_rig(monkeypatch)
+    svc.videos().insert.return_value.next_chunk.side_effect = RuntimeError("network glitch")
+    with pytest.raises(RuntimeError, match="network glitch"):
+        youtube.upload(tmp_path / "v.mp4", META)

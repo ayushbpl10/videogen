@@ -193,7 +193,7 @@ def _cartoon_info() -> dict:
     except (OSError, ValueError):
         cats = []
     return {"configured": youtube.configured("cartoon"), "categories": cats, "held": len(state.data.get("held", [])),
-            "last": (state.data["history"] or [{}])[-1].get("created"), "every_days": os.getenv("CARTOON_RUN_EVERY_DAYS", "2")}
+            "last": (state.data["history"] or [{}])[-1].get("created"), "every_days": os.getenv("CARTOON_RUN_EVERY_DAYS", "1")}
 
 
 def collect() -> dict:
@@ -470,7 +470,7 @@ def page_providers(d: dict) -> str:
     llm = _table(["Order", "Backend", "Model"], [[str(i + 1), E(b["name"]), E(b["model"])] for i, b in enumerate(pr["llm"])]) \
         if pr["llm"] else "<p><small>no text LLM configured</small></p>"
     creds = "".join(f'<li class="{"ok" if ok else "no"}">{E(n)}</li>' for n, ok in d["credentials"].items())
-    ct = d.get("cartoon") or {"configured": False, "categories": [], "held": 0, "last": None, "every_days": "2"}
+    ct = d.get("cartoon") or {"configured": False, "categories": [], "held": 0, "last": None, "every_days": "1"}
     login = "connected" if ct["configured"] else "not connected: run <code>videogen auth-youtube --profile cartoon</code>"
     crows = [[E(c["category"]), _bar(c["used"], c["total"], f'{c["used"]} of {c["total"]} stories told')] for c in ct["categories"]]
     cartoon = (f'<p>Channel login: <b>{login}</b> &middot; a story every {E(str(ct["every_days"]))} days in Hindi and English &middot; '

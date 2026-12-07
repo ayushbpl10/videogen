@@ -52,18 +52,29 @@ def _run_with_retries(profile: str = "main") -> None:
     if not pipeline.due(profile=profile):
         log.info("skipping today: %s videos are made every few days (RUN_EVERY_DAYS)", profile)
         return
-    for attempt in range(retries + 1):
-        try:
-            pipeline.run_once(_topics_file(profile), profile=profile)
-            for _ in range(int(os.getenv("MAX_LANGUAGE_VARIANTS", "3"))):
-                if not pipeline.sameday_pending(profile=profile):
-                    break
-                pipeline.run_once(_topics_file(profile), profile=profile)
-            return
-        except Exception:
-            log.exception("daily run failed (attempt %d/%d)", attempt + 1, retries + 1)
-            if attempt < retries:
-                time.sleep(delay * 60)
+    run_until_exhausted = os.getenv("RUN_UNTIL_EXHAUSTED", "true").lower() in ("1", "true", "yes")
+    topics_path = _topics_file(profile)
+
+    while True:
+        success = False
+        for attempt in range(retries + 1):
+            try:
+                pipeline.run_once(topics_path, profile=profile)
+                for _ in range(int(os.getenv("MAX_LANGUAGE_VARIANTS", "3"))):
+                    if not pipeline.sameday_pending(profile=profile):
+                        break
+                    pipeline.run_once(topics_path, profile=profile)
+                success = True
+                break
+            except pipeline.ProviderExhausted as e:
+                log.info("daily provider quota exhausted (%s); stopping for today", e)
+                return
+            except Exception:
+                log.exception("%s run failed (attempt %d/%d)", profile, attempt + 1, retries + 1)
+                if attempt < retries:
+                    time.sleep(delay * 60)
+        if not success or not run_until_exhausted or not pipeline.has_quota(profile=profile):
+            break
 
 
 def cmd_serve(_: argparse.Namespace) -> None:
@@ -99,12 +110,20 @@ def cmd_run(a: argparse.Namespace) -> None:
         "language": a.language.split(",")[0] if a.language else None, "languages": a.language.split(",") if a.language else None,
     }
     profile = getattr(a, "pipeline", "main")
-    res = pipeline.run_once(_topics_file(profile), a.category, a.topic, overrides, upload=not a.no_upload, profile=profile)
-    if res.get("held"):
-        print("HELD for human review, nothing was uploaded:\n  - " + "\n  - ".join(res["held"]))
-        print(f"review folder: {res.get('archive')}\nafter checking it, publish with: videogen release <folder name>")
-        return
-    print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
+    until_exhausted = getattr(a, "until_exhausted", False)
+    while True:
+        try:
+            res = pipeline.run_once(_topics_file(profile), a.category, a.topic, overrides, upload=not a.no_upload, profile=profile)
+        except pipeline.ProviderExhausted as e:
+            print(f"daily quota exhausted: {e}")
+            return
+        if res.get("held"):
+            print("HELD for human review, nothing was uploaded:\n  - " + "\n  - ".join(res["held"]))
+            print(f"review folder: {res.get('archive')}\nafter checking it, publish with: videogen release <folder name>")
+            return
+        print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
+        if not until_exhausted or a.topic or not pipeline.has_quota(profile=profile):
+            break
 
 
 def cmd_list(a: argparse.Namespace) -> None:
@@ -194,6 +213,7 @@ def main() -> None:
     r.add_argument("--direction", help="extra creative direction text")
     r.add_argument("--upload", help="comma list: youtube,instagram")
     r.add_argument("--no-upload", action="store_true", help="only generate the video")
+    r.add_argument("--until-exhausted", action="store_true", help="keep generating videos in rotation until daily quota is exhausted")
     r.set_defaults(fn=cmd_run)
 
     ls = sub.add_parser("list", help="show categories and the next topic")

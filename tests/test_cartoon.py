@@ -13,6 +13,7 @@ import pytest
 
 from videogen import characters, cli, dashboard, disclaimer, generate, metadata, pipeline, safety, settings
 from videogen import nativeshort as ns
+from videogen.genvis import ProviderExhausted
 from videogen.longform.script import MOODS, Line
 from videogen.metadata import Metadata
 from videogen.topics import Job, State, build_job, load_topics
@@ -143,7 +144,7 @@ def test_cartoon_illustrations_are_required(monkeypatch, tmp_path):
     lines = [Line("a", "", "p1"), Line("b", "", "p2"), Line("c", "", "p3")]
     prompts = []
     monkeypatch.setattr(ns.chain, "verified_images", lambda p, texts, w, h, d: prompts.append(p) or [None, None, None])
-    with pytest.raises(RuntimeError, match="only 0 of 3"):
+    with pytest.raises(ProviderExhausted, match="only 0 of 3"):
         ns._images(cartoon_job(), lines, tmp_path)
     assert characters.CARTOON_RULES in prompts[0][0] and characters.RESPECT not in prompts[0][0]
     monkeypatch.setattr(ns.chain, "verified_images", lambda *a: [tmp_path / "1.png", None, tmp_path / "3.png"])
@@ -275,10 +276,9 @@ def test_cartoon_schedule_defaults_to_every_two_days(tmp_path, monkeypatch):
     st = State(tmp_path / "state_cartoon.json")
     st.add_history({"created": "2026-12-02T10:00:00"})
     st.save()
+    assert pipeline.due(date(2026, 12, 3), profile="cartoon")                           # daily by default
+    monkeypatch.setenv("CARTOON_RUN_EVERY_DAYS", "2")
     assert not pipeline.due(date(2026, 12, 3), profile="cartoon") and pipeline.due(date(2026, 12, 4), profile="cartoon")
-    assert pipeline.due(date(2026, 12, 3))                                              # the main channel is independent
-    monkeypatch.setenv("CARTOON_RUN_EVERY_DAYS", "1")
-    assert pipeline.due(date(2026, 12, 3), profile="cartoon")
 
 
 def test_releasing_a_held_cartoon_uses_the_cartoon_channel_and_state(tmp_path, monkeypatch):
@@ -405,7 +405,7 @@ def test_dashboard_shows_the_cartoon_channel(tmp_path, monkeypatch):
     for k in ("DASHBOARD_TOKEN", "LOG_FILE"):
         monkeypatch.delenv(k, raising=False)
     info = dashboard._cartoon_info()                                           # no cartoons.yaml next to topics.yaml, no history
-    assert info["categories"] == [] and info["last"] is None and info["held"] == 0 and info["every_days"] == "2"
+    assert info["categories"] == [] and info["last"] is None and info["held"] == 0 and info["every_days"] == "1"
     monkeypatch.setenv("CARTOON_TOPICS_FILE", str(CARTOONS))
     st = State(tmp_path / "data" / "state_cartoon.json")
     st.mark_used("moral_stories", "The blue jackal")
@@ -427,4 +427,4 @@ def test_dashboard_shows_the_cartoon_channel(tmp_path, monkeypatch):
 
 def test_cartoon_settings_are_editable():
     keys = {s.key for s in settings.SPEC}
-    assert {"CARTOON_ENABLED", "CARTOON_SCHEDULE_CRON", "CARTOON_RUN_EVERY_DAYS"} <= keys
+    assert {"CARTOON_ENABLED", "CARTOON_SCHEDULE_CRON", "CARTOON_RUN_EVERY_DAYS", "RUN_UNTIL_EXHAUSTED", "MAX_VIDEOS_PER_DAY"} <= keys

@@ -102,9 +102,15 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
     req = svc.videos().insert(part="snippet,status", body=body, media_body=media)
     resp = None
     while resp is None:
-        status, resp = req.next_chunk()
-        if status:
-            log.info("youtube upload %d%%", int(status.progress() * 100))
+        try:
+            status, resp = req.next_chunk()
+            if status:
+                log.info("youtube upload %d%%", int(status.progress() * 100))
+        except Exception as e:
+            if "quotaExceeded" in str(e):
+                from ..genvis import ProviderExhausted
+                raise ProviderExhausted("youtube", "YouTube daily upload quota exceeded") from e
+            raise
     vid = resp["id"]
     log.info("youtube uploaded: https://youtu.be/%s", vid)
     if thumbnail:

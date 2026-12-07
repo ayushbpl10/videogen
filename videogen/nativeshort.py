@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import archetypes, characters, elevenlabs_tts, factcheck, gemini_tts, postprocess, safety, status
 from . import metadata as md
-from .genvis import chain
+from .genvis import ProviderExhausted, chain
 from .longform import cards, render as lf_render
 from .longform import research, voice as lf_voice
 from .longform import script as script_mod
@@ -155,8 +155,10 @@ def _images(job, lines: list[Line], out_dir: Path) -> list[Path]:
     got = chain.verified_images(prompts, [ln.text for ln in lines], 768, 1152, out_dir)
     good = [i for i, p in enumerate(got) if p]
     if cartoon and len(good) * 2 < len(lines):      # a children's cartoon of text cards is not worth publishing: retry later
-        raise RuntimeError(f"cartoon needs illustrations but only {len(good)} of {len(lines)} could be drawn today")
+        raise ProviderExhausted("genvis", f"cartoon needs illustrations but only {len(good)} of {len(lines)} could be drawn today")
     if not good:
+        if os.getenv("ALLOW_TEXT_CARDS_ON_EXHAUSTION", "true").lower() not in ("1", "true", "yes"):
+            raise ProviderExhausted("genvis", "all AI image generators exhausted today")
         log.warning("all AI image generators exhausted today; building Hindi Short with devotional text cards")
         return [cards.text_shot(out_dir / f"card_{i:03d}.png", ln.text, W, H) for i, ln in enumerate(lines)]
     return [got[min(good, key=lambda g: abs(g - i))] for i in range(len(got))]

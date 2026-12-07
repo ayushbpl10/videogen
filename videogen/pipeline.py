@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import analytics, elevenlabs_tts, events, generate, metadata, postprocess, safety, settings, status
+from .genvis import ProviderExhausted
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -186,7 +187,7 @@ def _variants(job: Job, entry: Any) -> list[dict[str, Any]]:
 def due(today: Any = None, profile: str = "main") -> bool:
     """False when RUN_EVERY_DAYS (CARTOON_RUN_EVERY_DAYS for the cartoon channel) is 2 or more and a video was already
     made fewer than that many days ago."""
-    n = int(os.getenv("RUN_EVERY_DAYS" if profile == "main" else f"{profile.upper()}_RUN_EVERY_DAYS", "1" if profile == "main" else "2"))
+    n = int(os.getenv("RUN_EVERY_DAYS" if profile == "main" else f"{profile.upper()}_RUN_EVERY_DAYS", "1"))
     if n <= 1:
         return True
     from datetime import date
@@ -202,6 +203,23 @@ def sameday_pending(profile: str = "main") -> bool:
     """True when the next queued item is another language of the topic just made (to be produced right away)."""
     q = State(state_path(profile)).data.get("queue") or []
     return bool(q and q[0].get("sameday"))
+
+
+def videos_today(profile: str = "main", today: str | None = None) -> int:
+    """How many videos were produced today for this channel profile."""
+    today = today or time.strftime("%Y-%m-%d")
+    st = State(state_path(profile))
+    return sum(1 for h in st.data.get("history", []) if str(h.get("created", ""))[:10] == today)
+
+
+def has_quota(profile: str = "main") -> bool:
+    """True if there is quota available today to generate another video."""
+    max_videos = int(os.getenv("MAX_VIDEOS_PER_DAY", "10"))
+    if videos_today(profile) >= max_videos:
+        log.info("%s has reached daily ceiling of %d videos", profile, max_videos)
+        return False
+    from .genvis import chain
+    return chain.has_quota()
 
 
 def _hold(state: State, job: Job, reasons: list[str], video: Path | None, meta: Any) -> dict[str, Any]:
