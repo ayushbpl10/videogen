@@ -25,10 +25,15 @@ def duration(path: Path) -> float:
     return float(out.strip())
 
 
-def synthesize(texts: list[str], voice: str, out_dir: Path, tail: float = 0.28) -> list[Path]:
+def synthesize(texts: list[str], voice: str, out_dir: Path, tail: float = 0.28, language: str = "en", kids: bool = False) -> list[Path]:
     """One WAV per text, each followed by `tail` seconds of silence (natural sentence gap).
     Returns the padded WAV paths in order."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    is_hindi = language == "hi" or any("\u0900" <= ch <= "\u097f" for ch in "".join(texts))
+    if is_hindi:
+        from .. import nativeshort
+        wavs, _ = nativeshort._tts("hi", texts, voice, out_dir, kids=kids)
+        return wavs
     openreels = Path(os.getenv("OPENREELS_DIR", "/opt/openreels"))
     worker = openreels / "src" / "providers" / "tts" / "videogen-kokoro-batch.ts"
     shutil.copyfile(WORKER_SRC, worker)

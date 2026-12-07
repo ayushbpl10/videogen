@@ -190,7 +190,7 @@ def test_generate_long_wires_every_stage(monkeypatch, tmp_path):
     sc = Script(["T"], "TT", "p", [], "m", [Section("cold_open", "O", [Line("a b c."), Line("d e.")])])
     monkeypatch.setattr(longform.research, "gather", lambda job: MagicMock(text="s"))
     monkeypatch.setattr(longform.script_mod, "write_script", lambda job, src: sc)
-    monkeypatch.setattr(longform.voice, "synthesize", lambda texts, v, d: [d / f"{i}.wav" for i in range(len(texts))])
+    monkeypatch.setattr(longform.voice, "synthesize", lambda texts, v, d, **kw: [d / f"{i}.wav" for i in range(len(texts))])
     monkeypatch.setattr(longform, "make_visuals", lambda job, lines, d: {0: {}})
     rendered = MagicMock(video=tmp_path / "long.mp4", srt=tmp_path / "c.srt", chapters=[(0.0, "Intro")], duration=9.0,
                          thumb_frame=tmp_path / "f.png")

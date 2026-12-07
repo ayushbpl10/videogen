@@ -35,6 +35,7 @@ defaults:
   visuals: ai
   language: hi
   languages: [hi]
+  format: [short, long]
   music: true
   upload: [youtube, instagram]
   cta: send

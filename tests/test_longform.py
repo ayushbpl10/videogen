@@ -6,7 +6,7 @@ import pytest
 
 from videogen import longform, pipeline
 from videogen import metadata as md
-from videogen.longform import render, script as sc
+from videogen.longform import render, script as sc, voice
 from videogen.longform.research import Sources
 from videogen.topics import Job, State
 
@@ -106,6 +106,14 @@ def test_short_description_gets_link():
     assert m.description.endswith("Full video: https://youtu.be/X")
 
 
+def test_longform_voice_synthesizes_hindi(monkeypatch, tmp_path):
+    calls = []
+    from videogen import nativeshort
+    monkeypatch.setattr(nativeshort, "_tts", lambda lang, texts, v, out, kids=False: calls.append((lang, texts, kids)) or ([tmp_path / "1.wav"], "gemini"))
+    res = voice.synthesize(["श्री राम की कथा"], "Charon", tmp_path / "out", language="hi", kids=True)
+    assert len(res) == 1 and calls == [("hi", ["श्री राम की कथा"], True)]
+
+
 def test_pixabay_rendition_cache_and_attribution(tmp_path, monkeypatch):
     from unittest.mock import MagicMock
     from videogen.longform import footage
@@ -123,3 +131,19 @@ def test_pixabay_rendition_cache_and_attribution(tmp_path, monkeypatch):
     assert get.call_count == 1
     assert "safesearch" in get.call_args.kwargs["params"]
     assert "Pexels / Pixabay" in md.Metadata("T", "Short desc", ["a"]).youtube_description()
+
+
+def test_cartoon_longform_script(monkeypatch):
+    job = Job(category="moral_stories", topic="The lion and the mouse", kind="cartoon", format="long", language="hi")
+    sources = Sources("fable", [])
+    seen = []
+
+    def fake_chat(prompt, **kw):
+        seen.append(prompt)
+        if "chapters" in prompt:
+            return '{"title_options": ["Title"], "thumbnail_text": "Thumb", "promise": "Promise", "chapters": [{"title": "Ch1", "points": ["p1"], "open_loop": "loop?"}, {"title": "Ch2", "points": ["p2"], "open_loop": "loop2?"}, {"title": "Ch3", "points": ["p3"]}]}'
+        return '{"lines": [{"text": "line one", "query": "lion"}]}'
+
+    monkeypatch.setattr(md, "chat", fake_chat)
+    script_obj = sc.write_script(job, sources)
+    assert script_obj.title_options == ["Title"] and any("children aged 3-9" in p for p in seen)

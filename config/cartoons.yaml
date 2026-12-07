@@ -17,6 +17,7 @@ defaults:
   made_for_kids: true
   platform: youtube
   visuals: ai
+  format: [short, long]
   languages: [hi, en]
   upload: [youtube]
   music: true

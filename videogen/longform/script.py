@@ -6,7 +6,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 
-from .. import archetypes, factcheck
+from .. import archetypes, characters, factcheck
 from .. import metadata as md
 from .research import Sources
 from ..topics import Job
@@ -92,7 +92,7 @@ SOURCES (only use facts found here):
 SECTION_PROMPT = """Write the narration for the {kind} of a YouTube documentary about: {topic}
 Video promise: {promise}
 {role}
-Rules: spoken English, short clear sentences, no greetings ("hey guys", "welcome back"), no filler, no "in this video".
+Rules: {rules}, no greetings ("hey guys", "welcome back"), no filler, no "in this video".
 Use ONLY facts and figures that appear in SOURCES; if unsure, leave the number out. About {words} words in total.
 Each sentence becomes one shot: give each a concrete stock-footage search query (2-4 words, something that physically exists
 and can be filmed; never abstract words like "concept" or "success").
@@ -113,14 +113,19 @@ def _lines(data) -> list[Line]:
             for i in items if str(i.get("text", "")).strip()]
 
 
-def _section(kind, title, topic, promise, role, words, outline, sources, ai_images=False) -> list[Line]:
+def _section(kind, title, topic, promise, role, words, outline, sources, ai_images=False, language="en", kids=False) -> list[Line]:
+    rules = "spoken Hindi in Devanagari script only, short clear sentences, no English words" if language == "hi" else "spoken English, short clear sentences"
+    if kids:
+        rules += ", cheerful and gentle for small children aged 3-9, simple vocabulary, positive moral tone"
     prompt = SECTION_PROMPT.format(kind=kind, topic=topic, promise=promise, role=role, words=words,
                                    outline=outline, sources=sources[:9000] or "(none)",
+                                   rules=rules,
                                    image_rule=IMAGE_RULE if ai_images else "",
                                    image_field=', "image_prompt": "illustration description"' if ai_images else "")
     for attempt in range(3):
         try:
-            return _lines(md.extract_json(md.chat(prompt, temperature=0.6)))
+            raw_lines = _lines(md.extract_json(md.chat(prompt, temperature=0.6)))
+            return [Line(characters.proofread_devanagari(ln.text), ln.query, ln.image_prompt) for ln in raw_lines]
         except Exception as e:
             log.warning("section %r attempt %d failed: %s", title, attempt + 1, e)
     raise RuntimeError(f"could not write section {title!r}")
@@ -132,6 +137,10 @@ def write_script(job: Job, sources: Sources) -> Script:
     arch = archetypes.EPIC_ARCHETYPES.get(getattr(job, "archetype", None) or "") or archetypes.detect_archetype(job.topic, job.context)
     arch_guide = archetypes.prompt_guidance(arch, job.language)
     direction = (f"Creative direction: {job.direction}\n" if job.direction else "") + arch_guide
+    if job.language == "hi":
+        direction += "\nLanguage: write everything (titles, thumbnail text, promise, chapters) in Hindi in Devanagari script only, no English words."
+    if job.kind == "cartoon":
+        direction += "\nAudience: children aged 3-9. Cheerful animated storybook style, simple clear words, gentle chapters with a kind moral at the end."
     outline = md.extract_json(md.chat(OUTLINE_PROMPT.format(
         moods=", ".join(MOODS), n=n, topic=job.topic, direction=direction, sources=sources.text[:12000] or "(none)")))
     chapters = outline["chapters"][:n]
@@ -145,12 +154,13 @@ def write_script(job: Job, sources: Sources) -> Script:
 
     def add(kind, title, role, words, open_loop=""):
         lines = _section(kind, title, job.topic, promise, role, words, brief, sources.text,
-                         ai_images=job.visuals in ("ai", "mixed"))
+                         ai_images=job.visuals in ("ai", "mixed"),
+                         language=job.language, kids=job.kind == "cartoon")
         lines, dropped = ground(lines, sources.text)
         if dropped:
             log.info("fact-check dropped %d line(s) in %r", dropped, title)
         for i, text in factcheck.check([ln.text for ln in lines], sources.text, job.topic, "documentary").items():
-            lines[i].text = text
+            lines[i].text = characters.proofread_devanagari(text)
         sections.append(Section(kind, title, lines, open_loop))
 
     add("cold_open", "Cold open",
@@ -165,9 +175,9 @@ def write_script(job: Job, sources: Sources) -> Script:
         "pointing to a related next video, not a generic 'like and subscribe'.", int(total_words * 0.12))
 
     return Script(
-        title_options=[str(t).strip() for t in outline["title_options"]][:3] or [job.topic],
-        thumbnail_text=str(outline.get("thumbnail_text") or job.topic)[:40],
-        promise=promise,
+        title_options=[characters.proofread_devanagari(str(t).strip()) for t in outline["title_options"]][:3] or [characters.proofread_devanagari(job.topic)],
+        thumbnail_text=characters.proofread_devanagari(str(outline.get("thumbnail_text") or job.topic)[:40]),
+        promise=characters.proofread_devanagari(promise),
         hashtags=md._clean_tags(["documentary", "explained", job.category, *outline.get("hashtags", []), *job.hashtags]),
         music_mood=_mood(str(outline.get("music_mood", ""))),
         sections=sections,

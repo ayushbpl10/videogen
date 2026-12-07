@@ -37,14 +37,16 @@ def test_cartoon_topics_file_is_valid_and_every_story_is_grounded():
             assert len(entry["context"]) > 100
             job = build_job(cfg, name, entry)
             assert (job.kind, job.made_for_kids, job.language, job.languages) == ("cartoon", True, "hi", ["hi", "en"])
-            assert job.upload == ["youtube"] and job.format == "short" and "cartoon" in job.image_style
+            assert job.upload == ["youtube"] and job.format in ("short", "long") and "cartoon" in job.image_style
 
 
 def test_job_kind_validation_and_cartoon_never_posts_to_instagram():
     with pytest.raises(ValueError, match="kind must be"):
         Job(category="c", topic="t", kind="movie").validate()
-    with pytest.raises(ValueError, match="vertical Shorts only"):
-        Job(category="c", topic="t", kind="cartoon", format="long", language="en", languages=["en"]).validate()
+    # Cartoons support both short and long formats
+    job_long = Job(category="c", topic="t", kind="cartoon", format="long", language="en", languages=["en"])
+    job_long.validate()
+    assert job_long.format == "long" and job_long.kind == "cartoon"
     cfg = {"categories": {"a": {"topics": ["X"], "kind": "cartoon", "upload": ["youtube", "instagram"]}}}
     job = build_job(cfg, "a", "X")
     assert job.kind == "cartoon" and job.upload == ["youtube"] and job.made_for_kids is False

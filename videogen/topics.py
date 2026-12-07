@@ -37,7 +37,7 @@ FORMATS = ("short", "long")
 KINDS = ("main", "cartoon")
 LANGUAGES = ("en", "hi")
 CTAS = ("send", "comment", "follow", "none")
-ROTATABLE = ("archetype", "voice", "pacing")
+ROTATABLE = ("archetype", "voice", "pacing", "format")
 
 
 @dataclass
@@ -73,12 +73,8 @@ class Job:
             raise ValueError(f"format must be one of {FORMATS}, got {self.format!r}")
         if self.language not in LANGUAGES or any(lang not in LANGUAGES for lang in self.languages):
             raise ValueError(f"language must be one of {LANGUAGES}, got {self.language!r} / {self.languages!r}")
-        if self.format == "long" and self.language != "en":
-            raise ValueError("long-form videos are English only for now")
         if self.kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}, got {self.kind!r}")
-        if self.kind == "cartoon" and self.format == "long":
-            raise ValueError("cartoons are vertical Shorts only")
         if self.cta not in CTAS:
             raise ValueError(f"cta must be one of {CTAS}, got {self.cta!r}")
         bad = [u for u in self.upload if u not in UPLOAD_TARGETS]
@@ -126,11 +122,9 @@ def build_job(
         if isinstance(merged[key], list):
             opts = merged[key]
             merged[key] = (chooser(key, opts) if chooser else opts[rotation % len(opts)]) if opts else None
-    raw = merged.get("languages") or merged.get("language") or ("en" if merged.get("format") == "long" else "hi")
+    raw = merged.get("languages") or merged.get("language") or "hi"
     languages = [str(x) for x in (raw if isinstance(raw, list) else [raw])]
     language = str(merged.get("language") or languages[0])
-    if merged.get("format") == "long" and "language" not in (overrides or {}) and "language" not in entry and "language" not in cat:
-        language, languages = "en", ["en"]
     job = Job(
         category=category,
         topic=str(merged["topic"]).strip(),

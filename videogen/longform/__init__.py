@@ -42,9 +42,10 @@ def build_metadata(job: Job, sc: script_mod.Script, chapters: list[tuple[float, 
         parts += ["", "Chapters:", *ch]
     if sources.credits:
         parts += ["", "Sources:", *[f"- {t}: {u}" for t, u in sources.credits]]
-    parts += ["", "Narration is AI-generated. Footage: Pexels / Pixabay contributors."]
-    return md.Metadata(title=sc.title_options[0][:100], description="\n".join(parts),
-                       hashtags=sc.hashtags, title_options=sc.title_options)
+    return md.Metadata(title=characters.proofread_devanagari(sc.title_options[0][:100]),
+                       description=characters.proofread_devanagari("\n".join(parts)),
+                       hashtags=sc.hashtags, title_options=sc.title_options,
+                       language=job.language, kind=job.kind)
 
 
 def derive_shorts(job: Job, sc: script_mod.Script, count: int = 3) -> list[dict]:
@@ -54,7 +55,9 @@ def derive_shorts(job: Job, sc: script_mod.Script, count: int = 3) -> list[dict]
         context = " ".join(ln.text for ln in ch.lines)
         if ch.open_loop:
             context += f"\nOpen question to build the hook around: {ch.open_loop}"
-        out.append({"topic": f"{job.topic}: {ch.title}", "context": context, "format": "short"})
+        out.append({"topic": f"{job.topic}: {ch.title}", "context": context, "format": "short",
+                    "kind": job.kind, "made_for_kids": job.made_for_kids, "language": job.language,
+                    "languages": job.languages})
     return out
 
 
@@ -74,7 +77,8 @@ def make_visuals(job: Job, lines: list, out_dir: Path) -> dict[int, dict]:
             log.warning("visuals=%s but no generator is configured (CLOUDFLARE_* / KAGGLE_*); using stock footage", job.visuals)
         return {}
     style = job.image_style
-    prompts = [characters.enrich_prompt(f"{(lines[i].image_prompt or lines[i].text).rstrip('. ')}. {style}".strip(), lines[i].text)
+    prompts = [characters.enrich_prompt(f"{(lines[i].image_prompt or lines[i].text).rstrip('. ')}. {style}".strip(), lines[i].text,
+                                        cartoon=job.kind == "cartoon")
                for i in idxs]
     imgs = chain.verified_images(prompts, [lines[i].text for i in idxs], 1024, 576, out_dir / "images")
     visuals: dict[int, dict] = {i: {"image": p} for i, p in zip(idxs, imgs) if p}
@@ -107,12 +111,13 @@ def generate_long(job: Job, work_root: Path) -> LongResult:
     sc = script_mod.write_script(job, sources)
     (out_dir / "script.json").write_text(json.dumps(dataclasses.asdict(sc), indent=2), encoding="utf-8")
     lines = [ln for s in sc.sections for ln in s.lines]
-    for ln, text in zip(lines, safety.vet([ln.text for ln in lines], job.topic, job.language, "script")):
-        ln.text = text
+    kids = job.kind == "cartoon"
+    for ln, text in zip(lines, safety.vet([ln.text for ln in lines], job.topic, job.language, "script", kids=kids)):
+        ln.text = characters.proofread_devanagari(text)
     log.info("script ready: %d sections, %d lines, ~%d words", len(sc.sections), len(lines),
              sum(len(ln.text.split()) for ln in lines))
     status.set_stage("voice")
-    audio = voice.synthesize([ln.text for ln in lines], job.voice, out_dir / "tts")
+    audio = voice.synthesize([ln.text for ln in lines], job.voice, out_dir / "tts", language=job.language, kids=kids)
     cache = work_root / "footage-cache"
     status.set_stage("visuals")
     visuals = make_visuals(job, lines, out_dir / "genvis")
@@ -120,6 +125,6 @@ def generate_long(job: Job, work_root: Path) -> LongResult:
     res = render.render(sc, audio, Footage(cache), out_dir, with_music=job.music, visuals=visuals)
     prune_cache(cache)
     status.set_stage("postprocess")
-    thumb = cards.thumbnail(out_dir / "thumbnail.jpg", sc.thumbnail_text, res.thumb_frame)
+    thumb = cards.thumbnail(out_dir / "thumbnail.jpg", characters.proofread_devanagari(sc.thumbnail_text), res.thumb_frame)
     meta = build_metadata(job, sc, res.chapters, sources)
     return LongResult(res.video, thumb, res.srt, meta, derive_shorts(job, sc), res.duration, sc)

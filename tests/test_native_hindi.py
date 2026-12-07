@@ -186,8 +186,8 @@ def test_build_job_languages(tmp_path):
     assert (j.language, j.languages) == ("hi", ["hi"])
     j = build_job(cfg(tmp_path, "categories:\n  a: {topics: [X], language: hi}\n"), "a", "X")
     assert (j.language, j.languages) == ("hi", ["hi"])
-    with pytest.raises(ValueError, match="English only"):
-        build_job(cfg(tmp_path, "categories:\n  a: {topics: [X], format: long, language: hi}\n"), "a", "X")
+    j_long = build_job(cfg(tmp_path, "categories:\n  a: {topics: [X], format: long, language: hi}\n"), "a", "X")
+    assert j_long.format == "long" and j_long.language == "hi"
     with pytest.raises(ValueError, match="language must be"):
         Job(category="c", topic="t", language="en", languages=["en", "fr"]).validate()
 

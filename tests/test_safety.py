@@ -156,7 +156,7 @@ def test_longform_script_lines_are_vetted(monkeypatch, tmp_path):
     sc = Script(["T"], "TT", "p", [], "m", [Section("cold_open", "O", [Line("lol line")])])
     monkeypatch.setattr(longform.research, "gather", lambda job: MagicMock(text="s"))
     monkeypatch.setattr(longform.script_mod, "write_script", lambda job, src: sc)
-    monkeypatch.setattr(longform.voice, "synthesize", lambda texts, v, d: seen.append(texts) or [])
+    monkeypatch.setattr(longform.voice, "synthesize", lambda texts, v, d, **kw: seen.append(texts) or [])
     seen = []
     monkeypatch.setattr(longform, "make_visuals", lambda *a: {})
     monkeypatch.setattr(longform.render, "render", lambda *a, **k: MagicMock(video=Path("v"), srt=Path("s"), chapters=[], duration=1.0, thumb_frame=None))
