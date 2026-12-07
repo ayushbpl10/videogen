@@ -2,6 +2,7 @@ import json
 import os
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 import requests
@@ -338,7 +339,7 @@ def test_settings_page_lists_every_group_and_values(env, monkeypatch):
     assert '<option selected>unlisted</option>' in page and "edit .env" in page
 
 
-def test_http_every_tab_and_settings_post(env):
+def test_http_every_tab_and_settings_post(env, monkeypatch):
     srv = dashboard.start("127.0.0.1", 0)
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     h = {"Content-Type": "application/json"}
@@ -357,9 +358,29 @@ def test_http_every_tab_and_settings_post(env):
         assert same.status_code == 200
         assert requests.post(base + "/api/other", json={}, headers=h, timeout=5).status_code == 404
         assert requests.post(base + "/api/settings", data=b"{broken", headers=h, timeout=5).status_code == 400
+        # /api/trigger
+        monkeypatch.setattr(dashboard, "_async_trigger", lambda profile="main": None)
+        trig = requests.post(base + "/api/trigger", json={"pipeline": "main"}, timeout=5)
+        assert trig.status_code == 200 and trig.json()["ok"] is True
+        assert requests.post(base + "/api/trigger", data=b"{broken", headers=h, timeout=5).status_code == 200
+        # when pipeline is busy
+        monkeypatch.setattr(dashboard.status, "read", lambda: {"stage": "generating"})
+        busy = requests.post(base + "/api/trigger", json={"pipeline": "main"}, timeout=5)
+        assert busy.status_code == 409 and busy.json()["ok"] is False
     finally:
         srv.shutdown()
         os.environ.pop("MAX_RETRIES", None)
+
+
+def test_async_trigger_runs_pipeline(monkeypatch):
+    called = []
+    flags = iter([True, False])
+    monkeypatch.setattr(pipeline, "run_once", lambda f, profile="main": called.append(profile))
+    monkeypatch.setattr(pipeline, "sameday_pending", lambda profile="main": next(flags))
+    dashboard._async_trigger("main")
+    assert called == ["main", "main"]
+    monkeypatch.setattr(pipeline, "run_once", MagicMock(side_effect=RuntimeError("async boom")))
+    dashboard._async_trigger("cartoon")  # handles error cleanly without raising
 
 
 def test_http_settings_post_requires_token(env, monkeypatch):

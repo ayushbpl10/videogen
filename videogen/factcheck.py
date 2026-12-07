@@ -36,8 +36,15 @@ def check(lines: list[str], sources: str, subject: str, kind: str = "short video
         numbered = "\n".join(f"{i}: {t}" for i, t in enumerate(lines))
         data = md.extract_json(md.chat(PROMPT.format(kind=kind, subject=subject, sources=sources[:6000], lines=numbered),
                                  temperature=0.1, reasoning="medium"))
-        fixes = {int(f["i"]): str(f["text"]).strip() for f in data.get("fixes", [])
-                 if 0 <= int(f["i"]) < len(lines) and str(f.get("text", "")).strip()}
+        fixes = {}
+        for f in data.get("fixes", []):
+            try:
+                idx = int(str(f.get("i", "")).strip())
+                txt = str(f.get("text", "")).strip()
+                if 0 <= idx < len(lines) and txt:
+                    fixes[idx] = txt
+            except (ValueError, TypeError):
+                continue
         if len(fixes) > max(2, int(len(lines) * 0.5)):
             log.warning("fact-check flagged %d/%d lines; distrusting the result and keeping the original", len(fixes), len(lines))
             return {}

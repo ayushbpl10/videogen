@@ -193,11 +193,16 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
     )
     try:
         data = extract_json(chat(prompt, light=True))
+        raw_tags = data.get("hashtags", [])
+        if isinstance(raw_tags, str):
+            raw_tags = [x.strip() for x in re.split(r"[\s,]+", raw_tags) if x.strip()]
+        elif not isinstance(raw_tags, list):
+            raw_tags = []
         return _with_link(Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],
             description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
-            hashtags=_clean_tags(["shorts", "reels", *data.get("hashtags", []), *job.hashtags]),
+            hashtags=_clean_tags(["shorts", "reels", *raw_tags, *job.hashtags]),
             language=job.language,
             kind=job.kind,
         ), job)

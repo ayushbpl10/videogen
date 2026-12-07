@@ -608,6 +608,22 @@ ICONS = {"overview": "\u25a6", "workflow": "\u21c4", "work": "\u25b6", "performa
          "settings": "\u2699", "system": "\u2630", "guide": "?"}
 
 
+TRIGGER_SCRIPT = """<script>
+function triggerRun(p){
+  const m=p==='cartoon'?document.getElementById('btnTrigCartoon'):document.getElementById('btnTrigMain');
+  if(m){m.disabled=true;m.innerText='Starting...';}
+  fetch('/api/trigger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pipeline:p})})
+  .then(r=>r.json()).then(data=>{
+    alert(data.message||data.error||(data.ok?'Run started!':'Could not trigger run'));
+    location.reload();
+  }).catch(e=>{
+    alert('Error: '+e);
+    if(m){m.disabled=false;m.innerText=p==='cartoon'?'\u25b6 Run Cartoon':'\u25b6 Run Now';}
+  });
+}
+</script>"""
+
+
 def render_page(name: str, d: dict) -> str:
     live = d["live"]
     busy = live.get("stage", "idle") != "idle"
@@ -620,6 +636,10 @@ def render_page(name: str, d: dict) -> str:
     title = dict(PAGES)[name]
     n = int(os.getenv("RUN_EVERY_DAYS", "1"))
     every = f", every {n} days" if n > 1 else ""
+    has_triggers = name not in ("guide", "settings")
+    trig_chips = (f'<button id="btnTrigMain" onclick="triggerRun(\'main\')" style="padding:6px 14px;font-size:12px;margin-left:6px">&#9654; Run Now</button>'
+                  f'<button id="btnTrigCartoon" onclick="triggerRun(\'cartoon\')" style="padding:6px 14px;font-size:12px;margin-left:4px;background:linear-gradient(135deg,#e17055,#d63031)">&#9654; Run Cartoon</button>') if has_triggers else ""
+    trig_script = TRIGGER_SCRIPT if has_triggers else ""
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>videogen - {E(name)}</title>'
             f'<meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body><div class="app">'
             f'<aside class="side"><div class="brand"><div class="logo">&#9654;</div><div><b>videogen</b><small>autonomous video studio</small></div></div>'
@@ -628,8 +648,20 @@ def render_page(name: str, d: dict) -> str:
             f'<small>next run {E(str(d["next_run"]))}</small></div></aside>'
             f'<div class="content"><div class="top"><div><h1>{E(title)}</h1><small>updated {E(d["generated_at"])}</small></div>'
             f'<div class="chips"><span class="chip">schedule <b>{E(d["schedule"]["cron"])} {E(d["schedule"]["tz"])}{every}</b></span>'
-            f'<span class="chip">next run <b>{E(str(d["next_run"]))}</b></span></div></div>'
-            f"<main>{RENDERERS[name](d)}</main></div></div>{refresh}</body></html>")
+            f'<span class="chip">next run <b>{E(str(d["next_run"]))}</b></span>{trig_chips}</div></div>'
+            f"<main>{RENDERERS[name](d)}</main></div></div>{refresh}{trig_script}</body></html>")
+
+
+def _async_trigger(profile: str = "main") -> None:
+    from . import cli, pipeline
+    log.info("manual trigger initiated from dashboard for profile %s", profile)
+    try:
+        topics_file = cli._topics_file(profile)
+        pipeline.run_once(topics_file, profile=profile)
+        while pipeline.sameday_pending(profile=profile):
+            pipeline.run_once(topics_file, profile=profile)
+    except Exception as e:
+        log.exception("manually triggered run failed: %s", e)
 
 
 # ---------------------------------------------------------------- server
@@ -696,12 +728,23 @@ class Handler(BaseHTTPRequestHandler):
         ok, _ = _authorized(self, self.token, parse_qs(url.query))
         if not ok:
             return self._json(401, {"error": "unauthorized"})
-        if url.path != "/api/settings":
+        if url.path not in ("/api/settings", "/api/trigger"):
             return self._json(404, {"error": "not found"})
         origin = self.headers.get("Origin")
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json" or (
                 origin and urlparse(origin).netloc != self.headers.get("Host")):
             return self._json(400, {"error": "JSON from the dashboard origin only"})
+        if url.path == "/api/trigger":
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            except Exception:
+                body = {}
+            profile = body.get("pipeline", "main")
+            cur_stage = status.read().get("stage", "idle")
+            if cur_stage != "idle":
+                return self._json(409, {"ok": False, "error": f"Pipeline is currently busy ({cur_stage})"})
+            threading.Thread(target=_async_trigger, args=(profile,), daemon=True).start()
+            return self._json(200, {"ok": True, "message": f"{profile.capitalize()} pipeline run started"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             saved = settings.save(body["updates"])

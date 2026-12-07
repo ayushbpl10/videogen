@@ -79,10 +79,12 @@ def archive(pending: dict[str, Any]) -> Path:
         src = pending.get("opts", {}).get("youtube", {}).get(key)
         if src and Path(src).exists():
             shutil.copy2(src, dest / fname)
+    allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
+    safe_meta = {k: v for k, v in meta.items() if k in allowed}
     (dest / "meta.json").write_text(json.dumps({
         "topic": job["topic"], "category": job["category"], "format": job.get("format", "short"),
         "language": job.get("language", "hi"), "kind": job.get("kind", "main"), "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
-        "instagram_caption": metadata.Metadata(**meta).instagram_caption(),
+        "instagram_caption": metadata.Metadata(**safe_meta).instagram_caption(),
         "created": pending["created"], "targets": pending["targets"], "uploaded": pending["done"],
     }, indent=2, ensure_ascii=False), encoding="utf-8")
     return dest
@@ -91,7 +93,9 @@ def archive(pending: dict[str, Any]) -> Path:
 def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
     """Upload to every target not yet done. Returns the list of targets that failed."""
     video = Path(pending["video"])
-    meta = metadata.Metadata(**pending["meta"])
+    allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
+    safe_meta = {k: v for k, v in pending["meta"].items() if k in allowed}
+    meta = metadata.Metadata(**safe_meta)
     failed = []
     for target in pending["targets"]:
         if target in pending["done"]:

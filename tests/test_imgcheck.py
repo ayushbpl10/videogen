@@ -68,11 +68,20 @@ def test_check_parses_scores_and_sends_the_image_and_expected_looks(monkeypatch,
     assert imgcheck.check(b"bytes", "A quiet river", "").problems == [] and "none named" in post2.call_args.kwargs["json"]["messages"][0]["content"][0]["text"]
 
 
-@pytest.mark.parametrize("raw,expected", [(15, 10), (-3, 0), (6.6, 6)])
+@pytest.mark.parametrize("raw,expected", [(15, 10), (-3, 0), (6.6, 6), ("8/10", 8), ("invalid", 7)])
 def test_scores_are_clamped(monkeypatch, raw, expected):
     keys(monkeypatch)
     monkeypatch.setattr(imgcheck.requests, "post", MagicMock(return_value=reply(raw, wrap=False)))
     assert imgcheck.check(b"x", "n").score == expected
+
+
+def test_check_handles_string_problems(monkeypatch):
+    keys(monkeypatch)
+    r = MagicMock(status_code=200)
+    r.json.return_value = {"choices": [{"message": {"content": json.dumps({"score": "8.5", "problems": "Single problem string", "fix": "fix"})}}]}
+    monkeypatch.setattr(imgcheck.requests, "post", MagicMock(return_value=r))
+    c = imgcheck.check(b"x", "n")
+    assert c.score == 8 and c.problems == ["Single problem string"]
 
 
 def test_strict_iconography_clamping_for_avatars(monkeypatch):

@@ -86,8 +86,15 @@ def check(image: Path | bytes, narration: str, prompt: str = "") -> Check | None
             if r.status_code != 200:
                 raise RuntimeError(f"HTTP {r.status_code}")
             j = md.extract_json(r.json()["choices"][0]["message"]["content"])
-            raw_score = max(0, min(10, int(float(j["score"]))))
-            problems = [str(p)[:160] for p in j.get("problems", [])][:5]
+            try:
+                score_str = str(j.get("score", "7")).strip().split("/")[0].split()[0]
+                raw_score = max(0, min(10, int(float(score_str))))
+            except (ValueError, TypeError):
+                raw_score = 7
+            raw_prob = j.get("problems", [])
+            if isinstance(raw_prob, str):
+                raw_prob = [raw_prob]
+            problems = [str(p)[:160] for p in raw_prob][:5]
             fix = str(j.get("fix", ""))[:300]
             joined_prob = " ".join(problems).lower()
             context_text = f"{narration} {prompt}".lower()

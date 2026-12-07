@@ -75,7 +75,7 @@ def test_no_backend_raises(monkeypatch):
 
 def test_factcheck_returns_fixes_and_distrusts_mass_flagging(monkeypatch):
     lines = ["a", "b", "c", "d", "e", "f"]
-    monkeypatch.setattr(md, "chat", lambda *a, **k: '{"fixes": [{"i": 2, "reason": "x", "text": "fixed c"}, {"i": 99, "text": "bad index"}]}')
+    monkeypatch.setattr(md, "chat", lambda *a, **k: '{"fixes": [{"i": 2, "reason": "x", "text": "fixed c"}, {"i": 99, "text": "bad index"}, {"i": "invalid", "text": "bad"}]}')
     assert factcheck.check(lines, "src", "T") == {2: "fixed c"}
     monkeypatch.setattr(md, "chat", lambda *a, **k: '{"fixes": [' + ",".join(f'{{"i": {i}, "text": "x"}}' for i in range(6)) + "]}")
     assert factcheck.check(lines, "src", "T") == {}                       # >50% flagged: distrust

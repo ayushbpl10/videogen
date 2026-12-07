@@ -138,6 +138,12 @@ def test_generate_metadata_llm_path_and_fallback(monkeypatch):
     monkeypatch.setattr(md, "chat", lambda *a, **k: json.dumps({"title": "A Title", "ig_hook": "Hook", "description": "Desc", "hashtags": ["Epic", "epic"]}))
     m = md.generate_metadata(job, score)
     assert m.title == "A Title" and m.ig_hook == "Hook" and "Full video: https://youtu.be/x" in m.description and "mine" in m.hashtags
+    # hashtags as string or invalid type
+    monkeypatch.setattr(md, "chat", lambda *a, **k: json.dumps({"title": "T", "description": "D", "hashtags": "#epic, #mythology"}))
+    m2 = md.generate_metadata(job, score)
+    assert "epic" in m2.hashtags and "mythology" in m2.hashtags
+    monkeypatch.setattr(md, "chat", lambda *a, **k: json.dumps({"title": "T", "description": "D", "hashtags": 123}))
+    assert md.generate_metadata(job, score).title == "T"
     monkeypatch.setattr(md, "chat", lambda *a, **k: "not json")
     assert md.generate_metadata(job, score).title == "Topic"
 
