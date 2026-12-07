@@ -51,7 +51,7 @@ def generate(prompt: str, width: int = 768, height: int = 1152) -> bytes:
                 return data
         except HTTPError as e:
             last_err = e
-            if e.code in (429, 503):
+            if e.code in (402, 429, 503):
                 continue
             raise RuntimeError(f"Pollinations HTTP {e.code}: {e.reason}") from e
         except (ConnectionError, OSError) as e:
