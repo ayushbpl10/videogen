@@ -121,6 +121,35 @@ def test_not_configured_is_exhausted():
     assert cloudflare.affordable(5, 1024, 1024) == 0
 
 
+def test_cloudflare_multi_account_rotation(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "acct1")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "tok1")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID_2", "acct2")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN_2", "tok2")
+    assert len(cloudflare.accounts()) == 2
+    assert cloudflare.remaining() == 18000.0
+
+    calls = []
+    def fake_post(acct, token, p, s, w, h):
+        calls.append(acct)
+        if acct == "acct1":
+            return resp(429, text="daily free allocation exceeded")
+        return resp(200, {"success": True, "result": {"image": png_b64(512, 512)}}, headers={"cf-ai-neurons": "172.8"})
+
+    monkeypatch.setattr(cloudflare, "_post_account", fake_post)
+    png = cloudflare.generate("a temple", 512, 512)
+    assert png and calls == ["acct1", "acct2"]
+    assert usage.is_exhausted("cloudflare", "day")
+    assert usage.get("cloudflare_2", "day") == pytest.approx(172.8)
+
+    # Next generation immediately skips exhausted acct1
+    calls.clear()
+    png2 = cloudflare.generate("second temple", 512, 512)
+    assert png2 and calls == ["acct2"]
+    # Direct _post helper
+    assert cloudflare._post("p", 4, None, None).status_code == 429
+
+
 # ---------- kaggle ----------
 def test_kernel_script_compiles_and_embeds_payload():
     s = kaggle_gpu.build_script({"mode": "images", "items": [{"id": "a", "prompt": "it's \"quoted\"", "w": 512, "h": 512}]})

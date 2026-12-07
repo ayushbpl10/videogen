@@ -471,8 +471,9 @@ def page_providers(d: dict) -> str:
     cf, kg, nr = pr["cloudflare"], pr["kaggle"], pr.get("nereo", {"configured": False, "spent": 0, "budget": 0})
     hf = pr.get("hf_video", {"configured": False, "minutes_used": 0, "cap": 5.0})
     pol = pr.get("pollinations", {"configured": True, "count": 0})
+    cf_state = f"{len(cloudflare.accounts())} account(s) active" if cf["configured"] else "not configured"
     rows = [
-        ["Cloudflare images (FLUX)", "configured" if cf["configured"] else "not configured",
+        ["Cloudflare images (FLUX)", cf_state,
          _bar(cf["neurons_used"], cf["ceiling"], f'{cf["neurons_used"]} / {cf["ceiling"]} neurons used today')],
         ["Pollinations images (Turbo/FLUX)", "configured" if pol["configured"] else "not configured",
          f'{pol["count"]} images generated today (free, fast failover)'],
