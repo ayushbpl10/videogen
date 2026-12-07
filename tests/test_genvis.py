@@ -37,10 +37,11 @@ def kg_on(monkeypatch):
     monkeypatch.setattr(kaggle_gpu.shutil, "which", lambda n: "/usr/bin/kaggle")
 
 
-def resp(status=200, body=None, text=None):
+def resp(status=200, body=None, text=None, headers=None):
     r = MagicMock(status_code=status, ok=status < 300)
     r.json.return_value = body or {}
     r.text = text if text is not None else json.dumps(body or {})
+    r.headers = headers or {}
     return r
 
 
@@ -62,13 +63,13 @@ def test_neuron_cost_matches_published_rates():
 
 def test_cloudflare_generate_crops_tracks_budget(monkeypatch):
     cf_on(monkeypatch)
-    post = MagicMock(return_value=resp(200, {"success": True, "result": {"image": png_b64(1024, 1024)}}))
+    post = MagicMock(return_value=resp(200, {"success": True, "result": {"image": png_b64(1024, 1024)}}, headers={"cf-ai-neurons": "172.8"}))
     monkeypatch.setattr(cloudflare.requests, "post", post)
     png = cloudflare.generate("a forest", 768, 1152)
     assert Image.open(io.BytesIO(png)).size == (768, 1152)                       # cover-cropped to the request
     body = post.call_args.kwargs["json"]
     assert body["steps"] == 4 and body["width"] == 768 and "Bearer tok" in post.call_args.kwargs["headers"]["Authorization"]
-    assert usage.get("cloudflare", "day") == pytest.approx(cloudflare.neuron_cost(768, 1152, 4))
+    assert usage.get("cloudflare", "day") == pytest.approx(172.8)
 
 
 def test_cloudflare_timeout_retries_once_then_raises(monkeypatch):

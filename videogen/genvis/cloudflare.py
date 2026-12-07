@@ -98,5 +98,8 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int = 4)
     data = r.json()
     if not data.get("success", True) or "image" not in (data.get("result") or {}):
         raise RuntimeError(f"Cloudflare Workers AI error: {str(data.get('errors'))[:200]}")
+    cf_header = str(r.headers.get("cf-ai-neurons", "")).strip()
+    if cf_header and cf_header.replace(".", "", 1).isdigit():
+        cost = float(cf_header)
     usage.add(NAME, "day", cost)
     return _to_png(base64.b64decode(data["result"]["image"]), width, height)
