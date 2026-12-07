@@ -80,6 +80,22 @@ def test_status_tolerates_failures(env, monkeypatch):
     status.set_stage("x")
 
 
+def test_status_recovers_from_dead_pid(env, monkeypatch):
+    assert not status._is_alive(None)
+    assert status._is_alive(os.getpid())
+    # fallback to os.kill when psutil fails
+    monkeypatch.setattr("psutil.pid_exists", MagicMock(side_effect=RuntimeError("no psutil")))
+    assert status._is_alive(os.getpid())
+    assert not status._is_alive(999999)
+
+    status.set_stage("generating", topic="T")
+    p = status._path()
+    d = json.loads(p.read_text(encoding="utf-8"))
+    d["pid"] = 999999
+    p.write_text(json.dumps(d), encoding="utf-8")
+    assert status.read()["stage"] == "idle"
+
+
 # ---------- collect / render ----------
 def test_collect_aggregates_everything(env, monkeypatch):
     make_video(env, "2026-12-02-0900-a1")

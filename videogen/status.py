@@ -39,9 +39,26 @@ def idle() -> None:
         pass
 
 
+def _is_alive(pid: int | None) -> bool:
+    if not pid:
+        return False
+    try:
+        import psutil
+        return psutil.pid_exists(pid)
+    except Exception:
+        try:
+            os.kill(pid, 0)
+            return True
+        except (OSError, ProcessLookupError, AttributeError):
+            return False
+
+
 def read() -> dict:
     p = _path()
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        d = json.loads(p.read_text(encoding="utf-8"))
+        if d.get("stage", "idle") != "idle" and not _is_alive(d.get("pid")):
+            return {"stage": "idle", "since": time.time()}
+        return d
     except (OSError, ValueError):
         return {"stage": "idle", "since": time.time()}
