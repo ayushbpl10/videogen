@@ -147,3 +147,14 @@ def test_cartoon_longform_script(monkeypatch):
     monkeypatch.setattr(md, "chat", fake_chat)
     script_obj = sc.write_script(job, sources)
     assert script_obj.title_options == ["Title"] and any("children aged 3-9" in p for p in seen)
+
+
+def test_cards_chapter_card_english_and_hindi(tmp_path):
+    from videogen.longform import cards
+    p_en = tmp_path / "card_en.png"
+    cards.chapter_card(p_en, 1, "The Beginning", 640, 360)
+    assert p_en.exists()
+
+    p_hi = tmp_path / "card_hi.png"
+    cards.chapter_card(p_hi, 2, "धर्म का मार्ग", 640, 360)
+    assert p_hi.exists()

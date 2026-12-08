@@ -62,8 +62,10 @@ def _centered(img: Image.Image, text: str, size: int, y: int, fill, stroke=0) ->
 
 def chapter_card(path: Path, n: int, title: str, w: int, h: int) -> Path:
     img = _gradient(w, h)
-    y = _centered(img, f"CHAPTER {n}", int(h * 0.05), int(h * 0.36), ACCENT)
-    _centered(img, title.upper(), int(h * 0.09), y + int(h * 0.02), (255, 255, 255))
+    is_dev = any("\u0900" <= ch <= "\u097f" for ch in title)
+    ch_label = f"अध्याय {n}" if is_dev else f"CHAPTER {n}"
+    y = _centered(img, ch_label, int(h * 0.05), int(h * 0.36), ACCENT)
+    _centered(img, title if is_dev else title.upper(), int(h * 0.09), y + int(h * 0.02), (255, 255, 255))
     img.save(path)
     return path
 
