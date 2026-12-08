@@ -112,10 +112,11 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int = 4)
     for name, acct, token in accounts():
         if usage.is_exhausted(name, "day") or (daily_budget() - usage.get(name, "day") < cost):
             continue
+        req_cost = cost
         r = _post_account(acct, token, prompt, steps, width, height)
         if r.status_code == 400:       # model rejected custom dimensions: fall back to its default size and crop
             r = _post_account(acct, token, prompt, steps, None, None)
-            cost = neuron_cost(1024, 1024, steps)
+            req_cost = neuron_cost(1024, 1024, steps)
         if _is_quota_error(r):
             usage.mark_exhausted(name, "day")
             last_err = ProviderExhausted(name, f"Cloudflare ({name}) reports daily free allocation is used up")
@@ -127,9 +128,10 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int = 4)
             raise RuntimeError(f"Cloudflare Workers AI error: {str(data.get('errors'))[:200]}")
         cf_header = str(r.headers.get("cf-ai-neurons", "")).strip()
         if cf_header and cf_header.replace(".", "", 1).isdigit():
-            cost = float(cf_header)
-        usage.add(name, "day", cost)
+            req_cost = float(cf_header)
+        usage.add(name, "day", req_cost)
         return _to_png(base64.b64decode(data["result"]["image"]), width, height)
 
-    usage.mark_exhausted(NAME, "day")
+    if remaining() <= 0:
+        usage.mark_exhausted(NAME, "day")
     raise ProviderExhausted(NAME, f"All Cloudflare accounts exhausted for today ({last_err or 'budget reached'})")

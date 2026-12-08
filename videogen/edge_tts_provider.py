@@ -33,7 +33,7 @@ def configured() -> bool:
 def resolve_voice(voice: str, language: str = "hi") -> str:
     if voice and ("Neural" in voice or "-" in voice):
         return voice
-    return os.getenv("EDGE_TTS_VOICE", VOICE_MAP.get(language, DEFAULT_VOICE_EN))
+    return os.getenv("EDGE_TTS_VOICE") or VOICE_MAP.get(language, DEFAULT_VOICE_EN)
 
 
 def synth_line(text: str, voice: str) -> bytes:
@@ -56,6 +56,10 @@ def synth_line(text: str, voice: str) -> bytes:
             raise RuntimeError("Edge TTS returned no audio data")
         return val
 
+    try:
+        prev_loop = asyncio.get_event_loop()
+    except RuntimeError:
+        prev_loop = None
     loop = asyncio.new_event_loop()
     try:
         asyncio.set_event_loop(loop)
@@ -63,6 +67,7 @@ def synth_line(text: str, voice: str) -> bytes:
     except Exception as e:
         raise RuntimeError(f"Edge TTS synthesis failed for voice {voice}: {e}") from e
     finally:
+        asyncio.set_event_loop(prev_loop)
         loop.close()
 
 

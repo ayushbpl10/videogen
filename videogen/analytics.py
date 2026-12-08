@@ -46,6 +46,7 @@ def performance_score(metrics: dict[str, dict[str, float]], duration: float) -> 
 def collect(state: State, now: datetime | None = None) -> int:
     """Fetch metrics for videos old enough and not collected recently. Returns number of records updated."""
     now = now or datetime.now()
+    profile = "cartoon" if state.path.name == "state_cartoon.json" else ""
     updated = 0
     for rec in state.data["history"]:
         try:
@@ -56,19 +57,28 @@ def collect(state: State, now: datetime | None = None) -> int:
         if age < timedelta(hours=MIN_AGE_H) or age > timedelta(days=MAX_AGE_D):
             continue
         last = rec.get("collected")
-        if last and now - datetime.strptime(last, FMT) < timedelta(hours=RECOLLECT_H):
-            continue
+        if last:
+            try:
+                if now - datetime.strptime(last, FMT) < timedelta(hours=RECOLLECT_H):
+                    continue
+            except ValueError:
+                pass
         metrics = rec.setdefault("metrics", {})
+        ok_any = False
         for target, mod in (("youtube", youtube), ("instagram", instagram)):
             ident = rec.get("done", {}).get(target)
-            if not ident or str(ident).startswith("SKIPPED") or not mod.configured():
+            is_cfg = mod.configured(profile) if (target == "youtube" and profile) else mod.configured()
+            if not ident or str(ident).startswith("SKIPPED") or not is_cfg:
                 continue
             try:
-                metrics[target] = mod.metrics(ident, created.date())
+                metrics[target] = (mod.metrics(ident, created.date(), profile=profile)
+                                   if (target == "youtube" and profile) else mod.metrics(ident, created.date()))
+                ok_any = True
             except Exception:
                 log.exception("%s metrics failed for %s", target, ident)
         rec["score"] = performance_score(metrics, rec.get("duration", 0))
-        rec["collected"] = now.strftime(FMT)
+        if ok_any:
+            rec["collected"] = now.strftime(FMT)
         updated += 1
     if updated:
         state.save()

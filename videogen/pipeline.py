@@ -83,7 +83,9 @@ def archive(pending: dict[str, Any]) -> Path:
     safe_meta = {k: v for k, v in meta.items() if k in allowed}
     (dest / "meta.json").write_text(json.dumps({
         "topic": job["topic"], "category": job["category"], "format": job.get("format", "short"),
-        "language": job.get("language", "hi"), "kind": job.get("kind", "main"), "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
+        "language": job.get("language", "hi"), "kind": job.get("kind", "main"),
+        "made_for_kids": bool(job.get("made_for_kids", False)),
+        "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
         "instagram_caption": metadata.Metadata(**safe_meta).instagram_caption(),
         "created": pending["created"], "targets": pending["targets"], "uploaded": pending["done"],
     }, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -153,7 +155,10 @@ def run_once(*args, **kwargs) -> dict[str, Any]:
 
 def collect_metrics() -> int:
     with STATE_LOCK:
-        return analytics.collect(State(data_dir() / "state.json"))
+        total = analytics.collect(State(state_path("main")))
+        if youtube.configured("cartoon"):
+            total += analytics.collect(State(state_path("cartoon")))
+        return total
 
 
 def _produce(job: Job, runs: Path):
@@ -164,6 +169,8 @@ def _produce(job: Job, runs: Path):
 
         lr = longform.generate_long(job, runs)
         video, meta, hook, duration = lr.video, lr.meta, lr.meta.title, lr.duration
+        if job.language == "hi" and (lr.video.parent / "tts" / "elevenlabs").exists():
+            tts = "elevenlabs"
         opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt), **channel_opts(job)}}
         queue_after = [{"category": job.category, "entry": e} for e in lr.shorts]
         style = {"voice": job.voice, "format": "long"}
@@ -245,8 +252,12 @@ def _hold(state: State, job: Job, reasons: list[str], video: Path | None, meta: 
     slug = re.sub(r"[^a-z0-9]+", "-", job.topic.lower()).strip("-")[:50] or "video"
     folder = None
     if video and Path(video).exists():
-        folder = data_dir() / "library" / "held" / f"{stamp[:10]}-{stamp[11:13]}{stamp[14:16]}-{slug}"
-        folder.mkdir(parents=True, exist_ok=True)
+        base = data_dir() / "library" / "held" / f"{stamp[:10]}-{stamp[11:13]}{stamp[14:16]}-{slug}"
+        folder, n = base, 1
+        while folder.exists():
+            n += 1
+            folder = base.with_name(f"{base.name}-{n}")
+        folder.mkdir(parents=True)
         shutil.copy2(video, folder / ("long.mp4" if job.format == "long" else "short.mp4"))
         (folder / "meta.json").write_text(json.dumps({
             "topic": job.topic, "category": job.category, "format": job.format, "language": job.language,
@@ -279,18 +290,27 @@ def release(name: str) -> dict[str, Any]:
         pending = {"job": job, "video": str(video), "meta": rec["metadata"], "targets": rec["targets"],
                    "opts": {"youtube": {"shorts": rec["format"] != "long", **channel_opts(job)}}, "done": {}}
         state = State(state_path(job.get("kind", "main")))
-        failed = _upload_all(pending, state)
-        if failed:
-            raise RuntimeError(f"uploads failed for: {', '.join(failed)}")
-        rec["uploaded"], rec["released"] = pending["done"], time.strftime("%Y-%m-%dT%H:%M:%S")
-        rec.pop("held", None)
-        meta_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
-        dest = folder.parent.parent / name
-        shutil.move(str(folder), str(dest))
-        state.data["held"] = [h for h in state.data.get("held", []) if h.get("folder") != str(folder)]
-        state.save()
-        events.emit("held_released", title=meta.title, uploaded=pending["done"])
-        return {"folder": str(dest), "done": pending["done"]}
+        prev_pending = state.data.get("pending")
+        try:
+            failed = _upload_all(pending, state)
+            if failed:
+                raise RuntimeError(f"uploads failed for: {', '.join(failed)}")
+            rec["uploaded"], rec["released"] = pending["done"], time.strftime("%Y-%m-%dT%H:%M:%S")
+            rec.pop("held", None)
+            meta_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+            base_dest = folder.parent.parent / name
+            dest, n = base_dest, 1
+            while dest.exists():
+                n += 1
+                dest = base_dest.with_name(f"{base_dest.name}-{n}")
+            shutil.move(str(folder), str(dest))
+            state.data["held"] = [h for h in state.data.get("held", []) if h.get("folder") != str(folder)]
+            events.emit("held_released", title=meta.title, uploaded=pending["done"])
+            return {"folder": str(dest), "done": pending["done"]}
+        finally:
+            state.data["pending"] = prev_pending
+            state.save()
+            status.idle()
 
 
 def retry_unuploaded(profile: str = "main") -> dict[str, str]:
@@ -298,84 +318,98 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
     lib = data_dir() / "library"
     if not lib.exists():
         return {}
-    results = {}
-    st = State(state_path(profile))
-    for folder in sorted(lib.iterdir(), key=lambda p: p.name):
-        if not folder.is_dir() or folder.name == "held":
-            continue
-        meta_path = folder / "meta.json"
-        if not meta_path.exists():
-            continue
+    with STATE_LOCK:
+        results = {}
+        st = State(state_path(profile))
+        prev_stage = status.read().get("stage", "idle")
         try:
-            m = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            continue
+            for folder in sorted(lib.iterdir(), key=lambda p: p.name):
+                if not folder.is_dir() or folder.name == "held":
+                    continue
+                meta_path = folder / "meta.json"
+                if not meta_path.exists():
+                    continue
+                try:
+                    m = json.loads(meta_path.read_text(encoding="utf-8"))
+                except (ValueError, OSError):
+                    continue
 
-        kind = m.get("kind", "main")
-        if (profile == "cartoon" and kind != "cartoon") or (profile == "main" and kind == "cartoon"):
-            continue
+                if m.get("kind", "main") != profile:
+                    continue
 
-        if st.data.get("pending"):
-            pend_archive = st.data["pending"].get("archive")
-            if pend_archive and Path(pend_archive).name == folder.name:
-                continue
+                targets = m.get("targets")
+                if targets is not None and "youtube" not in targets:
+                    continue
 
-        uploaded = m.get("uploaded", {})
-        yt_id = uploaded.get("youtube")
-        if yt_id and not str(yt_id).startswith("FAILED") and not str(yt_id).startswith("SKIPPED"):
-            continue
+                if st.data.get("pending"):
+                    pend_archive = st.data["pending"].get("archive")
+                    if pend_archive and Path(pend_archive).name == folder.name:
+                        continue
 
-        v = folder / ("long.mp4" if m.get("format") == "long" else "short.mp4")
-        if not v.exists():
-            v = folder / "short.mp4" if (folder / "short.mp4").exists() else folder / "long.mp4"
-            if not v.exists():
-                continue
+                uploaded = m.get("uploaded", {})
+                yt_id = uploaded.get("youtube")
+                if yt_id and not str(yt_id).startswith("FAILED") and not str(yt_id).startswith("SKIPPED"):
+                    continue
 
-        allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
-        safe_meta = {k: val for k, val in m.items() if k in allowed}
-        safe_meta.setdefault("title", folder.name)
-        safe_meta.setdefault("description", "")
-        meta_obj = metadata.Metadata(**safe_meta)
-        meta_obj.title = characters.proofread_devanagari(meta_obj.title)
-        meta_obj.description = characters.proofread_devanagari(meta_obj.description)
+                v = folder / ("long.mp4" if m.get("format") == "long" else "short.mp4")
+                if not v.exists():
+                    v = folder / "short.mp4" if (folder / "short.mp4").exists() else folder / "long.mp4"
+                    if not v.exists():
+                        continue
 
-        mod = UPLOADERS["youtube"]
-        if not (mod.configured(profile) if profile != "main" else mod.configured()):
-            log.warning("cannot retry %s: youtube %s channel not configured", folder.name, profile)
-            continue
+                allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
+                safe_meta = {k: val for k, val in m.items() if k in allowed}
+                safe_meta.setdefault("title", folder.name)
+                safe_meta.setdefault("description", "")
+                meta_obj = metadata.Metadata(**safe_meta)
+                meta_obj.title = characters.proofread_devanagari(meta_obj.title)
+                meta_obj.description = characters.proofread_devanagari(meta_obj.description)
 
-        thumb = folder / "thumbnail.jpg"
-        captions = folder / "captions.srt"
-        opts = {
-            "shorts": m.get("format") != "long",
-            "thumbnail": str(thumb) if thumb.exists() else None,
-            "captions": str(captions) if captions.exists() else None,
-            **channel_opts(m),
-        }
-        status.set_stage("uploading", target="youtube")
-        try:
-            vid = mod.upload(v, meta_obj, **opts)
-            uploaded["youtube"] = vid
-            m["uploaded"] = uploaded
-            meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
-            events.emit("upload_ok", target="youtube", id=vid, title=meta_obj.title)
-            results[folder.name] = vid
-            log.info("retried upload succeeded for %s: https://youtu.be/%s", folder.name, vid)
-            st.add_history({
-                "created": m.get("created", time.strftime("%Y-%m-%dT%H:%M:%S")),
-                "video": str(v),
-                "done": uploaded,
-                "topic": m.get("topic", folder.name),
-                "category": m.get("category", "unknown"),
-            })
-            st.save()
-        except Exception as e:
-            log.exception("retry upload failed for %s", folder.name)
-            events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
-            failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
-                                    topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
-    status.idle()
-    return results
+                mod = UPLOADERS["youtube"]
+                if not (mod.configured(profile) if profile != "main" else mod.configured()):
+                    log.warning("cannot retry %s: youtube %s channel not configured", folder.name, profile)
+                    continue
+
+                thumb = folder / "thumbnail.jpg"
+                captions = folder / "captions.srt"
+                opts = {
+                    "shorts": m.get("format") != "long",
+                    "thumbnail": str(thumb) if thumb.exists() else None,
+                    "captions": str(captions) if captions.exists() else None,
+                    **channel_opts(m),
+                }
+                status.set_stage("uploading", target="youtube")
+                try:
+                    vid = mod.upload(v, meta_obj, **opts)
+                    uploaded["youtube"] = vid
+                    m["uploaded"] = uploaded
+                    meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+                    events.emit("upload_ok", target="youtube", id=vid, title=meta_obj.title)
+                    results[folder.name] = vid
+                    log.info("retried upload succeeded for %s: https://youtu.be/%s", folder.name, vid)
+                    created_ts = m.get("created", time.strftime("%Y-%m-%dT%H:%M:%S"))
+                    topic_name = m.get("topic", folder.name)
+                    if not any(h.get("video") == str(v) or (h.get("topic") == topic_name and h.get("created") == created_ts)
+                               for h in st.data.get("history", [])):
+                        st.add_history({
+                            "created": created_ts,
+                            "video": str(v),
+                            "done": uploaded,
+                            "topic": topic_name,
+                            "category": m.get("category", "unknown"),
+                        })
+                    st.save()
+                except Exception as e:
+                    log.exception("retry upload failed for %s", folder.name)
+                    events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
+                    failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
+                                            topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
+        finally:
+            if prev_stage == "idle":
+                status.idle()
+            else:
+                status.set_stage(prev_stage)
+        return results
 
 
 def _run_once(
@@ -452,7 +486,8 @@ def _run_once(
         status.set_stage("archive")
         pending["archive"] = str(archive(pending))
         log.info("saved to %s", pending["archive"])
-        state.data["pending"] = pending if upload else None
+        if upload:
+            state.data["pending"] = pending
         state.save()
 
     failed = _upload_all(pending, state) if upload else []
@@ -474,9 +509,12 @@ def _run_once(
             m = json.loads(meta_path.read_text(encoding="utf-8"))
             m["uploaded"] = pending["done"]
             meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
-    state.data["pending"] = None
+    if upload:
+        state.data["pending"] = None
     state.add_history({k: pending[k] for k in ("created", "video", "done", "style", "hook", "duration")}
                       | {"topic": pending["job"]["topic"], "category": pending["job"]["category"]})
     state.save()
-    _cleanup_runs(data_dir() / "runs", int(os.getenv("KEEP_RUNS", "7")), None)
+    runs_dir = data_dir() / "runs"
+    if runs_dir.exists():
+        _cleanup_runs(runs_dir, int(os.getenv("KEEP_RUNS", "7")), None)
     return pending

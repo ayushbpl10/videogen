@@ -1,6 +1,7 @@
 """Provider chain with failover in both directions: Cloudflare (sync, per image) <-> Kaggle (batch, minutes of latency)."""
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 from pathlib import Path
@@ -25,7 +26,8 @@ def configured() -> list[str]:
 def sync_images_available(width: int, height: int) -> int:
     """How many more images synchronous providers can serve today (used for budget-aware Shorts planning)."""
     cf = cloudflare.affordable(10_000, width, height) if cloudflare.configured() else 0
-    ne = max(0, int((nereo.budget_usd() - nereo.spent_today()) / nereo.PRICE_PER_IMAGE)) if nereo.configured() else 0
+    ne = (max(0, int((nereo.budget_usd() - nereo.spent_today()) / nereo.PRICE_PER_IMAGE))
+          if nereo.configured() and not usage.is_exhausted(nereo.NAME, "day") else 0)
     return cf + ne
 
 
@@ -33,7 +35,7 @@ def has_quota() -> bool:
     """True if at least one image provider in order() has quota remaining today."""
     for name in order():
         if name == "cloudflare":
-            if cloudflare.configured() and not usage.is_exhausted(name, "day") and cloudflare.remaining() > 0:
+            if cloudflare.configured() and cloudflare.remaining() > 0:
                 return True
         elif name == "pollinations":
             if pollinations.configured() and not usage.is_exhausted(name, "day"):
@@ -111,7 +113,7 @@ def verified_images(prompts: list[str], narrations: list[str], width: int, heigh
     """images() plus a vision check of every picture against its narration; weak ones are regenerated once with the
     reviewer's fix and the ones that stay wrong become None (callers then reuse a good neighbour or stock footage)."""
     first = images(prompts, width, height, out_dir)
-    attempt = iter(range(1, 10))
+    attempt = itertools.count(1)
 
     def regenerate(idx: list[int], new_prompts: list[str]) -> list[Path | None]:
         return images(new_prompts, width, height, out_dir / f"retry{next(attempt)}")

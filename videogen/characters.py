@@ -121,7 +121,7 @@ _PATTERNS: list[tuple[Character, re.Pattern]] = []
 for _ch in CHARACTERS:
     _alts = []
     for _n in _ch.names:
-        _alts.append(rf"\b{re.escape(_n)}\b" if _n.isascii() else re.escape(_n))
+        _alts.append(rf"\b{re.escape(_n)}\b" if _n.isascii() else rf"(?<![\u0900-\u097f]){re.escape(_n)}(?![\u0900-\u097f])")
     _PATTERNS.append((_ch, re.compile("|".join(_alts), re.IGNORECASE)))
 
 

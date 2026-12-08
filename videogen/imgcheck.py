@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -87,11 +88,11 @@ def check(image: Path | bytes, narration: str, prompt: str = "") -> Check | None
                 raise RuntimeError(f"HTTP {r.status_code}")
             j = md.extract_json(r.json()["choices"][0]["message"]["content"])
             try:
-                score_str = str(j.get("score", "7")).strip().split("/")[0].split()[0]
-                raw_score = max(0, min(10, int(float(score_str))))
+                parts = str(j.get("score", "7")).strip().split("/")[0].split()
+                raw_score = max(0, min(10, int(float(parts[0] if parts else "7"))))
             except (ValueError, TypeError):
                 raw_score = 7
-            raw_prob = j.get("problems", [])
+            raw_prob = j.get("problems") or []
             if isinstance(raw_prob, str):
                 raw_prob = [raw_prob]
             problems = [str(p)[:160] for p in raw_prob][:5]
@@ -99,9 +100,9 @@ def check(image: Path | bytes, narration: str, prompt: str = "") -> Check | None
             joined_prob = " ".join(problems).lower()
             context_text = f"{narration} {prompt}".lower()
             if any(t in joined_prob for t in ("elderly", "beard", "old man", "aged", "moustache", "gray hair", "grey hair", "white hair")):
-                if any(n in context_text for n in ("rama", "ram", "shri ram", "krishna", "lakshman", "bharat", "arjun")):
+                if re.search(r"\b(?:rama|ram|shri ram|krishna|lakshman|bharat|arjun)\b", context_text):
                     raw_score = min(raw_score, 1)
-            if "human" in joined_prob and any(n in context_text for n in ("hanuman", "maruti", "bajrangbali")):
+            if "human" in joined_prob and re.search(r"\b(?:hanuman|maruti|bajrangbali)\b", context_text):
                 raw_score = min(raw_score, 1)
             return Check(raw_score, problems, fix)
         except Exception as e:
@@ -112,7 +113,10 @@ def check(image: Path | bytes, narration: str, prompt: str = "") -> Check | None
 def improve_prompt(prompt: str, c: Check) -> str:
     """The original prompt plus what the reviewer said was wrong (trimmed to the generators' limits)."""
     extra = f" Correct these problems: {'; '.join(c.problems[:3])}. {c.fix}".rstrip()
-    return prompt[:max(1900 - len(extra), 200)].rstrip() + extra
+    tail = next((f" {r}." for r in (characters.RESPECT, characters.CARTOON_RULES) if prompt.endswith(f" {r}.")), "")
+    body = prompt[:-len(tail)] if tail else prompt
+    room = max(1900 - len(extra) - len(tail), 200)
+    return body[:room].rstrip() + extra + tail
 
 
 def refine(paths: list[Path | None], narrations: list[str], prompts: list[str],

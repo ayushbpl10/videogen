@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -32,8 +33,9 @@ def _load() -> dict:
 def _save(d: dict) -> None:
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=2), encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(dir=p.parent, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2)
     os.replace(tmp, p)
 
 
@@ -51,7 +53,10 @@ def add(provider: str, scope: str, amount: float) -> float:
         key = _utc_day() if scope == "day" else _utc_week()
         rec = d.get(provider, {})
         value = (float(rec.get("value", 0)) if rec.get("window") == key else 0.0) + amount
-        d[provider] = {"window": key, "value": value, "updated": int(time.time())}
+        entry = {"window": key, "value": value, "updated": int(time.time())}
+        if rec.get("exhausted") == key:
+            entry["exhausted"] = key
+        d[provider] = entry
         _save(d)
         return value
 

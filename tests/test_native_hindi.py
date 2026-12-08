@@ -124,7 +124,7 @@ def test_real_vertical_render_with_burned_devanagari_captions(tmp_path, monkeypa
     video, _, total = ns.render_video(lines, audio, [img, img], "mysterious_ambient", tmp_path / "out", with_music=True)
     from videogen import postprocess
     info = postprocess.probe(video)
-    assert (info["width"], info["height"], info["vcodec"], info["pix_fmt"]) == (1080, 1920, "h264", "yuv420p")
+    assert (info["width"], info["height"], info["vcodec"], info["pix_fmt"], info["acodec"]) == (1080, 1920, "h264", "yuv420p", "aac")
     assert abs(info["duration"] - total) < 0.4
     plain = tmp_path / "plain.mp4"
     ff("-f", "lavfi", "-i", "color=c=0x1e3c78:s=1080x1920:d=1:r=30", "-pix_fmt", "yuv420p", str(plain))

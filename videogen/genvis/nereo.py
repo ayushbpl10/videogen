@@ -49,6 +49,7 @@ def generate(prompt: str, width: int = 768, height: int = 1152) -> bytes:
 
     r = requests.post(f"{BASE}/{model}", headers=headers, json=body, timeout=40)
     if r.status_code == 402 or "INSUFFICIENT" in r.text.upper():
+        usage.mark_exhausted(NAME, "day")
         raise ProviderExhausted(NAME, "insufficient balance on Nereo account")
     if not r.ok:
         raise RuntimeError(f"Nereo HTTP {r.status_code}: {r.text[:200]}")
@@ -63,6 +64,8 @@ def generate(prompt: str, width: int = 768, height: int = 1152) -> bytes:
         time.sleep(1.5)
         st_resp = requests.get(status_url, headers=headers, timeout=20)
         if not st_resp.ok:
+            if st_resp.status_code in (401, 402, 403, 404):
+                raise RuntimeError(f"Nereo status HTTP {st_resp.status_code}: {st_resp.text[:200]}")
             continue
         data = st_resp.json()
         st = data.get("status")
@@ -78,6 +81,7 @@ def generate(prompt: str, width: int = 768, height: int = 1152) -> bytes:
         if st == "failed":
             err = str(data.get("error") or "unknown error")
             if "INSUFFICIENT" in err.upper():
+                usage.mark_exhausted(NAME, "day")
                 raise ProviderExhausted(NAME, "insufficient balance on Nereo account")
             raise RuntimeError(f"Nereo generation failed: {err}")
 

@@ -72,11 +72,15 @@ EPIC_ARCHETYPES: dict[str, Archetype] = {
     ),
 }
 
+def _arch_pat(en: str, hi: str) -> re.Pattern:
+    return re.compile(rf"\b(?:{en})\b|(?<![\u0900-\u097f])(?:{hi})(?![\u0900-\u097f])", re.I)
+
+
 _PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
-    ("dharma_sankat", re.compile(r"\b(dharma|duty|refused|vow|promise|moral|dilemma|choice|divided|oath|कर्तव्य|धर्म|वचन|प्रतिज्ञा)\b", re.I)),
-    ("shaap_vardaan", re.compile(r"\b(curse|boon|destiny|fate|karma|prophecy|prediction|shaap|vardan|शाप|वरदान|भाग्य|नियति|कर्मफल)\b", re.I)),
-    ("veer_gatha", re.compile(r"\b(fought|battle|stand|brave|warrior|sacrific|die|hero|valiant|vulture|shield|bow|arrow|युद्ध|शौर्य|वीर|बलिदान|संग्राम|तीर)\b", re.I)),
-    ("rahasya_bodh", re.compile(r"\b(question|mystery|wisdom|secret|truth|riddle|enigma|divine|saved|life|vision|प्रश्न|रहस्य|ज्ञान|बोध|सत्य|माया)\b", re.I)),
+    ("dharma_sankat", _arch_pat("dharma|duty|refused|vow|promise|moral|dilemma|choice|divided|oath", "कर्तव्य|धर्म|वचन|प्रतिज्ञा")),
+    ("shaap_vardaan", _arch_pat("curse|boon|destiny|fate|karma|prophecy|prediction|shaap|vardan", "शाप|वरदान|भाग्य|नियति|कर्मफल")),
+    ("veer_gatha", _arch_pat(r"fought|battle|stand|brave|warrior|sacrific\w*|die|hero|valiant|vulture|shield|bow|arrow", "युद्ध|शौर्य|वीर|बलिदान|संग्राम|तीर")),
+    ("rahasya_bodh", _arch_pat("question|mystery|wisdom|secret|truth|riddle|enigma|divine|saved|life|vision", "प्रश्न|रहस्य|ज्ञान|बोध|सत्य|माया")),
 )
 
 

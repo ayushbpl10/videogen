@@ -134,8 +134,10 @@ def _section(kind, title, topic, promise, role, words, outline, sources, ai_imag
 def write_script(job: Job, sources: Sources) -> Script:
     minutes = _target_minutes()
     n = max(4, min(7, round(minutes / 1.4)))
-    arch = archetypes.EPIC_ARCHETYPES.get(getattr(job, "archetype", None) or "") or archetypes.detect_archetype(job.topic, job.context)
-    arch_guide = archetypes.prompt_guidance(arch, job.language)
+    arch_guide = ""
+    if job.kind != "cartoon":
+        arch = archetypes.EPIC_ARCHETYPES.get(getattr(job, "archetype", None) or "") or archetypes.detect_archetype(job.topic, job.context)
+        arch_guide = archetypes.prompt_guidance(arch, job.language)
     direction = (f"Creative direction: {job.direction}\n" if job.direction else "") + arch_guide
     if job.language == "hi":
         direction += "\nLanguage: write everything (titles, thumbnail text, promise, chapters) in Hindi in Devanagari script only, no English words."
@@ -161,7 +163,7 @@ def write_script(job: Job, sources: Sources) -> Script:
             log.info("fact-check dropped %d line(s) in %r", dropped, title)
         for i, text in factcheck.check([ln.text for ln in lines], sources.text, job.topic, "documentary").items():
             lines[i].text = characters.proofread_devanagari(text)
-        sections.append(Section(kind, title, lines, open_loop))
+        sections.append(Section(kind, characters.proofread_devanagari(title), lines, characters.proofread_devanagari(open_loop)))
 
     add("cold_open", "Cold open",
         "Open on the single most surprising consequence or question from the topic, state the stakes, then promise the "
@@ -174,11 +176,14 @@ def write_script(job: Job, sources: Sources) -> Script:
     add("payoff", "Payoff", f"Answer the opening question in full and land the promise. End with one sentence "
         "pointing to a related next video, not a generic 'like and subscribe'.", int(total_words * 0.12))
 
+    raw_tags = outline.get("hashtags") or []
+    if isinstance(raw_tags, str):
+        raw_tags = [raw_tags]
     return Script(
         title_options=[characters.proofread_devanagari(str(t).strip()) for t in outline["title_options"]][:3] or [characters.proofread_devanagari(job.topic)],
         thumbnail_text=characters.proofread_devanagari(str(outline.get("thumbnail_text") or job.topic)[:40]),
         promise=characters.proofread_devanagari(promise),
-        hashtags=md._clean_tags(["documentary", "explained", job.category, *outline.get("hashtags", []), *job.hashtags]),
+        hashtags=md._clean_tags(["documentary", "explained", job.category, *raw_tags, *job.hashtags]),
         music_mood=_mood(str(outline.get("music_mood", ""))),
         sections=sections,
     )

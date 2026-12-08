@@ -29,7 +29,8 @@ P = json.loads(base64.b64decode("__PAYLOAD_B64__"))
 OUT = "/kaggle/working"
 status = {"mode": P["mode"], "ok": [], "failed": {}}
 def save():
-    json.dump(status, open(os.path.join(OUT, "status.json"), "w"))
+    with open(os.path.join(OUT, "status.json"), "w", encoding="utf-8") as _f:
+        json.dump(status, _f)
 import socket
 socket.setdefaulttimeout(8)
 try:
@@ -136,7 +137,8 @@ def _username() -> str:
 
 def _kaggle(*args: str, check: bool = True, timeout: int = 600) -> str:
     """Run the kaggle CLI, returning combined stdout/stderr. Seam for tests."""
-    proc = subprocess.run(["kaggle", *args], capture_output=True, text=True, timeout=timeout, env=os.environ.copy())
+    proc = subprocess.run(["kaggle", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=timeout, env=os.environ.copy())
     out = (proc.stdout or "") + (proc.stderr or "")
     if check and proc.returncode != 0:
         raise RuntimeError(f"kaggle {' '.join(args[:2])} failed ({proc.returncode}): {out[-400:]}")
@@ -167,7 +169,7 @@ def _status_word(text: str) -> str:
     t = text.lower()
     if "complete" in t:
         return "done"
-    if "error" in t or "cancel" in t or "fail" in t:
+    if "error" in t or "cancel" in t or "fail" in t or "unauthorized" in t or "forbidden" in t:
         return "failed"
     return "waiting"
 
@@ -193,7 +195,7 @@ def run_batch(payload: dict, out_dir: Path, timeout_min: float, poll_s: float = 
     if "quota" in push.lower() or "limit" in push.lower() or "too many" in push.lower():
         usage.mark_exhausted(NAME, "week")
         raise ProviderExhausted(NAME, push.strip()[-200:])
-    if "error" in push.lower() and "successfully" not in push.lower():
+    if ("error" in push.lower() or "unauthorized" in push.lower() or "forbidden" in push.lower()) and "successfully" not in push.lower():
         raise RuntimeError(f"kaggle push failed: {push.strip()[-300:]}")
     started = time.time()
     state = "waiting"

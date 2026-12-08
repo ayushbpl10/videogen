@@ -43,7 +43,7 @@ class Metadata:
 def _clean_tags(tags: list[str]) -> list[str]:
     out, seen = [], set()
     for t in tags:
-        t = re.sub(r"[^\w]", "", str(t))
+        t = re.sub(r"[^\w\u0900-\u0963\u0966-\u097f]", "", str(t))
         if t and t.lower() not in seen:
             seen.add(t.lower())
             out.append(t)
@@ -157,7 +157,11 @@ def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int =
                 time.sleep(min(wait + 1, 90))
                 continue
             if r.ok:
-                text = r.json()["choices"][0]["message"].get("content") or ""
+                try:
+                    text = r.json()["choices"][0]["message"].get("content") or ""
+                except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+                    last = RuntimeError(f"{name}/{model}: invalid reply ({e})")
+                    break
                 if text.strip():
                     return text
                 last = RuntimeError(f"{name}/{model}: empty reply")

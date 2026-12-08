@@ -109,11 +109,16 @@ def generate_long(job: Job, work_root: Path) -> LongResult:
     sources = research.gather(job)
     status.set_stage("script")
     sc = script_mod.write_script(job, sources)
-    (out_dir / "script.json").write_text(json.dumps(dataclasses.asdict(sc), indent=2), encoding="utf-8")
     lines = [ln for s in sc.sections for ln in s.lines]
     kids = job.kind == "cartoon"
-    for ln, text in zip(lines, safety.vet([ln.text for ln in lines], job.topic, job.language, "script", kids=kids)):
+    n = len(lines)
+    vetted = safety.vet([ln.text for ln in lines] + [ln.image_prompt for ln in lines] + [sc.thumbnail_text],
+                        job.topic, job.language, "script", kids=kids)
+    for ln, text, prompt in zip(lines, vetted[:n], vetted[n:2 * n]):
         ln.text = characters.proofread_devanagari(text)
+        ln.image_prompt = prompt
+    sc.thumbnail_text = characters.proofread_devanagari(vetted[-1])
+    (out_dir / "script.json").write_text(json.dumps(dataclasses.asdict(sc), indent=2, ensure_ascii=False), encoding="utf-8")
     log.info("script ready: %d sections, %d lines, ~%d words", len(sc.sections), len(lines),
              sum(len(ln.text.split()) for ln in lines))
     status.set_stage("voice")

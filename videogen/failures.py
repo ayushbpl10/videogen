@@ -95,7 +95,7 @@ def record_failure(
         language = getattr(job, "language", "") if job else str(context.get("language", ""))
 
         slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:40] or "run"
-        file_name = f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}-{slug}.json"
+        file_name = f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}-{slug}-{fid.rsplit('-', 1)[-1]}.json"
         target_file = fdir / file_name
 
         report: dict[str, Any] = {
@@ -176,11 +176,12 @@ def get_failure(identifier: str) -> dict[str, Any] | None:
     fdir = failures_dir()
     identifier = identifier.strip()
 
-    # Direct filename match
+    # Direct filename match (confined strictly to failures_dir)
+    fdir_resolved = fdir.resolve()
     direct = fdir / identifier
     if not identifier.endswith(".json"):
         direct = fdir / f"{identifier}.json"
-    if direct.is_file():
+    if fdir_resolved in direct.resolve().parents and direct.is_file():
         try:
             return json.loads(direct.read_text(encoding="utf-8"))
         except (ValueError, OSError):

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import archetypes, characters, postprocess, safety, status
 from . import factcheck
-from .genvis import chain, gateway
+from .genvis import ProviderExhausted, chain, gateway
 from .metadata import chat, extract_json
 from .secure import child_env, safe_arg
 from .topics import Job
@@ -166,7 +166,7 @@ For each scene give ONE query of 2-4 words that a stock library surely contains 
 Rules: concrete, filmable things only (landscapes, forests, rivers, fire and flames, sky, mountains, temples and ancient architecture,
 animals, objects, close-ups of hands, silhouettes, weather). Never describe people (no age, ethnicity, titles like king or prince,
 no character names) because stock libraries return unrelated modern portraits. No words like vertical, composition, cinematic.
-Vary the queries between scenes. Reply with JSON only: [{{"i": 0, "query": "..."}}]
+Vary the queries between scenes. Reply with JSON only: {{"queries": [{{"i": 0, "query": "..."}}]}}
 Topic: {topic}
 Scenes:
 {scenes}"""
@@ -184,7 +184,8 @@ def refine_stock_queries(score: dict, topic: str) -> dict:
     try:
         scenes = "\n".join(f'{i}: narration="{score["scenes"][i]["script_line"]}" idea="{score["scenes"][i]["visual_prompt"]}"' for i in idx)
         data = extract_json(chat(QUERY_PROMPT.format(topic=topic, scenes=scenes), temperature=0.4, light=True))
-        for item in data:
+        items = data.get("queries", []) if isinstance(data, dict) else data
+        for item in items:
             i, q = int(item["i"]), re.sub(r"\s+", " ", str(item["query"])).strip()[:60]
             if i in idx and 1 <= len(q.split()) <= 6:
                 score["scenes"][i]["visual_prompt"] = q
@@ -254,6 +255,8 @@ def generate_video(job: Job, work_root: Path) -> Result:
         return nativeshort.generate(job, work_root)
     try:
         return _generate(job, work_root, None)
+    except (safety.ContentBlocked, ProviderExhausted):
+        raise
     except Exception as e:
         fb = fallback_model()
         if not fb:
@@ -266,8 +269,12 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
     openreels = os.getenv("OPENREELS_DIR", "/opt/openreels")
     tsx = str(Path(openreels) / "node_modules" / "tsx" / "dist" / "cli.mjs")
     entry = str(Path(openreels) / "src" / "index.ts")
-    out_dir = work_root / time.strftime("%Y%m%d-%H%M%S")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    base_dir = work_root / time.strftime("%Y%m%d-%H%M%S")
+    out_dir, n = base_dir, 1
+    while out_dir.exists():
+        n += 1
+        out_dir = base_dir.with_name(f"{base_dir.name}-{n}")
+    out_dir.mkdir(parents=True)
 
     budget = ai_scene_budget(job)
     effective = job.visuals if (job.visuals == "stock" or budget > 0) else "stock"
@@ -286,7 +293,7 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
     elif not env.get("GOOGLE_API_KEY"):
         env["GOOGLE_API_KEY"] = "unused-stock-mode"
     try:
-        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, dir=out_dir) as f:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False, dir=out_dir) as f:
             f.write(build_direction(job))
             direction_path = f.name
 
@@ -295,14 +302,14 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
         status.set_stage("script")
         _run(base + [safe_arg(job.topic), "--dry-run", "--direction", direction_path] + common, env, openreels)
         dry_dir = _find_run_dir(out_dir)
-        score = sanitize_score(json.loads((dry_dir / "score.json").read_text()), job.visuals,
+        score = sanitize_score(json.loads((dry_dir / "score.json").read_text(encoding="utf-8")), job.visuals,
                                budget if job.visuals != "stock" else None,
                                stock_ok=bool(os.getenv("PEXELS_API_KEY") or os.getenv("PIXABAY_API_KEY")))
         score = ground_score(score, job)
         score = refine_stock_queries(score, job.topic)
         score = vet_score(score, job)
         score_path = out_dir / "score.sanitized.json"
-        score_path.write_text(json.dumps(score, indent=2))
+        score_path.write_text(json.dumps(score, indent=2), encoding="utf-8")
         status.set_stage("produce")
         _run(base + [safe_arg(job.topic), "--score", str(score_path)] + common, env, openreels)
     finally:
@@ -313,7 +320,7 @@ def _generate(job: Job, work_root: Path, model: str | None) -> Result:
     if not run_dirs:
         raise RuntimeError("OpenReels finished but no final.mp4 was found")
     run_dir = max(run_dirs, key=lambda p: p.stat().st_mtime)
-    score = json.loads((run_dir / "score.json").read_text())
+    score = json.loads((run_dir / "score.json").read_text(encoding="utf-8"))
     status.set_stage("postprocess")
     video, issues = postprocess.finalize(run_dir / "final.mp4", run_dir / "assets" / "voiceover.mp3")
     for issue in issues:

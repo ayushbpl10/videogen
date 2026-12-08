@@ -4,6 +4,7 @@ stored or shown here; they stay in .env. Settings marked `restart` are only read
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 from dataclasses import dataclass
@@ -124,12 +125,14 @@ def validate(key: str, value) -> str:
             n = int(v) if s.kind == "int" else float(v)
         except ValueError:
             raise ValueError(f"{key}: expected a number") from None
+        if math.isnan(n) or math.isinf(n):
+            raise ValueError(f"{key}: expected a finite number")
         if (s.lo is not None and n < s.lo) or (s.hi is not None and n > s.hi):
             raise ValueError(f"{key}: must be between {s.lo} and {s.hi}")
         return str(n)
     if not v or len(v) > 100 or any(c in v for c in "\n\r\0"):
         raise ValueError(f"{key}: expected a short single-line value")
-    if key == "SCHEDULE_CRON" or key == "ANALYTICS_CRON":
+    if key in ("SCHEDULE_CRON", "CARTOON_SCHEDULE_CRON", "ANALYTICS_CRON"):
         from apscheduler.triggers.cron import CronTrigger
         try:
             CronTrigger.from_crontab(v)
@@ -158,7 +161,7 @@ def save(updates: dict) -> dict[str, str]:
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(cur, indent=2), encoding="utf-8")
         os.replace(tmp, p)
-    apply()
+        apply()
     return cur
 
 

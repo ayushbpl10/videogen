@@ -40,7 +40,7 @@ def _cached(key: str, fetch):
             val = fetch()
         except Exception as e:
             log.warning("ElevenLabs %s lookup failed: %s", key, e)
-            val = None
+            return None
         _CACHE[key] = (time.time(), val)
     return val
 
@@ -56,7 +56,7 @@ def subscription() -> dict | None:
 def remaining() -> int | None:
     """Credits left this month, or None when the account cannot be read."""
     s = subscription()
-    return None if s is None else max(int(s.get("character_limit", 0)) - int(s.get("character_count", 0)), 0)
+    return None if s is None else max(int(s.get("character_limit") or 0) - int(s.get("character_count") or 0), 0)
 
 
 def cost(texts: list[str]) -> int:
@@ -96,7 +96,7 @@ def resolve_voice(name: str) -> str:
 
 def _pick_voice(voice: str) -> str:
     """Kokoro-style names (af_heart) mean 'not chosen': use the configured ElevenLabs voice."""
-    chosen = voice if voice and not re.fullmatch(r"[a-z]{2}_[a-z]+", voice) else os.getenv("ELEVENLABS_VOICE", DEFAULT_VOICE)
+    chosen = voice if voice and not re.fullmatch(r"[a-z]{2}_[a-z]+", voice) else (os.getenv("ELEVENLABS_VOICE") or DEFAULT_VOICE)
     return resolve_voice(chosen)
 
 
@@ -120,16 +120,21 @@ def synthesize(texts: list[str], voice: str, out_dir: Path, tail: float = 0.28) 
     voice_id = _pick_voice(voice)
     log.info("synthesizing %d lines with ElevenLabs (%s credits, %s left)", len(texts), need, left)
     padded = []
-    for i, text in enumerate(texts):
-        raw, dst = out_dir / f"{i:04d}.raw.wav", out_dir / f"{i:04d}.wav"
-        buf = io.BytesIO()
-        with wave.open(buf, "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(24000)
-            w.writeframes(synth_line(text, voice_id))
-        raw.write_bytes(buf.getvalue())
-        _voice._ff("-i", str(raw), "-af", f"apad=pad_dur={tail}", "-ar", str(_voice.SR), "-ac", "1", "-c:a", "pcm_f32le", str(dst))
-        padded.append(dst)
-    _CACHE["sub"] = (0.0, None)                 # the balance changed: look it up again next time
+    synthesized = False
+    try:
+        for i, text in enumerate(texts):
+            raw, dst = out_dir / f"{i:04d}.raw.wav", out_dir / f"{i:04d}.wav"
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(24000)
+                w.writeframes(synth_line(text, voice_id))
+                synthesized = True
+            raw.write_bytes(buf.getvalue())
+            _voice._ff("-i", str(raw), "-af", f"apad=pad_dur={tail}", "-ar", str(_voice.SR), "-ac", "1", "-c:a", "pcm_f32le", str(dst))
+            padded.append(dst)
+    finally:
+        if synthesized:
+            _CACHE["sub"] = (0.0, None)         # the balance changed: look it up again next time
     return padded

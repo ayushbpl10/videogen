@@ -342,7 +342,7 @@ def page_overview(d: dict) -> str:
     k, live = d["kpi"], d["live"]
     alerts = [f"{n} not configured" for n, ok in d["credentials"].items() if not ok and n in ("YouTube upload", "Instagram upload")]
     alerts += [f'HELD for review: {E(h["topic"])}: {E("; ".join(h["reasons"])[:110])}' for h in d["held"]]
-    alerts += [f'{e["kind"]}: {E(str(e.get("error", ""))[:90])}' for e in d["perf"]["errors"][-2:]]
+    alerts += [f'{E(str(e["kind"]))}: {E(str(e.get("error", ""))[:90])}' for e in d["perf"]["errors"][-2:]]
     alert_html = "".join(f'<li class="warn">{a}</li>' for a in alerts) or '<li class="okline">no alerts</li>'
     cards = _cards([("Videos", k["videos_total"]), ("Shorts / Long", f'{k["shorts"]} / {k["long"]}'),
                     ("Uploads ok / failed", f'{k["uploads_ok"]} / {k["uploads_failed"]}'),
@@ -683,6 +683,19 @@ def _authorized(h: BaseHTTPRequestHandler, token: str, query: dict) -> tuple[boo
     return bool(cookie and hmac.compare_digest(unquote(cookie.group(1)), token)), False
 
 
+_TRIGGER_LOCK = threading.Lock()
+_ACTIVE_TRIGGER: threading.Thread | None = None
+
+
+def _parse_pipeline(handler: BaseHTTPRequestHandler) -> str | None:
+    try:
+        body = json.loads(handler.rfile.read(int(handler.headers.get("Content-Length", 0))) or b"{}")
+    except Exception:
+        body = {}
+    profile = body.get("pipeline", "main") if isinstance(body, dict) else "main"
+    return profile if profile in ("main", "cartoon") else None
+
+
 class Handler(BaseHTTPRequestHandler):
     token = ""
 
@@ -740,24 +753,27 @@ class Handler(BaseHTTPRequestHandler):
                 origin and urlparse(origin).netloc != self.headers.get("Host")):
             return self._json(400, {"error": "JSON from the dashboard origin only"})
         if url.path == "/api/retry-uploads":
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            except Exception:
-                body = {}
-            profile = body.get("pipeline", "main")
+            profile = _parse_pipeline(self)
+            if not profile:
+                return self._json(400, {"error": "invalid pipeline"})
+            if status.read().get("stage", "idle") != "idle":
+                return self._json(409, {"ok": False, "error": "Pipeline is currently busy"})
             from . import pipeline
             res = pipeline.retry_unuploaded(profile=profile)
             return self._json(200, {"ok": True, "retried": res})
         if url.path == "/api/trigger":
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            except Exception:
-                body = {}
-            profile = body.get("pipeline", "main")
-            cur_stage = status.read().get("stage", "idle")
-            if cur_stage != "idle":
-                return self._json(409, {"ok": False, "error": f"Pipeline is currently busy ({cur_stage})"})
-            threading.Thread(target=_async_trigger, args=(profile,), daemon=True).start()
+            global _ACTIVE_TRIGGER
+            profile = _parse_pipeline(self)
+            if not profile:
+                return self._json(400, {"error": "invalid pipeline"})
+            with _TRIGGER_LOCK:
+                cur_stage = status.read().get("stage", "idle")
+                if cur_stage != "idle" or (_ACTIVE_TRIGGER is not None and _ACTIVE_TRIGGER.is_alive()):
+                    return self._json(409, {"ok": False, "error": f"Pipeline is currently busy ({cur_stage})"})
+                t = threading.Thread(target=_async_trigger, args=(profile,), daemon=True)
+                _ACTIVE_TRIGGER = t
+                t.start()
+            t.join(0.05)
             return self._json(200, {"ok": True, "message": f"{profile.capitalize()} pipeline run started"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

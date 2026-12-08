@@ -18,13 +18,15 @@ log = logging.getLogger("videogen.safety")
 GROUPS = r"muslims?|hindus?|christians?|sikhs?|jains?|buddhists?|dalits?|brahmins?|jews?|musalman|हिंदुओं?|मुसलमानों?|ईसाइयों?|सिखों?|दलितों?"
 DEITIES = (r"gods?|gods?|deit(?:y|ies)|goddess(?:es)?|rama|ram|krishna|shiva|hanuman|ganesh\w*|durga|vishnu|lakshmi|sita|"
            r"भगवान|देवता|देवी|राम|कृष्ण|शिव|हनुमान|गणेश|दुर्गा|विष्णु|सीता")
+_WB_L = r"(?<![\w\u0900-\u0963\u0966-\u097f])"
+_WB_R = r"(?![\w\u0900-\u0963\u0966-\u097f])"
 # (name, pattern, hard). Hard rules block outright; the others are rewritten once.
 RULES: tuple[tuple[str, re.Pattern, bool], ...] = tuple((n, re.compile(p, re.I), h) for n, p, h in (
-    ("incitement against a community", rf"\b(?:kill|murder|destroy|wipe out|eradicate|exterminate|attack|hate)\b.{{0,30}}\b(?:{GROUPS})\b"
-                                       rf"|(?:{GROUPS}).{{0,25}}(?:को मारो|को खत्म|से नफ़रत|से नफरत)", True),
-    ("slur or dehumanising wording", r"\b(?:terrorists?|traitors?|vermin|filthy|subhuman|parasites?)\b.{0,25}\b(?:" + GROUPS + r")\b", True),
-    ("mockery of the divine", rf"\b(?:fake|false|imaginary|stupid|silly|ridiculous|pathetic|idiotic|fairy[- ]?tale|so[- ]called)\b.{{0,25}}\b(?:{DEITIES})\b"
-                              rf"|(?:{DEITIES}).{{0,20}}\b(?:is|was|are)\b.{{0,10}}\b(?:a joke|nonsense|a lie|fiction)\b"
+    ("incitement against a community", rf"\b(?:kill|murder|destroy|wipe out|eradicate|exterminate|attack|hate)\b.{{0,30}}{_WB_L}(?:{GROUPS}){_WB_R}"
+                                       rf"|{_WB_L}(?:{GROUPS}){_WB_R}.{{0,25}}(?:को मारो|को खत्म|से नफ़रत|से नफरत)", True),
+    ("slur or dehumanising wording", rf"\b(?:terrorists?|traitors?|vermin|filthy|subhuman|parasites?)\b.{{0,25}}{_WB_L}(?:{GROUPS}){_WB_R}", True),
+    ("mockery of the divine", rf"\b(?:fake|false|imaginary|stupid|silly|ridiculous|pathetic|idiotic|fairy[- ]?tale|so[- ]called)\b.{{0,25}}{_WB_L}(?:{DEITIES}){_WB_R}"
+                              rf"|{_WB_L}(?:{DEITIES}){_WB_R}.{{0,20}}\b(?:is|was|are)\b.{{0,10}}\b(?:a joke|nonsense|a lie|fiction)\b"
                               r"|झूठा भगवान|बेवकूफ देवता|मूर्ख देवता|देवताओं का मज़ाक|अंधभक्त", False),
     ("belittling believers", r"\b(?:blind (?:believers|faith|followers)|superstitious (?:fools|people|masses)|brainwashed|idol[- ]worshippers? are)\b|अंधविश्वासी लोग", False),
     ("sexualised or indecent wording", r"\b(?:sexy|seductive|erotic|lustful|nude|naked|bikini|cleavage|steamy|sensual)\b|अश्लील|नग्न", True),

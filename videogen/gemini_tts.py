@@ -23,6 +23,11 @@ log = logging.getLogger("videogen.gemini_tts")
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODELS = ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts", "gemini-3.1-flash-tts-preview")
 DEFAULT_VOICE = "Charon"
+GEMINI_VOICES = {
+    "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Aoede", "Autonoe", "Callirrhoe", "Charon", "Despina",
+    "Enceladus", "Erinome", "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia", "Leda", "Orus", "Puck", "Pulcherrima",
+    "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi",
+}
 DEFAULT_STYLE = "Narrate in Hindi in a calm, warm, reverent storytelling voice at a natural, unhurried pace: "
 _last_call = 0.0
 
@@ -60,12 +65,14 @@ def _error(r: requests.Response) -> tuple[str, float | None]:
     """(message, retry delay in seconds if the server gave one)."""
     try:
         err = r.json()
-        err = err[0] if isinstance(err, list) else err
-        msg = err.get("error", {}).get("message", "")
-        delay = next((d.get("retryDelay") for d in err.get("error", {}).get("details", []) if d.get("retryDelay")), None)
-    except (ValueError, AttributeError):
-        msg, delay = r.text[:200], None
-    return msg, float(delay.rstrip("s")) if delay else None
+        err = (err[0] if err else {}) if isinstance(err, list) else err
+        info = err.get("error") or {}
+        msg = info.get("message", "")
+        delay = next((d.get("retryDelay") for d in (info.get("details") or []) if isinstance(d, dict) and d.get("retryDelay")), None)
+        sec = float(str(delay).rstrip("s")) if delay is not None else None
+    except (ValueError, TypeError, AttributeError):
+        msg, sec = r.text[:200], None
+    return msg, sec
 
 
 def _throttle() -> None:
@@ -88,10 +95,21 @@ def synth_line(text: str, voice: str = DEFAULT_VOICE, style: str | None = None) 
     for model in usable_models():
         for attempt in range(3):
             _throttle()
-            r = requests.post(URL.format(model=model), headers={"x-goog-api-key": os.environ["GOOGLE_API_KEY"]}, json=body, timeout=120)
+            try:
+                r = requests.post(URL.format(model=model), headers={"x-goog-api-key": os.environ["GOOGLE_API_KEY"]}, json=body, timeout=120)
+            except requests.RequestException as e:
+                last = f"{model}: {e}"
+                if attempt < 2:
+                    time.sleep(min(2 * (attempt + 1), 10))
+                    continue
+                break
             if r.status_code == 200:
-                parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
-                if parts and "inlineData" in parts[0]:
+                try:
+                    cands = r.json().get("candidates") or []
+                    parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+                except (ValueError, AttributeError, TypeError):
+                    parts = []
+                if parts and isinstance(parts[0], dict) and "inlineData" in parts[0]:
                     return decode(parts[0]["inlineData"])
                 last = f"{model}: no audio in reply"
                 break
@@ -111,7 +129,7 @@ def synth_line(text: str, voice: str = DEFAULT_VOICE, style: str | None = None) 
 def synthesize(texts: list[str], voice: str, out_dir: Path, tail: float = 0.28, style: str | None = None) -> list[Path]:
     """One padded 24 kHz mono WAV per text, like longform.voice.synthesize."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    voice = voice if voice and voice[0].isupper() else os.getenv("GEMINI_TTS_VOICE", DEFAULT_VOICE)
+    voice = voice if voice in GEMINI_VOICES else (os.getenv("GEMINI_TTS_VOICE") or DEFAULT_VOICE)
     log.info("synthesizing %d lines with Gemini TTS voice %s", len(texts), voice)
     padded = []
     for i, text in enumerate(texts):

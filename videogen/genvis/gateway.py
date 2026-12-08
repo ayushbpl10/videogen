@@ -13,21 +13,32 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .. import characters, imgcheck
-from . import ProviderExhausted, cloudflare
+from . import ProviderExhausted, cloudflare, nereo
 
 log = logging.getLogger("videogen.genvis.gateway")
 
 
-def fit_size(size: str, max_side: int | None = None) -> tuple[int, int]:
+def fit_size(size: str | None, max_side: int | None = None) -> tuple[int, int]:
     """'1024x1536' -> keep the aspect ratio but cap the long side (neurons scale with area); multiples of 64."""
     max_side = max_side or int(os.getenv("CF_MAX_SIDE", "1152"))
     try:
-        w, h = (int(x) for x in size.lower().split("x"))
+        w, h = (int(x) for x in str(size or "").lower().split("x"))
     except ValueError:
+        w, h = 1024, 1024
+    if w <= 0 or h <= 0:
         w, h = 1024, 1024
     scale = min(1.0, max_side / max(w, h))
     snap = lambda v: max(512, round(v * scale / 64) * 64)  # noqa: E731
     return snap(w), snap(h)
+
+
+def _generate_sync(prompt: str, w: int, h: int) -> bytes:
+    try:
+        return cloudflare.generate(prompt, w, h)
+    except ProviderExhausted:
+        if nereo.configured():
+            return nereo.generate(prompt, w, h)
+        raise
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -51,7 +62,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             w, h = fit_size(req.get("size", "1024x1024"))
-            png = imgcheck.guarded(lambda p: cloudflare.generate(p, w, h), characters.enrich_prompt(req["prompt"]), req["prompt"])
+            png = imgcheck.guarded(lambda p: _generate_sync(p, w, h), characters.enrich_prompt(req["prompt"]), req["prompt"])
             self._send(200, {"created": 0, "data": [{"b64_json": base64.b64encode(png).decode()}]})
         except ProviderExhausted as e:
             self._send(429, {"error": {"message": str(e), "type": "insufficient_quota", "code": "insufficient_quota"}})

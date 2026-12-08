@@ -196,5 +196,6 @@ def render(script: Script, texts_audio: list[Path], footage: Footage, work: Path
             chapters.append((t, s.chapter))
         t += s.duration
     first_line = next((s for s in segments if s.text), None)
-    thumb_frame = cards.extract_frame(first_line.video, work / "thumb_frame.png", 1.0) if first_line else None
+    thumb_at = min(1.0, max(0.0, first_line.duration * 0.5)) if first_line else 1.0
+    thumb_frame = cards.extract_frame(first_line.video, work / "thumb_frame.png", thumb_at) if first_line else None
     return Result(final, write_srt(segments, work / "captions.srt"), chapters, total, thumb_frame)

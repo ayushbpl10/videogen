@@ -143,7 +143,7 @@ def _tts(language: str, texts: list[str], voice: str, out_dir: Path, kids: bool 
         if not configured():
             continue
         try:
-            return synth(texts, voice, out_dir), name
+            return synth(texts, voice, out_dir / name), name
         except Exception as e:
             log.warning("%s narration failed (%s); trying the next provider", name, e)
             last = e
@@ -196,7 +196,8 @@ def render_video(lines: list[Line], audio: list[Path], images: list[Path], mood:
     else:
         args = ["-i", str(video_only), "-i", str(voice_wav), "-filter_complex", f"[0:v]{sub}[v];[1:a]{lf_render.VOICE_EQ},loudnorm=I=-16:TP=-1.5:LRA=11[a]"]
         maps = ["-map", "[v]", "-map", "[a]"]
-    lf_render._ff(*args, *maps, "-t", f"{total:.3f}", *lf_render._encode_args(), "-c:a", "aac", "-b:a", "192k",
+    enc = [a for a in lf_render._encode_args() if a != "-an"]
+    lf_render._ff(*args, *maps, "-t", f"{total:.3f}", *enc, "-c:a", "aac", "-b:a", "192k",
                   "-movflags", "+faststart", str(final))
     return final, voice_wav, total
 

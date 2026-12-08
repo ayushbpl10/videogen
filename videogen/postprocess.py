@@ -22,7 +22,7 @@ def _have_ffmpeg() -> bool:
 def probe(video: Path) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(video)],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     ).stdout
     data = json.loads(out)
     v = next(s for s in data["streams"] if s["codec_type"] == "video")
@@ -41,7 +41,7 @@ def leading_silence(audio: Path, noise_db: int = -35, window: float = 3.0) -> fl
     proc = subprocess.run(
         ["ffmpeg", "-hide_banner", "-t", str(window), "-i", str(audio),
          "-af", f"silencedetect=n={noise_db}dB:d=0.1", "-f", "null", "-"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", proc.stderr)]
     ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", proc.stderr)]

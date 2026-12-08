@@ -13,7 +13,7 @@ def slug(text: str) -> str:
 
 
 def inline(text: str) -> str:
-    text = html.escape(text, quote=False)
+    text = html.escape(text.replace("\x00", ""), quote=False)
     codes: list[str] = []
 
     def stash(m: re.Match) -> str:

@@ -20,13 +20,14 @@ def load_dotenv() -> None:
     path = os.getenv("ENV_FILE")
     if not path or not os.path.exists(path):
         return
-    for line in open(path, encoding="utf-8-sig"):
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            v = v.strip().strip('"').strip("'")
-            if v:
-                os.environ.setdefault(k.strip(), v)
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                v = v.strip().strip('"').strip("'")
+                if v:
+                    os.environ.setdefault(k.strip(), v)
 
 
 def _topics_file(profile: str = "main") -> str:
@@ -49,6 +50,7 @@ def _topics_file(profile: str = "main") -> str:
 
 
 def _run_with_retries(profile: str = "main") -> None:
+    settings.apply()
     retries, delay = int(os.getenv("MAX_RETRIES", "2")), int(os.getenv("RETRY_DELAY_MINUTES", "30"))
     if not pipeline.due(profile=profile):
         log.info("skipping today: %s videos are made every few days (RUN_EVERY_DAYS)", profile)

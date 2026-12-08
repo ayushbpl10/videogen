@@ -79,7 +79,12 @@ def generate_clip(prompt: str, image: Path | bytes | None = None, duration: int 
             if not event_id:
                 raise RuntimeError("no event_id returned from ZeroGPU Space")
     except HTTPError as e:
-        if e.code in (402, 429) or "quota" in str(e).lower():
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="replace") if getattr(e, "fp", None) else ""
+        except Exception:
+            pass
+        if e.code in (402, 429) or "quota" in f"{e} {err_body}".lower():
             usage.mark_exhausted(NAME, "day")
             raise ProviderExhausted(NAME, f"Hugging Face ZeroGPU quota exhausted ({e})")
         raise RuntimeError(f"Hugging Face ZeroGPU HTTP {e.code}: {e.reason}")
@@ -93,9 +98,17 @@ def generate_clip(prompt: str, image: Path | bytes | None = None, duration: int 
             poll_req = Request(status_url, headers=_auth_headers())
             with urlopen(poll_req, timeout=20) as r:
                 raw_text = r.read().decode("utf-8", errors="replace")
+                event_name = ""
                 for line in raw_text.splitlines():
-                    if line.startswith("data:"):
+                    if line.startswith("event:"):
+                        event_name = line.removeprefix("event:").strip()
+                    elif line.startswith("data:"):
                         payload = line.removeprefix("data:").strip()
+                        if event_name == "error":
+                            if "quota" in payload.lower():
+                                usage.mark_exhausted(NAME, "day")
+                                raise ProviderExhausted(NAME, f"ZeroGPU quota exhausted ({payload[:160]})")
+                            raise RuntimeError(f"ZeroGPU error: {payload[:200]}")
                         if not payload or payload == "null":
                             continue
                         parsed = json.loads(payload)
@@ -112,6 +125,8 @@ def generate_clip(prompt: str, image: Path | bytes | None = None, duration: int 
             if e.code in (402, 429):
                 usage.mark_exhausted(NAME, "day")
                 raise ProviderExhausted(NAME, "ZeroGPU quota exhausted during generation")
+            continue
+        except (OSError, TimeoutError):
             continue
 
     raise RuntimeError(f"Hugging Face ZeroGPU timed out after {timeout_sec}s")

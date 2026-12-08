@@ -25,7 +25,11 @@ def captions_enabled() -> bool:
     return os.getenv("YOUTUBE_CAPTIONS", "false").lower() in ("1", "true", "yes")
 
 
-SCOPES = BASE_SCOPES + ([CAPTION_SCOPE] if captions_enabled() else [])
+def scopes() -> list[str]:
+    return BASE_SCOPES + ([CAPTION_SCOPE] if captions_enabled() else [])
+
+
+SCOPES = scopes()
 
 
 def _key(name: str, profile: str = "") -> str:
@@ -44,7 +48,7 @@ def _creds(profile: str = "") -> Credentials:
         token_uri=TOKEN_URI,
         client_id=os.environ[_key("CLIENT_ID", profile)],
         client_secret=os.environ[_key("CLIENT_SECRET", profile)],
-        scopes=SCOPES,
+        scopes=scopes(),
     )
 
 
@@ -57,11 +61,11 @@ def check(profile: str = "") -> str:
     return resp["items"][0]["snippet"]["title"]
 
 
-def metrics(video_id: str, since: date) -> dict:
+def metrics(video_id: str, since: date, profile: str = "") -> dict:
     """YouTube Analytics (retention, engaged views, shares). Falls back to Data API public counters if the
     Analytics API is not enabled for the project. 'Stayed to watch' is not exposed by the API."""
     try:
-        svc = build("youtubeAnalytics", "v2", credentials=_creds(), cache_discovery=False)
+        svc = build("youtubeAnalytics", "v2", credentials=_creds(profile), cache_discovery=False)
         cols = "views,engagedViews,averageViewDuration,averageViewPercentage,shares,likes,comments,subscribersGained"
         resp = svc.reports().query(ids="channel==MINE", startDate=since.isoformat(), endDate=date.today().isoformat(),
                                    metrics=cols, filters=f"video=={video_id}").execute()
@@ -69,7 +73,7 @@ def metrics(video_id: str, since: date) -> dict:
         return dict(zip(cols.split(","), row))
     except Exception as e:
         log.warning("YouTube Analytics API unavailable (%s); using public counters", e)
-        item = _service().videos().list(part="statistics", id=video_id).execute()["items"][0]["statistics"]
+        item = _service(profile).videos().list(part="statistics", id=video_id).execute()["items"][0]["statistics"]
         return {"views": int(item.get("viewCount", 0)), "likes": int(item.get("likeCount", 0)),
                 "comments": int(item.get("commentCount", 0))}
 
@@ -140,7 +144,7 @@ def authorize() -> None:
         "token_uri": TOKEN_URI,
         "redirect_uris": ["http://localhost"],
     }}
-    flow = InstalledAppFlow.from_client_config(cfg, SCOPES)
+    flow = InstalledAppFlow.from_client_config(cfg, scopes())
     creds = flow.run_local_server(host="localhost", bind_addr="0.0.0.0", port=8080, open_browser=False,
                                   access_type="offline", prompt="consent",
                                   authorization_prompt_message="Open this URL in your browser:\n{url}\n")
@@ -156,7 +160,7 @@ def auth_url(profile: str) -> str:
     browser lands on a page that fails to load; copy that page's address and pass it to `exchange_code`."""
     return AUTH_URI + "?" + urlencode({
         "client_id": os.environ[_key("CLIENT_ID", profile)], "redirect_uri": REDIRECT, "response_type": "code",
-        "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent"})
+        "scope": " ".join(scopes()), "access_type": "offline", "prompt": "consent"})
 
 
 def exchange_code(profile: str, code_or_url: str) -> str:

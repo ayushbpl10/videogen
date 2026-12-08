@@ -115,9 +115,11 @@ def build_job(
     cat = cfg["categories"].get(category, {})
     entry = _normalize_entry(entry)
     merged = dict(BUILTIN_DEFAULTS)
-    for layer in (cfg.get("defaults", {}), {k: v for k, v in cat.items() if k != "topics"}, entry):
-        merged.update({k: v for k, v in layer.items() if v is not None})
-    merged.update({k: v for k, v in (overrides or {}).items() if v is not None})
+    for layer in (cfg.get("defaults", {}), {k: v for k, v in cat.items() if k != "topics"}, entry, overrides or {}):
+        clean = {k: v for k, v in layer.items() if v is not None}
+        if "languages" in clean and "language" not in clean:
+            merged.pop("language", None)
+        merged.update(clean)
     for key in ROTATABLE:
         if isinstance(merged[key], list):
             opts = merged[key]
@@ -188,7 +190,7 @@ def pick_next(cfg: dict[str, Any], state: State, category: str | None = None) ->
         raise KeyError(f"unknown category {category!r}; available: {names}")
     entries = cfg["categories"][category]["topics"]
     used = state.data["used"].get(category, [])
-    unused = [e for e in entries if _normalize_entry(e)["topic"] not in used]
+    unused = [e for e in entries if _normalize_entry(e)["topic"].strip() not in used]
     if not unused:
         state.data["used"][category] = []
         unused = entries
