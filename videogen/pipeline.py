@@ -101,7 +101,15 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
         if target in pending["done"]:
             continue
         mod = UPLOADERS[target]
-        profile = pending.get("opts", {}).get(target, {}).get("profile", "")
+        job_kind = pending.get("job", {}).get("kind", "main")
+        if target == "youtube":
+            profile = "cartoon" if job_kind == "cartoon" else ""
+            made_for_kids = bool(pending.get("job", {}).get("made_for_kids", False)) if job_kind == "cartoon" else False
+            pending.setdefault("opts", {}).setdefault("youtube", {})
+            pending["opts"]["youtube"]["profile"] = profile
+            pending["opts"]["youtube"]["made_for_kids"] = made_for_kids
+        else:
+            profile = pending.get("opts", {}).get(target, {}).get("profile", "")
         if not (mod.configured(profile) if profile else mod.configured()):
             log.error("%s requested but credentials are not set; skipping", target)
             pending["done"][target] = "SKIPPED:not-configured"
@@ -156,7 +164,7 @@ def _produce(job: Job, runs: Path):
 
         lr = longform.generate_long(job, runs)
         video, meta, hook, duration = lr.video, lr.meta, lr.meta.title, lr.duration
-        opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt)}}
+        opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt), **channel_opts(job)}}
         queue_after = [{"category": job.category, "entry": e} for e in lr.shorts]
         style = {"voice": job.voice, "format": "long"}
     else:
