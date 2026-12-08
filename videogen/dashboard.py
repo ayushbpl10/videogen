@@ -733,12 +733,21 @@ class Handler(BaseHTTPRequestHandler):
         ok, _ = _authorized(self, self.token, parse_qs(url.query))
         if not ok:
             return self._json(401, {"error": "unauthorized"})
-        if url.path not in ("/api/settings", "/api/trigger"):
+        if url.path not in ("/api/settings", "/api/trigger", "/api/retry-uploads"):
             return self._json(404, {"error": "not found"})
         origin = self.headers.get("Origin")
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json" or (
                 origin and urlparse(origin).netloc != self.headers.get("Host")):
             return self._json(400, {"error": "JSON from the dashboard origin only"})
+        if url.path == "/api/retry-uploads":
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            except Exception:
+                body = {}
+            profile = body.get("pipeline", "main")
+            from . import pipeline
+            res = pipeline.retry_unuploaded(profile=profile)
+            return self._json(200, {"ok": True, "retried": res})
         if url.path == "/api/trigger":
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

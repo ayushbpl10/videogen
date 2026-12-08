@@ -53,6 +53,7 @@ def _run_with_retries(profile: str = "main") -> None:
     if not pipeline.due(profile=profile):
         log.info("skipping today: %s videos are made every few days (RUN_EVERY_DAYS)", profile)
         return
+    pipeline.retry_unuploaded(profile=profile)
     run_until_exhausted = os.getenv("RUN_UNTIL_EXHAUSTED", "true").lower() in ("1", "true", "yes")
     topics_path = _topics_file(profile)
 
@@ -181,6 +182,17 @@ def cmd_failures(a: argparse.Namespace) -> None:
     print("\nRun `videogen failures <id>` for full diagnosis report.")
 
 
+def cmd_retry_uploads(a: argparse.Namespace) -> None:
+    profile = getattr(a, "pipeline", "main")
+    res = pipeline.retry_unuploaded(profile=profile)
+    if not res:
+        print(f"No pending or failed uploads found for {profile}.")
+        return
+    print(f"Retried {len(res)} upload(s) for {profile}:")
+    for folder, vid in res.items():
+        print(f"  - {folder}: https://youtu.be/{vid}")
+
+
 def cmd_stats(_: argparse.Namespace) -> None:
     n = pipeline.collect_metrics()
     print(f"collected metrics for {n} video(s)\n")
@@ -263,6 +275,9 @@ def main() -> None:
     f_p.add_argument("id", nargs="?", help="failure ID or filename to inspect in full")
     f_p.add_argument("--limit", type=int, default=20, help="how many recent failures to list (default 20)")
     f_p.set_defaults(fn=cmd_failures)
+    ru = sub.add_parser("retry-uploads", help="retry all unuploaded or failed videos in library")
+    ru.add_argument("--pipeline", choices=["main", "cartoon"], default="main")
+    ru.set_defaults(fn=cmd_retry_uploads)
     sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     au = sub.add_parser("auth-youtube", help="one-time OAuth to get a YouTube refresh token")

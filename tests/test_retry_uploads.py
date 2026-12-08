@@ -1,0 +1,137 @@
+"""Unit tests for retrying unuploaded or failed videos in library."""
+import argparse
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+import requests
+
+from videogen import cli, dashboard, pipeline
+from videogen.metadata import Metadata
+from videogen.topics import State
+
+
+def test_retry_unuploaded_nonexistent_lib(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "nonexistent"))
+    assert pipeline.retry_unuploaded() == {}
+
+
+def test_retry_unuploaded_scans_and_uploads(tmp_path, monkeypatch):
+    lib = tmp_path / "data" / "library"
+    lib.mkdir(parents=True)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+
+    # Folder 1: held directory (ignored)
+    (lib / "held").mkdir()
+
+    # Folder 2: no meta.json (ignored)
+    (lib / "folder_no_meta").mkdir()
+
+    # Folder 3: corrupt meta.json (ignored)
+    f3 = lib / "f3"
+    f3.mkdir()
+    (f3 / "meta.json").write_text("{corrupt json", encoding="utf-8")
+
+    # Folder 4: already uploaded (ignored)
+    f4 = lib / "f4"
+    f4.mkdir()
+    (f4 / "meta.json").write_text(json.dumps({"uploaded": {"youtube": "EXISTING_ID"}}), encoding="utf-8")
+
+    # Folder 4b: currently pending archive (ignored)
+    f_pend = lib / "f_pend"
+    f_pend.mkdir()
+    (f_pend / "meta.json").write_text(json.dumps({"uploaded": {}}), encoding="utf-8")
+    st = State(tmp_path / "data" / "state.json")
+    st.data["pending"] = {"archive": str(f_pend)}
+    st.save()
+
+    # Folder 5: cartoon video when profile="main" (ignored)
+    f5 = lib / "f5"
+    f5.mkdir()
+    (f5 / "meta.json").write_text(json.dumps({"kind": "cartoon", "uploaded": {}}), encoding="utf-8")
+
+    # Folder 6: main video with no video file (ignored)
+    f6 = lib / "f6"
+    f6.mkdir()
+    (f6 / "meta.json").write_text(json.dumps({"kind": "main", "uploaded": {}}), encoding="utf-8")
+
+    # Folder 7: valid main video needing upload
+    f7 = lib / "f7"
+    f7.mkdir()
+    (f7 / "short.mp4").write_bytes(b"vid")
+    (f7 / "thumbnail.jpg").write_bytes(b"thumb")
+    (f7 / "captions.srt").write_bytes(b"srt")
+    (f7 / "meta.json").write_text(json.dumps({
+        "topic": "T7", "title": "अषोक वाटिका", "description": "D7", "kind": "main", "format": "short", "uploaded": {}
+    }), encoding="utf-8")
+
+    uploaded = []
+    class FakeYT:
+        def configured(self, profile=""): return True
+        def upload(self, video, meta, **opts):
+            uploaded.append((video.name, meta.title, opts))
+            return "NEW_YT_ID"
+
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", FakeYT())
+
+    res = pipeline.retry_unuploaded("main")
+    assert res == {"f7": "NEW_YT_ID"}
+    assert len(uploaded) == 1
+    assert uploaded[0][0] == "short.mp4" and "अशोक" in uploaded[0][1]  # proofread
+    assert uploaded[0][2]["thumbnail"] is not None and uploaded[0][2]["captions"] is not None
+
+    # meta.json updated
+    m_after = json.loads((f7 / "meta.json").read_text(encoding="utf-8"))
+    assert m_after["uploaded"]["youtube"] == "NEW_YT_ID"
+
+
+def test_retry_unuploaded_handles_unconfigured_channel_and_upload_error(tmp_path, monkeypatch):
+    lib = tmp_path / "data" / "library"
+    lib.mkdir(parents=True)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+
+    f = lib / "f"
+    f.mkdir()
+    (f / "short.mp4").write_bytes(b"vid")
+    (f / "meta.json").write_text(json.dumps({"title": "T", "uploaded": {}}), encoding="utf-8")
+
+    # Unconfigured channel
+    class UnconfYT:
+        def configured(self, profile=""): return False
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", UnconfYT())
+    assert pipeline.retry_unuploaded("main") == {}
+
+    # Upload error handled
+    class FailYT:
+        def configured(self, profile=""): return True
+        def upload(self, *a, **k): raise RuntimeError("upload error")
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", FailYT())
+    assert pipeline.retry_unuploaded("main") == {}
+
+
+def test_cmd_retry_uploads_cli(tmp_path, monkeypatch, capsys):
+    # None found
+    monkeypatch.setattr(pipeline, "retry_unuploaded", lambda profile="main": {})
+    cli.cmd_retry_uploads(argparse.Namespace(pipeline="main"))
+    assert "No pending or failed uploads found" in capsys.readouterr().out
+
+    # Retried
+    monkeypatch.setattr(pipeline, "retry_unuploaded", lambda profile="main": {"f1": "VID1"})
+    cli.cmd_retry_uploads(argparse.Namespace(pipeline="main"))
+    out = capsys.readouterr().out
+    assert "Retried 1 upload(s)" in out and "https://youtu.be/VID1" in out
+
+
+def test_dashboard_api_retry_uploads(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    srv = dashboard.start("127.0.0.1", 0)
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        r = requests.post(base + "/api/retry-uploads", json={"pipeline": "main"}, timeout=5)
+        assert r.status_code == 200 and r.json()["ok"] is True
+        r2 = requests.post(base + "/api/retry-uploads", data=b"{broken", headers={"Content-Type": "application/json"}, timeout=5)
+        assert r2.status_code == 200 and r2.json()["ok"] is True
+    finally:
+        srv.shutdown()

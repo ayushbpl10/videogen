@@ -52,14 +52,17 @@ def test_chain_has_quota_across_providers(monkeypatch):
 
 
 def test_pipeline_videos_today_and_has_quota(tmp_path, monkeypatch):
+    import time
+    today = time.strftime("%Y-%m-%d")
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     st = State(tmp_path / "state.json")
-    st.add_history({"created": "2026-12-07T08:00:00"})
-    st.add_history({"created": "2026-12-07T08:30:00"})
-    st.add_history({"created": "2026-12-06T08:00:00"})
+    st.add_history({"created": f"{today}T08:00:00"})
+    st.add_history({"created": f"{today}T08:30:00"})
+    st.add_history({"created": "2026-12-01T08:00:00"})
     st.save()
-    assert pipeline.videos_today("main", "2026-12-07") == 2
-    assert pipeline.videos_today("main", "2026-12-06") == 1
+    assert pipeline.videos_today("main") == 2
+    assert pipeline.videos_today("main", today) == 2
+    assert pipeline.videos_today("main", "2026-12-01") == 1
 
     monkeypatch.setenv("MAX_VIDEOS_PER_DAY", "2")
     assert not pipeline.has_quota("main")  # reached ceiling

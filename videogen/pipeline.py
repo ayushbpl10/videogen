@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import analytics, elevenlabs_tts, events, failures, generate, metadata, postprocess, safety, settings, status
+from . import analytics, characters, elevenlabs_tts, events, failures, generate, metadata, postprocess, safety, settings, status
 from .genvis import ProviderExhausted
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
@@ -285,6 +285,91 @@ def release(name: str) -> dict[str, Any]:
         return {"folder": str(dest), "done": pending["done"]}
 
 
+def retry_unuploaded(profile: str = "main") -> dict[str, str]:
+    """Scan DATA_DIR/library and retry uploading any videos that have missing or failed YouTube uploads."""
+    lib = data_dir() / "library"
+    if not lib.exists():
+        return {}
+    results = {}
+    st = State(state_path(profile))
+    for folder in sorted(lib.iterdir(), key=lambda p: p.name):
+        if not folder.is_dir() or folder.name == "held":
+            continue
+        meta_path = folder / "meta.json"
+        if not meta_path.exists():
+            continue
+        try:
+            m = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+
+        kind = m.get("kind", "main")
+        if (profile == "cartoon" and kind != "cartoon") or (profile == "main" and kind == "cartoon"):
+            continue
+
+        if st.data.get("pending"):
+            pend_archive = st.data["pending"].get("archive")
+            if pend_archive and Path(pend_archive).name == folder.name:
+                continue
+
+        uploaded = m.get("uploaded", {})
+        yt_id = uploaded.get("youtube")
+        if yt_id and not str(yt_id).startswith("FAILED") and not str(yt_id).startswith("SKIPPED"):
+            continue
+
+        v = folder / ("long.mp4" if m.get("format") == "long" else "short.mp4")
+        if not v.exists():
+            v = folder / "short.mp4" if (folder / "short.mp4").exists() else folder / "long.mp4"
+            if not v.exists():
+                continue
+
+        allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
+        safe_meta = {k: val for k, val in m.items() if k in allowed}
+        safe_meta.setdefault("title", folder.name)
+        safe_meta.setdefault("description", "")
+        meta_obj = metadata.Metadata(**safe_meta)
+        meta_obj.title = characters.proofread_devanagari(meta_obj.title)
+        meta_obj.description = characters.proofread_devanagari(meta_obj.description)
+
+        mod = UPLOADERS["youtube"]
+        if not (mod.configured(profile) if profile != "main" else mod.configured()):
+            log.warning("cannot retry %s: youtube %s channel not configured", folder.name, profile)
+            continue
+
+        thumb = folder / "thumbnail.jpg"
+        captions = folder / "captions.srt"
+        opts = {
+            "shorts": m.get("format") != "long",
+            "thumbnail": str(thumb) if thumb.exists() else None,
+            "captions": str(captions) if captions.exists() else None,
+            **channel_opts(m),
+        }
+        status.set_stage("uploading", target="youtube")
+        try:
+            vid = mod.upload(v, meta_obj, **opts)
+            uploaded["youtube"] = vid
+            m["uploaded"] = uploaded
+            meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+            events.emit("upload_ok", target="youtube", id=vid, title=meta_obj.title)
+            results[folder.name] = vid
+            log.info("retried upload succeeded for %s: https://youtu.be/%s", folder.name, vid)
+            st.add_history({
+                "created": m.get("created", time.strftime("%Y-%m-%dT%H:%M:%S")),
+                "video": str(v),
+                "done": uploaded,
+                "topic": m.get("topic", folder.name),
+                "category": m.get("category", "unknown"),
+            })
+            st.save()
+        except Exception as e:
+            log.exception("retry upload failed for %s", folder.name)
+            events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
+            failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
+                                    topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
+    status.idle()
+    return results
+
+
 def _run_once(
     topics_file: str,
     category: str | None = None,
@@ -302,6 +387,8 @@ def _run_once(
     if pending and not manual and upload:
         log.info("resuming uploads for pending video: %s", pending["job"]["topic"])
     else:
+        if upload and not manual:
+            retry_unuploaded(profile)
         queued = None
         if topic:
             category = category or "custom"
