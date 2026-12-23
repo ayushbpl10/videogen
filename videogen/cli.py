@@ -214,14 +214,16 @@ def cmd_dashboard(_: argparse.Namespace) -> None:
 
 
 def cmd_auth(a: argparse.Namespace) -> None:
-    if not a.profile:
+    if not a.profile and not a.code:
         return youtube.authorize()
+    prof = "" if a.profile in (None, "main") else a.profile
     if a.code:
-        print(f"Add this to your .env:\n{a.profile.upper()}_YOUTUBE_REFRESH_TOKEN={youtube.exchange_code(a.profile, a.code)}")
+        key = f"{prof.upper()}_YOUTUBE_REFRESH_TOKEN" if prof else "YOUTUBE_REFRESH_TOKEN"
+        print(f"Add this to your .env:\n{key}={youtube.exchange_code(prof, a.code)}")
     else:
         print("Open this URL signed in as the owner of the channel, approve, then copy the ADDRESS of the page that fails to "
               f"load (http://localhost/?code=...) and run:\n  videogen auth-youtube --profile {a.profile} --code \"<address>\"\n\n"
-              + youtube.auth_url(a.profile))
+              + youtube.auth_url(prof))
 
 
 def cmd_check(_: argparse.Namespace) -> None:
@@ -283,7 +285,7 @@ def main() -> None:
     sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     au = sub.add_parser("auth-youtube", help="one-time OAuth to get a YouTube refresh token")
-    au.add_argument("--profile", choices=["cartoon"], help="authorise the cartoon channel (prints a URL; then re-run with --code)")
+    au.add_argument("--profile", choices=["main", "cartoon"], help="authorise a channel (prints a URL; then re-run with --code)")
     au.add_argument("--code", help="the http://localhost/?code=... address (or the code) you were redirected to")
     au.set_defaults(fn=cmd_auth)
     a = p.parse_args()

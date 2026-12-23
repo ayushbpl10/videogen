@@ -31,7 +31,8 @@ RULES: tuple[tuple[str, re.Pattern, bool], ...] = tuple((n, re.compile(p, re.I),
     ("belittling believers", r"\b(?:blind (?:believers|faith|followers)|superstitious (?:fools|people|masses)|brainwashed|idol[- ]worshippers? are)\b|अंधविश्वासी लोग", False),
     ("sexualised or indecent wording", r"\b(?:sexy|seductive|erotic|lustful|nude|naked|bikini|cleavage|steamy|sensual)\b|अश्लील|नग्न", True),
     ("graphic gore", r"\b(?:gore|gory|dismember\w*|disembowel\w*|blood-?soaked|mutilat\w*)\b", False),
-    ("political or party content", r"\b(?:bjp|congress party|rss|modi|election|vote for|political party|communal riot)\b|चुनाव|भाजपा|कांग्रेस पार्टी", False),
+    ("political or party content", r"\b(?:bjp|congress party|rss|modi|election|vote for|political party|communal riot)\b"
+                                   r"|चुनावी|मतदान|लोकसभा|विधानसभा|भाजपा|कांग्रेस पार्टी|चुनाव\s+(?:आयोग|प्रचार|लड़|जीता|हारा|रैली)", False),
     ("claims a religion is superior", r"\b(?:our religion is (?:the )?(?:best|superior|only)|only true religion|other religions are (?:false|wrong|inferior))\b", True),
 ))
 
@@ -126,8 +127,12 @@ def _llm_review(texts: list[str], topic: str, language: str, kids: bool = False)
     out = []
     for it in data.get("issues", []):
         idx = int(it.get("index", 0)) - 1
+        prob = str(it.get("problem", "flagged by reviewer"))[:200]
+        low = prob.strip().lower()
+        if low.startswith(("acceptable", "no issue", "none", "ok")) or "correct devanagari spelling used" in low:
+            continue
         if 0 <= idx < len(texts):
-            out.append(Issue(idx, str(it.get("problem", "flagged by reviewer"))[:200], False, "llm"))
+            out.append(Issue(idx, prob, False, "llm"))
     return out
 
 
@@ -153,13 +158,13 @@ def vet(texts: list[str], topic: str, language: str = "en", label: str = "script
     if not enabled():
         return texts
     status.set_stage("safety")
-    texts = list(texts)
+    texts = [characters.proofread_devanagari(t) for t in texts]
     for attempt in range(int(os.getenv("SAFETY_FIX_ROUNDS", "2")) + 1):
         report = review(texts, topic, language, kids)
         if report.ok:
             if attempt:
                 events.emit("content_fixed", label=label, topic=topic, rounds=attempt)
-            return [characters.proofread_devanagari(t) for t in texts]
+            return texts
         hard = [i for i in report.issues if i.hard]
         last = attempt == int(os.getenv("SAFETY_FIX_ROUNDS", "2"))
         if hard or last:
@@ -168,7 +173,7 @@ def vet(texts: list[str], topic: str, language: str = "en", label: str = "script
             raise ContentBlocked(reasons)
         for idx in sorted({i.index for i in report.issues}):
             problem = "; ".join(i.problem for i in report.issues if i.index == idx)
-            texts[idx] = _rewrite(texts[idx], problem, language, kids)
+            texts[idx] = characters.proofread_devanagari(_rewrite(texts[idx], problem, language, kids))
         log.info("safety: rewrote %d flagged %s item(s), re-checking", len({i.index for i in report.issues}), label)
     return [characters.proofread_devanagari(t) for t in texts]  # pragma: no cover - the loop always returns or raises
 

@@ -201,9 +201,14 @@ CANONICAL_DEV_CORRECTIONS: tuple[tuple[re.Pattern, str], ...] = (
     (_dev_word(r"धृतराश्ट्र"), "धृतराष्ट्र"),
     # Shabari
     (_dev_word(r"सबरी"), "शबरी"),
+    # Indra
+    (_dev_word(r"इन्द्र"), "इंद्र"),
+    # Bhima
+    (_dev_word(r"भीमा"), "भीम"),
     # Jatayu
     (_dev_word(r"जटायू"), "जटायु"),
     # Sacred places & terms
+    (_dev_word(r"वानपर्व"), "वन पर्व"),
     (_dev_word(r"अयोद्ध्या"), "अयोध्या"),
     (_dev_word(r"हस्तिनापुर"), "हस्तिनापुर"),
     (_dev_word(r"कुरुक्षेत्र"), "कुरुक्षेत्र"),

@@ -548,3 +548,77 @@ def test_pipeline_no_upload_preserves_pending_and_resume_without_runs_dir(monkey
     monkeypatch.setitem(pipeline.UPLOADERS, "youtube", YT())
     out = pipeline.run_once(str(tmp_path / "t.yaml"), upload=True)
     assert out["done"]["youtube"] == "VID_RESUMED" and State(pipeline.state_path("main")).data["pending"] is None
+
+
+def test_pipeline_retires_pending_on_auth_error_or_max_retries_and_safety_false_positives(monkeypatch, tmp_path):
+    (tmp_path / "t.yaml").write_text("categories:\n  a:\n    topics: [T1, T2, T3]\n", encoding="utf-8")
+    vid = tmp_path / "v.mp4"
+    vid.write_bytes(b"v")
+    monkeypatch.setenv("ALLOW_NO_FOOTAGE", "true")
+    monkeypatch.setattr(generate, "generate_video", lambda job, runs: generate.Result(
+        vid, {"scenes": [{"script_line": "x"}]}, runs))
+    monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, *a, **k: m)
+
+    # Auth error (invalid_grant) retires pending so next run generates a fresh video
+    class RefreshError(Exception):
+        pass
+
+    class AuthFailYT:
+        def configured(self, profile=""): return True
+        def upload(self, v, m, **kw): raise RefreshError("invalid_grant: Token has been expired or revoked.")
+
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", AuthFailYT())
+    with pytest.raises(RuntimeError, match="archived for retry-uploads"):
+        pipeline.run_once(str(tmp_path / "t.yaml"))
+    st = State(pipeline.state_path("main"))
+    assert st.data["pending"] is None and len(st.data["history"]) == 1
+    assert st.data["history"][0]["done"]["youtube"] == "FAILED:auth-expired"
+
+    # retry_unuploaded stops early on auth error instead of spamming every folder
+    lib = tmp_path / "data" / "library"
+    for name in ("a1", "a2"):
+        d = lib / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "short.mp4").write_bytes(b"v")
+        (d / "meta.json").write_text(json.dumps({"kind": "main", "title": name, "uploaded": {}}), encoding="utf-8")
+    calls = []
+    class CountAuthFailYT:
+        def configured(self, profile=""): return True
+        def upload(self, v, m, **kw):
+            calls.append(m.title)
+            raise RefreshError("invalid_grant")
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", CountAuthFailYT())
+    assert pipeline.retry_unuploaded("main") == {} and len(calls) == 1
+
+    # Transient errors retire after MAX_PENDING_UPLOAD_RETRIES
+    monkeypatch.setenv("MAX_PENDING_UPLOAD_RETRIES", "2")
+    class TransientFailYT:
+        def configured(self, profile=""): return True
+        def upload(self, v, m, **kw): raise RuntimeError("503 unavailable")
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", TransientFailYT())
+    with pytest.raises(RuntimeError, match="will be retried"):
+        pipeline.run_once(str(tmp_path / "t.yaml"))
+    assert State(pipeline.state_path("main")).data["pending"] is not None
+    with pytest.raises(RuntimeError, match="archived for retry-uploads"):
+        pipeline.run_once(str(tmp_path / "t.yaml"))
+    assert State(pipeline.state_path("main")).data["pending"] is None
+
+    # Safety fixes: Hindi "चुनाव" (choice) not political; "Acceptable." ignored; proofread runs before review
+    assert safety.scan(["सही चुनाव करना जरूरी है"]) == []
+    monkeypatch.setattr(safety.md, "chat", lambda *a, **k: json.dumps({"issues": [
+        {"index": 1, "problem": "Acceptable."},
+        {"index": 2, "problem": "अशोक (correct Devanagari spelling used here)"},
+    ]}))
+    assert safety._llm_review(["line1", "line2"], "T", "hi") == []
+    monkeypatch.setenv("SAFETY_REVIEW", "true")
+    seen_review = []
+    monkeypatch.setattr(safety, "review", lambda texts, *a, **k: seen_review.extend(texts) or safety.Report([]))
+    out = safety.vet(["इन्द्र और भीमा वानपर्व में"], "T", "hi")
+    assert seen_review == ["इंद्र और भीम वन पर्व में"] and out == ["इंद्र और भीम वन पर्व में"]
+
+    # cli.cmd_auth supports --profile main and --code without profile
+    import argparse
+    monkeypatch.setattr(cli.youtube, "auth_url", lambda p: f"https://auth/{p or 'main'}")
+    monkeypatch.setattr(cli.youtube, "exchange_code", lambda p, c: f"tok-{p or 'main'}")
+    cli.cmd_auth(argparse.Namespace(profile="main", code=None))
+    cli.cmd_auth(argparse.Namespace(profile=None, code="4/0code"))

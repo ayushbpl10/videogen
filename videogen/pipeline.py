@@ -92,12 +92,18 @@ def archive(pending: dict[str, Any]) -> Path:
     return dest
 
 
+def _is_auth_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return type(exc).__name__ == "RefreshError" or "invalid_grant" in msg or "token has been expired or revoked" in msg
+
+
 def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
     """Upload to every target not yet done. Returns the list of targets that failed."""
     video = Path(pending["video"])
     allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
     safe_meta = {k: v for k, v in pending["meta"].items() if k in allowed}
     meta = metadata.Metadata(**safe_meta)
+    pending["upload_attempts"] = int(pending.get("upload_attempts", 0)) + 1
     failed = []
     for target in pending["targets"]:
         if target in pending["done"]:
@@ -122,6 +128,8 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             events.emit("upload_ok", target=target, id=pending["done"][target], title=meta.title)
         except Exception as e:
             log.exception("%s upload failed", target)
+            if _is_auth_error(e):
+                pending["auth_error"] = True
             events.emit("upload_failed", target=target, error=str(e)[:300], title=meta.title)
             failures.record_failure("upload_failed", e, stage="upload", target=target,
                                     topic=pending.get("job", {}).get("topic", ""),
@@ -404,12 +412,30 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                     events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
                     failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
                                             topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
+                    if _is_auth_error(e):
+                        log.error("YouTube %s OAuth token expired/revoked; run `videogen auth-youtube%s`",
+                                  profile, f" --profile {profile}" if profile != "main" else "")
+                        break
         finally:
             if prev_stage == "idle":
                 status.idle()
             else:
                 status.set_stage(prev_stage)
         return results
+
+
+def _record_done(pending: dict[str, Any], state: State, upload: bool) -> None:
+    if pending.get("archive"):
+        meta_path = Path(pending["archive"]) / "meta.json"
+        if meta_path.exists():
+            m = json.loads(meta_path.read_text(encoding="utf-8"))
+            m["uploaded"] = pending["done"]
+            meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+    if upload:
+        state.data["pending"] = None
+    state.add_history({k: pending[k] for k in ("created", "video", "done", "style", "hook", "duration")}
+                      | {"topic": pending["job"]["topic"], "category": pending["job"]["category"]})
+    state.save()
 
 
 def _run_once(
@@ -492,6 +518,12 @@ def _run_once(
 
     failed = _upload_all(pending, state) if upload else []
     if failed:
+        max_attempts = int(os.getenv("MAX_PENDING_UPLOAD_RETRIES", "3"))
+        if pending.get("auth_error") or pending.get("upload_attempts", 0) >= max_attempts:
+            for t in failed:
+                pending["done"][t] = "FAILED:auth-expired" if pending.get("auth_error") else "FAILED:upload"
+            _record_done(pending, state, upload)
+            raise RuntimeError(f"uploads failed for: {', '.join(failed)} (archived for retry-uploads)")
         raise RuntimeError(f"uploads failed for: {', '.join(failed)} (will be retried)")
 
     yt_id = pending["done"].get("youtube")
@@ -503,17 +535,7 @@ def _run_once(
     if pending.get("variants"):                  # the same topic in the other language(s), made later today
         state.data["queue"] = pending["variants"] + state.data.get("queue", [])
         log.info("queued %d language variant(s) for today", len(pending["variants"]))
-    if pending.get("archive"):
-        meta_path = Path(pending["archive"]) / "meta.json"
-        if meta_path.exists():
-            m = json.loads(meta_path.read_text(encoding="utf-8"))
-            m["uploaded"] = pending["done"]
-            meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
-    if upload:
-        state.data["pending"] = None
-    state.add_history({k: pending[k] for k in ("created", "video", "done", "style", "hook", "duration")}
-                      | {"topic": pending["job"]["topic"], "category": pending["job"]["category"]})
-    state.save()
+    _record_done(pending, state, upload)
     runs_dir = data_dir() / "runs"
     if runs_dir.exists():
         _cleanup_runs(runs_dir, int(os.getenv("KEEP_RUNS", "7")), None)
