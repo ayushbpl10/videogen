@@ -64,13 +64,13 @@ Check every numbered item below for:
 - sexualised, violent-gory or demeaning treatment of deities or women characters;
 - caste, gender, regional or community stereotypes, comparisons that rank religions, or political content;
 - claims of miracles, cures or guaranteed blessings;
-- spelling of names of deities, characters, places, and sacred terms in Hindi / Devanagari (e.g. अशोक not अषोक, सीता not सिता, राम, लक्ष्मण, कृष्ण, द्रौपदी, भीष्म, हनुमान, चक्रव्यूह): flag any misspelled sacred name so it is corrected.
+- spelling of names of deities, characters, places, and sacred terms in Hindi / Devanagari narration or titles (e.g. अशोक not अषोक, सीता not सिता, राम, लक्ष्मण, कृष्ण, द्रौपदी, भीष्म, हनुमान, चक्रव्यूह): flag any misspelled sacred Devanagari name so it is corrected (ignore harmless English Romanization variants such as Shabri/Shabari inside image descriptions).
 
 Reply with JSON only: {{"issues": [{{"index": <item number>, "problem": "<short reason>"}}]}}. Use an empty list when everything is respectful and accurate.
 
 Items:
 {items}"""
-REWRITE_PROMPT = """Rewrite this {language} text so it is respectful, devotional in tone and faithful to the traditional story. Keep the same meaning, language, length and style; remove anything mocking, sensational, political or disrespectful. Problem to fix: {problem}
+REWRITE_PROMPT = """Rewrite this {language} text (or English visual prompt, keeping its original language) so it is respectful, devotional in tone, accurately spelled, and faithful to the traditional story. Keep the same meaning, language, length and style; remove anything mocking, sensational, political or disrespectful. Problem to fix: {problem}
 Reply with the rewritten text only, no quotes.
 
 Text: {text}"""

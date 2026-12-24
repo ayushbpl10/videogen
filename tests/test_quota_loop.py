@@ -124,6 +124,14 @@ def test_cmd_run_until_exhausted(tmp_path, monkeypatch, capsys):
     cli.cmd_run(a)
     assert "daily quota exhausted" in capsys.readouterr().out
 
+    # held result skips to next topic when until_exhausted=True and quota remains
+    seq = [{"held": ["bad line"], "archive": None, "done": {}}, {"video": "v2.mp4", "archive": "a2", "done": {"youtube": "ID2"}}]
+    q2 = [True, False]
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda f, c, t, o, upload, profile="main": seq.pop(0))
+    monkeypatch.setattr(cli.pipeline, "has_quota", lambda profile="main": q2.pop(0) if q2 else False)
+    cli.cmd_run(a)
+    assert seq == [] and q2 == []
+
 
 def test_nativeshort_images_raises_exhausted_or_uses_text_cards(tmp_path, monkeypatch):
     lines = [Line("text1"), Line("text2")]

@@ -128,7 +128,9 @@ def cmd_run(a: argparse.Namespace) -> None:
                 print(f"review folder: {res['archive']}\nafter checking it, publish with: videogen release <folder name>")
             else:
                 print("held before video rendering; no folder to release")
-            return
+            if not until_exhausted or a.topic or not pipeline.has_quota(profile=profile):
+                return
+            continue
         print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
         if not until_exhausted or a.topic or not pipeline.has_quota(profile=profile):
             break
