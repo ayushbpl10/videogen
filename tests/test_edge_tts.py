@@ -49,6 +49,9 @@ def test_synth_line_missing_library(monkeypatch):
 
 def test_synth_line_success_and_empty(monkeypatch):
     monkeypatch.setenv("EDGE_TTS_ENABLED", "true")
+    monkeypatch.setenv("EDGE_TTS_RETRIES", "2")
+    sleeps = []
+    monkeypatch.setattr(edge_tts_provider.time, "sleep", sleeps.append)
 
     # Mock edge_tts module and Communicate
     mod = types.ModuleType("edge_tts")
@@ -79,6 +82,35 @@ def test_synth_line_success_and_empty(monkeypatch):
     # exception in stream raises
     with pytest.raises(RuntimeError, match="synthesis failed"):
         edge_tts_provider.synth_line("fail", "voice")
+    assert len(sleeps) == 2
+
+
+def test_synth_line_retries_transient_error(monkeypatch):
+    monkeypatch.setenv("EDGE_TTS_ENABLED", "true")
+    monkeypatch.setenv("EDGE_TTS_RETRIES", "3")
+    monkeypatch.setenv("EDGE_TTS_RETRY_DELAY", "0.5")
+    sleeps = []
+    monkeypatch.setattr(edge_tts_provider.time, "sleep", sleeps.append)
+
+    calls = {"n": 0}
+    mod = types.ModuleType("edge_tts")
+
+    class FlakyCommunicate:
+        def __init__(self, text, voice):
+            self.text = text
+
+        async def stream(self):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise ConnectionError("close code 1006")
+            yield {"type": "audio", "data": b"ID3" + b"y" * 250}
+
+    mod.Communicate = FlakyCommunicate
+    monkeypatch.setitem(sys.modules, "edge_tts", mod)
+
+    audio = edge_tts_provider.synth_line("retry me", "hi-IN-MadhurNeural")
+    assert audio.startswith(b"ID3")
+    assert calls["n"] == 3 and sleeps == [0.5, 1.0]
 
 
 def test_synthesize_produces_padded_wavs(monkeypatch, tmp_path):

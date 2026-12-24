@@ -12,6 +12,7 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from .longform import voice as _voice
@@ -56,19 +57,30 @@ def synth_line(text: str, voice: str) -> bytes:
             raise RuntimeError("Edge TTS returned no audio data")
         return val
 
-    try:
-        prev_loop = asyncio.get_event_loop()
-    except RuntimeError:
-        prev_loop = None
-    loop = asyncio.new_event_loop()
-    try:
-        asyncio.set_event_loop(loop)
-        return loop.run_until_complete(_generate())
-    except Exception as e:
-        raise RuntimeError(f"Edge TTS synthesis failed for voice {voice}: {e}") from e
-    finally:
-        asyncio.set_event_loop(prev_loop)
-        loop.close()
+    retries = max(1, int(os.getenv("EDGE_TTS_RETRIES", "5")))
+    delay = max(0.0, float(os.getenv("EDGE_TTS_RETRY_DELAY", "1.0")))
+    last: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            prev_loop = asyncio.get_event_loop()
+        except RuntimeError:
+            prev_loop = None
+        loop = asyncio.new_event_loop()
+        try:
+            asyncio.set_event_loop(loop)
+            return loop.run_until_complete(asyncio.wait_for(_generate(), timeout=30.0))
+        except Exception as e:
+            last = e
+            if attempt < retries:
+                wait = delay * attempt
+                log.warning("Edge TTS attempt %d/%d failed for voice %s (%s); retrying in %.1fs",
+                            attempt, retries, voice, e, wait)
+                if wait > 0:
+                    time.sleep(wait)
+        finally:
+            asyncio.set_event_loop(prev_loop)
+            loop.close()
+    raise RuntimeError(f"Edge TTS synthesis failed for voice {voice}: {last}") from last
 
 
 def synthesize(texts: list[str], voice: str, out_dir: Path, tail: float = 0.28, language: str = "hi") -> list[Path]:
