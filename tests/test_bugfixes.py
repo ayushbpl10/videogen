@@ -643,3 +643,11 @@ def test_pipeline_retires_pending_on_auth_error_or_max_retries_and_safety_false_
     with pytest.raises(PermissionError):
         secure.atomic_write(target, "{}")
     assert not list(tmp_path.glob("*.tmp"))
+
+    # cmd_run prints clear message when held before video rendering (archive=None)
+    monkeypatch.setattr(cli.pipeline, "run_once", lambda *a, **k: {"held": ["script issue"], "archive": None})
+    cli.cmd_run(argparse.Namespace(
+        category=None, topic=None, visuals=None, platform=None, archetype=None, pacing=None, voice=None,
+        no_music=False, upload=None, direction=None, format=None, language=None, no_upload=False,
+        pipeline="main", until_exhausted=False,
+    ))

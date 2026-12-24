@@ -124,7 +124,10 @@ def cmd_run(a: argparse.Namespace) -> None:
             return
         if res.get("held"):
             print("HELD for human review, nothing was uploaded:\n  - " + "\n  - ".join(res["held"]))
-            print(f"review folder: {res.get('archive')}\nafter checking it, publish with: videogen release <folder name>")
+            if res.get("archive"):
+                print(f"review folder: {res['archive']}\nafter checking it, publish with: videogen release <folder name>")
+            else:
+                print("held before video rendering; no folder to release")
             return
         print(f"video: {res['video']}\nsaved: {res.get('archive')}\nuploads: {res['done']}")
         if not until_exhausted or a.topic or not pipeline.has_quota(profile=profile):

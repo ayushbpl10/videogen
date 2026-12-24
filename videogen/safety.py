@@ -60,7 +60,7 @@ REVIEW_PROMPT = """You are a careful reviewer of religious and mythological cont
 
 Check every numbered item below for:
 - disrespect, mockery, sarcasm or casual tone toward deities, sages, scriptures, rituals or believers;
-- statements that distort or contradict the well-known stories without saying "according to ..." (traditions differ; never invent events);
+- statements that clearly contradict core Hindu epic traditions (note: Puranic/Ramayana/Mahabharata episodes vary across regional traditions, so do NOT flag genuine lesser-known canonical episodes such as Jatayu and Sampati flying toward the sun or Karna's Vasavi Shakti);
 - sexualised, violent-gory or demeaning treatment of deities or women characters;
 - caste, gender, regional or community stereotypes, comparisons that rank religions, or political content;
 - claims of miracles, cures or guaranteed blessings;
