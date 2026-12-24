@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import analytics, characters, elevenlabs_tts, events, failures, generate, metadata, postprocess, safety, settings, status, videocheck
-from .genvis import ProviderExhausted
+from .genvis import ProviderExhausted, usage
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
 
@@ -128,7 +128,10 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             events.emit("upload_ok", target=target, id=pending["done"][target], title=meta.title)
         except Exception as e:
             log.exception("%s upload failed", target)
-            if _is_auth_error(e):
+            if isinstance(e, ProviderExhausted):
+                pending["quota_error"] = e.reason or str(e)
+                usage.mark_exhausted(f"{target}:{job_kind}", "day")
+            elif _is_auth_error(e):
                 pending["auth_error"] = True
             events.emit("upload_failed", target=target, error=str(e)[:300], title=meta.title)
             failures.record_failure("upload_failed", e, stage="upload", target=target,
@@ -252,6 +255,9 @@ def has_quota(profile: str = "main") -> bool:
     max_videos = int(os.getenv("MAX_VIDEOS_PER_DAY", "10"))
     if videos_today(profile) >= max_videos:
         log.info("%s has reached daily ceiling of %d videos", profile, max_videos)
+        return False
+    if usage.is_exhausted(f"youtube:{profile}", "day"):
+        log.info("%s YouTube daily upload quota exhausted", profile)
         return False
     from .genvis import chain
     return chain.has_quota()
@@ -415,6 +421,9 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                     events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
                     failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
                                             topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
+                    if isinstance(e, ProviderExhausted):
+                        usage.mark_exhausted(f"youtube:{profile}", "day")
+                        break
                     if _is_auth_error(e):
                         log.error("YouTube %s OAuth token expired/revoked; run `videogen auth-youtube%s`",
                                   profile, f" --profile {profile}" if profile != "main" else "")
@@ -522,10 +531,14 @@ def _run_once(
     failed = _upload_all(pending, state) if upload else []
     if failed:
         max_attempts = int(os.getenv("MAX_PENDING_UPLOAD_RETRIES", "3"))
-        if pending.get("auth_error") or pending.get("upload_attempts", 0) >= max_attempts:
+        q_err = pending.get("quota_error")
+        if q_err or pending.get("auth_error") or pending.get("upload_attempts", 0) >= max_attempts:
+            tag = "FAILED:quota-exceeded" if q_err else ("FAILED:auth-expired" if pending.get("auth_error") else "FAILED:upload")
             for t in failed:
-                pending["done"][t] = "FAILED:auth-expired" if pending.get("auth_error") else "FAILED:upload"
+                pending["done"][t] = tag
             _record_done(pending, state, upload)
+            if q_err:
+                raise ProviderExhausted("youtube", str(q_err))
             raise RuntimeError(f"uploads failed for: {', '.join(failed)} (archived for retry-uploads)")
         raise RuntimeError(f"uploads failed for: {', '.join(failed)} (will be retried)")
 

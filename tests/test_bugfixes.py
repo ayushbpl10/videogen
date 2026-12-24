@@ -651,3 +651,24 @@ def test_pipeline_retires_pending_on_auth_error_or_max_retries_and_safety_false_
         no_music=False, upload=None, direction=None, format=None, language=None, no_upload=False,
         pipeline="main", until_exhausted=False,
     ))
+
+
+def test_youtube_quota_exceeded_stops_pipeline(monkeypatch, tmp_path):
+    (tmp_path / "qt.yaml").write_text("categories:\n  a:\n    topics: [Q1, Q2]\n", encoding="utf-8")
+    monkeypatch.setenv("ALLOW_NO_FOOTAGE", "true")
+    vid_q = tmp_path / "vq.mp4"
+    vid_q.write_bytes(b"v")
+    monkeypatch.setattr(generate, "generate_video", lambda job, runs: generate.Result(
+        vid_q, {"scenes": [{"script_line": "x"}]}, runs))
+    monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, *a, **k: m)
+    monkeypatch.setattr(pipeline.videocheck, "verify", lambda *a, **k: None)
+
+    class QuotaYT:
+        def configured(self, profile=""): return True
+        def upload(self, v, m, **kw): raise ProviderExhausted("youtube", "quotaExceeded")
+
+    monkeypatch.setitem(pipeline.UPLOADERS, "youtube", QuotaYT())
+    with pytest.raises(ProviderExhausted, match="quotaExceeded"):
+        pipeline.run_once(str(tmp_path / "qt.yaml"))
+    assert not pipeline.has_quota("main")
+    assert pipeline.retry_unuploaded("main") == {}
