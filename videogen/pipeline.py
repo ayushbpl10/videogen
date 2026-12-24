@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import analytics, characters, elevenlabs_tts, events, failures, generate, metadata, postprocess, safety, settings, status
+from . import analytics, characters, elevenlabs_tts, events, failures, generate, metadata, postprocess, safety, settings, status, videocheck
 from .genvis import ProviderExhausted
 from .topics import Job, State, advance, build_job, load_topics, pick_next
 from .uploaders import instagram, youtube
@@ -177,6 +177,7 @@ def _produce(job: Job, runs: Path):
 
         lr = longform.generate_long(job, runs)
         video, meta, hook, duration = lr.video, lr.meta, lr.meta.title, lr.duration
+        script_text = " ".join(ln.text for s in lr.script.sections for ln in s.lines) if lr.script else ""
         if job.language == "hi" and (lr.video.parent / "tts" / "elevenlabs").exists():
             tts = "elevenlabs"
         opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt), **channel_opts(job)}}
@@ -187,6 +188,7 @@ def _produce(job: Job, runs: Path):
         status.set_stage("metadata")
         tts = result.score.get("tts")
         video, meta = result.video, metadata.generate_metadata(job, result.score)
+        script_text = " ".join(s.get("script_line", "") for s in result.score.get("scenes", []))
         hook = (result.score.get("scenes") or [{}])[0].get("script_line", "")
         duration = _duration(video)
         opts = {"instagram": {"trial": job.instagram_trial}}
@@ -200,6 +202,7 @@ def _produce(job: Job, runs: Path):
     meta.language, meta.kind = job.language, job.kind
     try:
         meta = safety.vet_metadata(meta, job.topic, job.language, kids=job.kind == "cartoon")
+        videocheck.verify(video, job.topic, job.language, script_text, kids=job.kind == "cartoon")
     except safety.ContentBlocked as blocked:
         blocked.video, blocked.meta = video, meta
         raise
