@@ -115,7 +115,7 @@ def synth_line(text: str, voice: str = DEFAULT_VOICE, style: str | None = None) 
                 break
             msg, delay = _error(r)
             last = f"{model}: HTTP {r.status_code} {msg[:160]}"
-            if r.status_code == 429 and re.search(r"per ?day|daily|RPD", msg, re.I):
+            if r.status_code == 429 and re.search(r"per ?day|daily|RPD|current quota|plan and billing", msg, re.I):
                 usage.mark_exhausted(f"gemini-tts:{model}", "day")
                 break
             if r.status_code == 429 and attempt < 2:
