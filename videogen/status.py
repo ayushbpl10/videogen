@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
 import time
 from pathlib import Path
+
+from .secure import atomic_write
 
 _LOCK = threading.RLock()
 
@@ -20,7 +21,6 @@ def set_stage(stage: str, **info) -> None:
     with _LOCK:
         try:
             p = _path()
-            p.parent.mkdir(parents=True, exist_ok=True)
             prev = read()
             same = prev.get("stage") == stage
             carried = {} if stage == "idle" else {
@@ -28,10 +28,7 @@ def set_stage(stage: str, **info) -> None:
             }
             rec = {"stage": stage, "since": prev["since"] if same else time.time(), "pid": os.getpid(),
                    **carried, **info}
-            fd, tmp = tempfile.mkstemp(dir=p.parent, suffix=".tmp")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(rec, f)
-            os.replace(tmp, p)
+            atomic_write(p, json.dumps(rec))
         except OSError:
             pass
 

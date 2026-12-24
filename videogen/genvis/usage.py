@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+from ..secure import atomic_write
 
 _LOCK = threading.RLock()
 
@@ -31,12 +32,7 @@ def _load() -> dict:
 
 
 def _save(d: dict) -> None:
-    p = _path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=p.parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(d, f, indent=2)
-    os.replace(tmp, p)
+    atomic_write(_path(), json.dumps(d, indent=2))
 
 
 def get(provider: str, scope: str) -> float:

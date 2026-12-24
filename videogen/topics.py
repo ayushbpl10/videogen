@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 import yaml
+
+from .secure import atomic_write
 
 VISUALS = ("stock", "mixed", "ai")
 PLATFORMS = ("youtube", "instagram", "tiktok")
@@ -166,11 +166,7 @@ class State:
             self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
-        os.replace(tmp, self.path)
+        atomic_write(self.path, json.dumps(self.data, indent=2))
 
     def mark_used(self, category: str, topic: str) -> None:
         used = self.data["used"].setdefault(category, [])

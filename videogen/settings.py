@@ -10,6 +10,8 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from .secure import atomic_write
+
 _LOCK = threading.Lock()
 
 
@@ -157,10 +159,7 @@ def save(updates: dict) -> dict[str, str]:
             else:
                 cur[k] = v
         p = _path()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cur, indent=2), encoding="utf-8")
-        os.replace(tmp, p)
+        atomic_write(p, json.dumps(cur, indent=2))
         apply()
     return cur
 

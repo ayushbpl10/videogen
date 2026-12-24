@@ -622,3 +622,24 @@ def test_pipeline_retires_pending_on_auth_error_or_max_retries_and_safety_false_
     monkeypatch.setattr(cli.youtube, "exchange_code", lambda p, c: f"tok-{p or 'main'}")
     cli.cmd_auth(argparse.Namespace(profile="main", code=None))
     cli.cmd_auth(argparse.Namespace(profile=None, code="4/0code"))
+
+    # secure.atomic_write retries transient PermissionError and cleans up tmp on permanent failure
+    target = tmp_path / "atomic.json"
+    calls_rep = []
+    real_replace = __import__("os").replace
+
+    def flaky_replace(src, dst):
+        calls_rep.append(src)
+        if len(calls_rep) < 3:
+            raise PermissionError("WinError 5")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(secure.time, "sleep", lambda s: None)
+    monkeypatch.setattr(secure.os, "replace", flaky_replace)
+    secure.atomic_write(target, '{"ok": true}')
+    assert target.read_text(encoding="utf-8") == '{"ok": true}' and len(calls_rep) == 3
+
+    monkeypatch.setattr(secure.os, "replace", MagicMock(side_effect=PermissionError("locked")))
+    with pytest.raises(PermissionError):
+        secure.atomic_write(target, "{}")
+    assert not list(tmp_path.glob("*.tmp"))
