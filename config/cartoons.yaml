@@ -19,7 +19,7 @@ defaults:
   visuals: ai
   format: [short, long]
   languages: [hi, en]
-  upload: [youtube]
+  upload: [youtube, instagram]
   music: true
   voice: af_heart
   cta: none

@@ -169,6 +169,29 @@ def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
     assert json.loads((f_ig / "meta.json").read_text(encoding="utf-8"))["uploaded"]["instagram"] == "IG_MEDIA_1"
     assert "instagram" not in json.loads((f_long / "meta.json").read_text(encoding="utf-8"))["uploaded"]
 
+    # Cartoon channel Instagram backfill uses profile="cartoon"
+    f_cart = lib / "cartoon-ig"
+    f_cart.mkdir()
+    (f_cart / "short.mp4").write_bytes(b"vid")
+    (f_cart / "meta.json").write_text(json.dumps({
+        "kind": "cartoon", "format": "short", "title": "Kids", "description": "D",
+        "uploaded": {"youtube": "CYT_OK"},
+    }), encoding="utf-8")
+    seen_prof = []
+
+    class CartoonIG:
+        def configured(self, profile=""):
+            seen_prof.append(("cfg", profile))
+            return profile == "cartoon"
+
+        def upload(self, video, meta, profile=""):
+            seen_prof.append(("up", profile))
+            return "CIG_1"
+
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", CartoonIG())
+    assert pipeline.retry_unuploaded("cartoon") == {"cartoon-ig:instagram": "CIG_1"}
+    assert seen_prof == [("cfg", "cartoon"), ("up", "cartoon")]
+
 
 def test_dashboard_api_retry_uploads(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))

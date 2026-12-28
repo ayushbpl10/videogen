@@ -332,3 +332,40 @@ def test_pipeline_refresh_metadata_and_cli(tmp_path, monkeypatch, capsys):
     cli.cmd_refresh_metadata(SimpleNamespace(pipeline="main", dry_run=False, local_only=False, limit=10))
     out = capsys.readouterr().out
     assert "[YT updated]" in out and "[ERROR: boom]" in out and "#Shorts" in out
+
+
+def test_refresh_metadata_stops_youtube_updates_after_scope_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(safety, "vet_metadata", lambda m, *a, **k: m)
+    monkeypatch.setattr(youtube, "configured", lambda profile="": True)
+    monkeypatch.setattr(metadata, "enhance_metadata", lambda m, topic="", shorts=True: m)
+    lib = tmp_path / "library"
+    for name, vid in (("v1", "YT1"), ("v2", "YT2")):
+        d = lib / name
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({
+            "kind": "main", "title": name, "description": "d", "format": "short", "uploaded": {"youtube": vid},
+        }))
+    calls = []
+
+    def scope_fail(vid, meta, shorts=True, profile=""):
+        calls.append(vid)
+        raise RuntimeError("missing youtube.force-ssl scope")
+
+    monkeypatch.setattr(youtube, "update_metadata", scope_fail)
+    monkeypatch.setattr(youtube, "list_uploads", lambda **kw: [
+        {"id": "YT3", "title": "Remote", "description": "d", "tags": [], "language": "en", "shorts": True}
+    ])
+    res = pipeline.refresh_metadata(dry_run=False)
+    assert calls == ["YT1"] and len(res) == 2
+
+    # Also test scope error occurring during remote uploads loop
+    (lib / "v1" / "meta.json").unlink()
+    (lib / "v2" / "meta.json").unlink()
+    calls.clear()
+    monkeypatch.setattr(youtube, "list_uploads", lambda **kw: [
+        {"id": "R1", "title": "R1", "description": "d", "tags": [], "language": "en", "shorts": True},
+        {"id": "R2", "title": "R2", "description": "d", "tags": [], "language": "en", "shorts": True},
+    ])
+    res_remote = pipeline.refresh_metadata(dry_run=False)
+    assert calls == ["R1"] and len(res_remote) == 1

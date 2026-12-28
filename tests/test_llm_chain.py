@@ -19,6 +19,7 @@ def clean_env(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setattr(md.time, "sleep", lambda s: None)
+    md._EXHAUSTED_BACKENDS.clear()
 
 
 def test_groq_preferred_then_gemini(monkeypatch):
@@ -49,6 +50,10 @@ def test_groq_request_shape_and_daily_quota_fallthrough(monkeypatch):
     assert body["response_format"] == {"type": "json_object"} and body["reasoning_effort"] == "low"
     assert 800 <= body["max_tokens"] <= 4000 and "api.groq.com" in calls[0][0]
     assert "generativelanguage" in calls[1][0] and "response_format" not in calls[1][1]
+    # Second call skips Groq straight to Gemini without hitting Groq again
+    calls.clear()
+    assert md.chat("second prompt") == "from gemini"
+    assert len(calls) == 1 and "generativelanguage" in calls[0][0]
 
 
 def test_per_minute_429_waits_retry_after_then_succeeds(monkeypatch):

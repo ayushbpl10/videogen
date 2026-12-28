@@ -142,7 +142,7 @@ def test_cmd_dashboard_runs_until_interrupted(monkeypatch, capsys):
 
 def test_cmd_check_outcomes(monkeypatch, capsys):
     yt = MagicMock(configured=lambda profile="": not profile, check=lambda profile="": "My Channel")
-    ig = MagicMock(configured=lambda: False)
+    ig = MagicMock(configured=lambda profile="": False)
     monkeypatch.setattr(cli, "youtube", yt)
     monkeypatch.setattr(cli, "instagram", ig)
     with pytest.raises(SystemExit) as e:

@@ -254,7 +254,8 @@ def cmd_auth(a: argparse.Namespace) -> None:
 
 def cmd_check(_: argparse.Namespace) -> None:
     ok = True
-    for name, mod, profile in (("youtube", youtube, ""), ("youtube-cartoon", youtube, "cartoon"), ("instagram", instagram, "")):
+    for name, mod, profile in (("youtube", youtube, ""), ("youtube-cartoon", youtube, "cartoon"),
+                               ("instagram", instagram, ""), ("instagram-cartoon", instagram, "cartoon")):
         if not (mod.configured(profile) if profile else mod.configured()):
             print(f"{name}: NOT CONFIGURED")
             continue

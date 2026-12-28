@@ -37,19 +37,21 @@ def test_cartoon_topics_file_is_valid_and_every_story_is_grounded():
             assert len(entry["context"]) > 100
             job = build_job(cfg, name, entry)
             assert (job.kind, job.made_for_kids, job.language, job.languages) == ("cartoon", True, "hi", ["hi", "en"])
-            assert job.upload == ["youtube"] and job.format in ("short", "long") and "cartoon" in job.image_style
+            expected_upload = ["youtube"] if job.format == "long" else ["youtube", "instagram"]
+            assert job.upload == expected_upload and job.format in ("short", "long") and "cartoon" in job.image_style
 
 
-def test_job_kind_validation_and_cartoon_never_posts_to_instagram():
+def test_job_kind_validation_and_cartoon_instagram_routing():
     with pytest.raises(ValueError, match="kind must be"):
         Job(category="c", topic="t", kind="movie").validate()
-    # Cartoons support both short and long formats
+    # Cartoons support both short and long formats; long-form stays YouTube-only
     job_long = Job(category="c", topic="t", kind="cartoon", format="long", language="en", languages=["en"])
     job_long.validate()
     assert job_long.format == "long" and job_long.kind == "cartoon"
     cfg = {"categories": {"a": {"topics": ["X"], "kind": "cartoon", "upload": ["youtube", "instagram"]}}}
     job = build_job(cfg, "a", "X")
-    assert job.kind == "cartoon" and job.upload == ["youtube"] and job.made_for_kids is False
+    assert job.kind == "cartoon" and job.upload == ["youtube", "instagram"] and job.made_for_kids is False
+    assert build_job({**cfg, "categories": {"a": {"topics": ["X"], "kind": "cartoon", "format": "long", "upload": ["youtube", "instagram"]}}}, "a", "X").upload == ["youtube"]
     assert build_job({"categories": {"a": {"topics": ["X"]}}}, "a", "X").kind == "main"
 
 
@@ -260,10 +262,23 @@ def test_cartoon_run_has_its_own_state_channel_and_kids_flag(tmp_path, monkeypat
         return generate.Result(video=v, score={"scenes": [{"script_line": "hi"}]}, run_dir=v.parent)
 
     monkeypatch.setitem(pipeline.UPLOADERS, "youtube", Channel())
+    ig_seen = []
+
+    class IgChannel:
+        def configured(self, profile=""):
+            ig_seen.append(("cfg", profile))
+            return True
+
+        def upload(self, video, meta, **kw):
+            ig_seen.append(("up", kw.get("profile")))
+            return "IG1"
+
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", IgChannel())
     monkeypatch.setattr(generate, "generate_video", fake_generate)
     monkeypatch.setattr(pipeline.metadata, "generate_metadata", lambda job, score: pipeline.metadata.fallback_metadata(job, score))
     res = pipeline.run_once(str(tmp_path / "c.yaml"), profile="cartoon")
-    assert res["done"] == {"youtube": "VID"}                                  # Instagram is never used for cartoons
+    assert res["done"] == {"youtube": "VID", "instagram": "IG1"}
+    assert ig_seen == [("cfg", "cartoon"), ("up", "cartoon")]
     assert seen["kw"]["profile"] == "cartoon" and seen["kw"]["made_for_kids"] is True and seen["configured"] == ["cartoon"]
     assert seen["meta"].kind == "cartoon"
     data = tmp_path / "data"
@@ -368,7 +383,7 @@ def test_cmd_auth_flows(monkeypatch, capsys):
 
 def test_cmd_check_reports_the_cartoon_channel(monkeypatch, capsys):
     monkeypatch.setattr(cli, "youtube", MagicMock(configured=lambda profile="": True, check=lambda profile="": f"channel-{profile or 'main'}"))
-    monkeypatch.setattr(cli, "instagram", MagicMock(configured=lambda: False))
+    monkeypatch.setattr(cli, "instagram", MagicMock(configured=lambda profile="": False))
     with pytest.raises(SystemExit):
         cli.cmd_check(argparse.Namespace())
     out = capsys.readouterr().out

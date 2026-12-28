@@ -220,6 +220,9 @@ def _endpoint() -> bool:
     return bool(backends())
 
 
+_EXHAUSTED_BACKENDS: dict[tuple[str, str], float] = {}
+
+
 def _daily_quota(text: str) -> bool:
     return any(x in text for x in ("PerDay", "per day", "per-day", "(TPD)", "(RPD)"))
 
@@ -232,7 +235,10 @@ def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int =
     if not chain:
         raise RuntimeError("No LLM configured (set GROQ_API_KEY or GOOGLE_API_KEY, or LLM_BASE_URL)")
     last: Exception | None = None
+    now = time.time()
     for name, base, model, headers in chain:
+        if now < _EXHAUSTED_BACKENDS.get((name, model), 0):
+            continue
         body: dict = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": temperature}
         if name == "groq":     # TPM (8k on the free tier) counts max_tokens, so size it to the prompt
             body["max_tokens"] = max_tokens or max(800, min(4000, 7500 - len(prompt) // 3))
@@ -252,6 +258,8 @@ def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int =
                     continue
                 break
             if r.status_code == 413 or (r.status_code == 429 and _daily_quota(r.text)):
+                if r.status_code == 429:
+                    _EXHAUSTED_BACKENDS[(name, model)] = now + 3600
                 last = RuntimeError(f"{name}/{model}: quota or request size exceeded")
                 break
             if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:

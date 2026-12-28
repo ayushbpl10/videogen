@@ -68,3 +68,13 @@ def test_instagram_trial_and_cover(tmp_path, monkeypatch):
 def test_instagram_caption_uses_hook():
     m = Metadata("Title", "Desc", ["a"], ig_hook="Hook line")
     assert m.instagram_caption().startswith("Hook line")
+
+
+def test_instagram_cartoon_profile_env_keys(monkeypatch):
+    monkeypatch.delenv("IG_USER_ID", raising=False)
+    monkeypatch.delenv("IG_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("CARTOON_IG_USER_ID", "999")
+    monkeypatch.setenv("CARTOON_IG_ACCESS_TOKEN", "ctok")
+    assert not instagram.configured() and instagram.configured("cartoon")
+    assert instagram._key("USER_ID", "cartoon") == "CARTOON_IG_USER_ID"
+    assert instagram._auth("cartoon") == {"Authorization": "Bearer ctok"}

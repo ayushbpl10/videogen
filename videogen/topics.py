@@ -150,7 +150,7 @@ def build_job(
         kind=str(merged["kind"]),
         made_for_kids=bool(merged["made_for_kids"]),
     )
-    if job.format == "long" or job.kind == "cartoon":      # long-form and the cartoon channel are YouTube only
+    if job.format == "long":      # long-form videos are YouTube only
         job.upload = [u for u in job.upload if u == "youtube"]
     job.validate()
     return job

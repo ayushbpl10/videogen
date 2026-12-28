@@ -121,7 +121,9 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             pending["opts"]["youtube"]["profile"] = profile
             pending["opts"]["youtube"]["made_for_kids"] = made_for_kids
         else:
-            profile = pending.get("opts", {}).get(target, {}).get("profile", "")
+            profile = "cartoon" if job_kind == "cartoon" else ""
+            if profile:
+                pending.setdefault("opts", {}).setdefault(target, {})["profile"] = profile
         if not (mod.configured(profile) if profile else mod.configured()):
             log.error("%s requested but credentials are not set; skipping", target)
             pending["done"][target] = "SKIPPED:not-configured"
@@ -367,8 +369,9 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                 targets = m.get("targets")
                 is_short = m.get("format", "short") != "long"
                 ig_mod = UPLOADERS["instagram"]
+                ig_prof = "" if profile == "main" else profile
                 want_yt = not yt_stopped and (targets is None or "youtube" in targets)
-                want_ig = is_short and profile == "main" and ig_mod.configured() and (
+                want_ig = is_short and (ig_mod.configured(ig_prof) if ig_prof else ig_mod.configured()) and (
                     targets is None or "instagram" in targets
                 )
 
@@ -443,7 +446,7 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                 if need_ig:
                     status.set_stage("uploading", target="instagram")
                     try:
-                        media_id = ig_mod.upload(v, meta_obj)
+                        media_id = ig_mod.upload(v, meta_obj, profile=ig_prof) if ig_prof else ig_mod.upload(v, meta_obj)
                         uploaded["instagram"] = media_id
                         m["uploaded"] = uploaded
                         meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -471,6 +474,7 @@ def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtub
     seen_yt: set[str] = set()
     yt_prof = "" if profile == "main" else profile
     can_yt = update_youtube and youtube.configured(yt_prof)
+    yt_update_ok = can_yt
     lib = data_dir() / "library"
     if lib.exists():
         for folder in sorted(lib.iterdir(), key=lambda p: p.name):
@@ -515,13 +519,15 @@ def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtub
                 rec["youtube_description"] = upgraded.youtube_description(shorts=shorts)
                 rec["instagram_caption"] = upgraded.instagram_caption()
                 meta_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
-                if can_yt and is_real_yt:
+                if yt_update_ok and is_real_yt:
                     try:
                         youtube.update_metadata(yt_id, upgraded, shorts=shorts, profile=yt_prof)
                         updated_yt = True
                     except Exception as e:
                         err = str(e)
                         log.warning("failed updating YouTube video %s: %s", yt_id, e)
+                        if "youtube.force-ssl" in err:
+                            yt_update_ok = False
             item: dict[str, Any] = {
                 "source": folder.name,
                 "video_id": yt_id if is_real_yt else None,
@@ -534,7 +540,7 @@ def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtub
                 item["error"] = err
             results.append(item)
 
-    if can_yt:
+    if can_yt and (dry_run or yt_update_ok):
         for v in youtube.list_uploads(profile=yt_prof, limit=limit):
             vid = v["id"]
             if vid in seen_yt:
@@ -561,12 +567,16 @@ def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtub
             updated_yt = False
             err = None
             if not dry_run:
+                if not yt_update_ok:
+                    continue
                 try:
                     youtube.update_metadata(vid, upgraded, shorts=shorts, profile=yt_prof)
                     updated_yt = True
                 except Exception as e:
                     err = str(e)
                     log.warning("failed updating YouTube video %s: %s", vid, e)
+                    if "youtube.force-ssl" in err:
+                        yt_update_ok = False
             item = {
                 "source": f"youtube:{vid}",
                 "video_id": vid,
