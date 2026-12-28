@@ -265,13 +265,23 @@ while ($true) {
 
   $sshOk = $true
   $sshErr = ""
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   try {
-    & $redeployScript @redeployParams 2>&1 | Tee-Object -FilePath $cycleLog
+    & $redeployScript @redeployParams 2>&1 | ForEach-Object {
+      if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
+    } | Tee-Object -FilePath $cycleLog
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+      $sshOk = $false
+      $sshErr = "redeploy-ssh exited $LASTEXITCODE"
+    }
   } catch {
     $sshOk = $false
     $sshErr = $_.Exception.Message
     Add-Content -Path $cycleLog -Value "[AUTO-CYCLE ERROR] $sshErr" -Encoding UTF8
     Write-Host "[Cycle $($state.cycle)] SSH/workflow error: $sshErr" -ForegroundColor Yellow
+  } finally {
+    $ErrorActionPreference = $prevEap
   }
 
   $fb = Build-Feedback -State $state -Cycle $state.cycle -CycleLog $cycleLog -SshOk $sshOk -SshErr $sshErr

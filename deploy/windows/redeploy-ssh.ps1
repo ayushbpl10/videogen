@@ -119,7 +119,9 @@ $lines = @(
   "  `$status = 'OK'; `$errMsg = ''",
   "  try {",
   "    `$global:LASTEXITCODE = 0",
-  "    & `$Body",
+  "    `$prevEap = `$ErrorActionPreference",
+  "    `$ErrorActionPreference = 'Continue'",
+  "    try { & `$Body } finally { `$ErrorActionPreference = `$prevEap }",
   "    if (`$LASTEXITCODE -and `$LASTEXITCODE -ne 0) { throw `"exit code `$LASTEXITCODE`" }",
   "  } catch {",
   "    `$status = 'FAILED'; `$errMsg = `$_.Exception.Message; `$script:failedCount++",
@@ -248,8 +250,14 @@ try {
   & scp @scpArgs $tmpLocal "${target}:$tmpRemote"
   if ($LASTEXITCODE -ne 0) { throw "scp remote script failed ($LASTEXITCODE)" }
   $ttyArgs = if ($UpdateBackup) { @("-t") } else { @() }
-  & ssh @ttyArgs @sshArgs $target "powershell -NoProfile -ExecutionPolicy Bypass -File $tmpRemoteWin"
-  $sshExit = $LASTEXITCODE
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & ssh @ttyArgs @sshArgs $target "powershell -NoProfile -ExecutionPolicy Bypass -File $tmpRemoteWin"
+    $sshExit = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
   if ($FeedbackDir) {
     New-Item -ItemType Directory -Force $FeedbackDir | Out-Null
     $localFbTar = Join-Path $env:TEMP ("vg_feedback_" + [guid]::NewGuid().ToString("N") + ".tar.gz")
