@@ -1,20 +1,17 @@
 <#
-  Redeploy and operate videogen on a remote Windows VM over SSH using settings from an env file
-  (default: .env.deploy, which is gitignored via .env.*).
+  Step-by-step SSH deployment & operations workflow for videogen on a remote Windows VM.
+  Reads connection/path settings from an env file (default: .env.deploy, gitignored via .env.*).
+
+  Every step runs through Run-Step with timing, console output, persistent transcript logging
+  (C:\videogen\logs\workflow-<ts>.log), structured JSON summary (workflow-<ts>.json), and
+  per-step failure records in C:\videogen\data\failures\workflow-<ts>-<step>.json.
 
   Uses SSH key auth (DEPLOY_SSH_KEY) or interactive SSH prompt. Never stores plaintext passwords.
 
   Examples:
-    # Full redeploy + compress large Shorts + enable IG on old cartoon Shorts + refresh + backfill
     .\deploy\windows\redeploy-ssh.ps1 -All
-
-    # Refresh YouTube titles/descriptions/hashtags for both channels
+    .\deploy\windows\redeploy-ssh.ps1 -All -UpdateBackup
     .\deploy\windows\redeploy-ssh.ps1 -RunRefresh -Pipeline both
-
-    # Sync local .env, redeploy, and update encrypted backup in videogen_creds
-    .\deploy\windows\redeploy-ssh.ps1 -SyncEnvFile C:\path\to\vm.env -UpdateBackup
-
-    # Preview generated remote PowerShell without connecting
     .\deploy\windows\redeploy-ssh.ps1 -All -UpdateBackup -DryRun
 #>
 param(
@@ -103,30 +100,59 @@ $rCreds = Escape-PS $CredsRepo.TrimEnd("\")
 $lines = @(
   "`$ErrorActionPreference = 'Stop'",
   "`$ProgressPreference = 'SilentlyContinue'",
+  "`$ts = Get-Date -Format 'yyyyMMdd-HHmmss'",
+  "`$logDir = '$rInst\logs'",
+  "`$failDir = '$rInst\data\failures'",
+  "New-Item -ItemType Directory -Force `$logDir, `$failDir | Out-Null",
+  "`$logFile = Join-Path `$logDir `"workflow-`$ts.log`"",
+  "`$reportFile = Join-Path `$logDir `"workflow-`$ts.json`"",
+  "`$steps = New-Object System.Collections.Generic.List[object]",
+  "`$failedCount = 0",
+  "function Write-Log([string]`$Msg) { `$line = `"[`$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] `$Msg`"; Write-Host `$line; Add-Content -Path `$logFile -Value `$line -Encoding UTF8 }",
+  "function Run-Step([string]`$Name, [scriptblock]`$Body, [switch]`$ContinueOnError) {",
+  "  `$sw = [Diagnostics.Stopwatch]::StartNew()",
+  "  Write-Log `"START: `$Name`"",
+  "  `$status = 'OK'; `$errMsg = ''",
+  "  try {",
+  "    `$global:LASTEXITCODE = 0",
+  "    & `$Body",
+  "    if (`$LASTEXITCODE -and `$LASTEXITCODE -ne 0) { throw `"exit code `$LASTEXITCODE`" }",
+  "  } catch {",
+  "    `$status = 'FAILED'; `$errMsg = `$_.Exception.Message; `$script:failedCount++",
+  "    Write-Log `"FAILED: `$Name - `$errMsg`"",
+  "    `$fRec = [ordered]@{ id = `"workflow-`$ts-`$Name`"; timestamp = (Get-Date).ToString('s'); kind = 'workflow_failed'; stage = `$Name; error_type = `$_.Exception.GetType().Name; error_message = `$errMsg; traceback = (`$_ | Out-String); log_file = `$logFile }",
+  "    `$fPath = Join-Path `$failDir (`"workflow-`$ts-`" + (`$Name -replace '[^a-zA-Z0-9_-]','_') + '.json')",
+  "    `$fRec | ConvertTo-Json -Depth 6 | Set-Content -Path `$fPath -Encoding UTF8",
+  "    Write-Log `"  Failure saved: `$fPath`"",
+  "  } finally {",
+  "    `$sw.Stop()",
+  "    `$secs = [math]::Round(`$sw.Elapsed.TotalSeconds, 1)",
+  "    `$steps.Add([ordered]@{ step = `$Name; status = `$status; seconds = `$secs; error = `$errMsg })",
+  "    if (`$status -eq 'OK') { Write-Log `"OK: `$Name (`${secs}s)`" }",
+  "  }",
+  "  if (`$status -eq 'FAILED' -and -not `$ContinueOnError) { Save-Report; throw `"Fatal step failed: `$Name - `$errMsg`" }",
+  "}",
+  "function Save-Report {",
+  "  `$rep = [ordered]@{ timestamp = `$ts; branch = '$rBranch'; failed = `$failedCount; log_file = `$logFile; steps = `$steps }",
+  "  `$rep | ConvertTo-Json -Depth 6 | Set-Content -Path `$reportFile -Encoding UTF8",
+  "  Write-Host `"`n==> WORKFLOW SUMMARY (report: `$reportFile)`" -ForegroundColor Cyan",
+  "  foreach (`$s in `$steps) { `$c = if (`$s.status -eq 'OK') { 'Green' } else { 'Red' }; Write-Host (`"  [{0,-6}] {1,-30} ({2}s) {3}`" -f `$s.status, `$s.step, `$s.seconds, `$s.error) -ForegroundColor `$c }",
+  "  Write-Host `"  Log file: `$logFile`" -ForegroundColor Gray",
+  "}",
   "Remove-Item (Join-Path `$env:TEMP 'vg_verify.tar.gz') -Force -ErrorAction SilentlyContinue",
-  "Write-Host '==> Pulling $rBranch in $rRepo' -ForegroundColor Cyan",
-  "Set-Location '$rRepo'",
-  "git pull origin '$rBranch'",
-  "if (`$LASTEXITCODE -ne 0) { throw 'git pull failed' }",
-  "Write-Host '==> Running install.ps1' -ForegroundColor Cyan",
-  "& '.\deploy\windows\install.ps1' -InstallDir '$rInst' -SourceDir '$rRepo'",
-  "if (Test-Path '$rEnvPath') { icacls '$rEnvPath' /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null }",
-  "Write-Host '==> Checking credentials' -ForegroundColor Cyan",
-  "& '$rRunPs1' check",
-  "Write-Host '==> Restarting scheduled task videogen' -ForegroundColor Cyan",
-  "if (Get-ScheduledTask -TaskName 'videogen' -ErrorAction SilentlyContinue) { Stop-ScheduledTask videogen -ErrorAction SilentlyContinue; Start-ScheduledTask videogen }"
+  "Run-Step 'git_pull' { Set-Location '$rRepo'; git pull origin '$rBranch' }",
+  "Run-Step 'install' { Set-Location '$rRepo'; & '.\deploy\windows\install.ps1' -InstallDir '$rInst' -SourceDir '$rRepo' }",
+  "Run-Step 'lock_env_acl' { if (Test-Path '$rEnvPath') { icacls '$rEnvPath' /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null } } -ContinueOnError",
+  "Run-Step 'check_credentials' { & '$rRunPs1' check } -ContinueOnError",
+  "Run-Step 'restart_service' { if (Get-ScheduledTask -TaskName 'videogen' -ErrorAction SilentlyContinue) { Stop-ScheduledTask videogen -ErrorAction SilentlyContinue; Start-ScheduledTask videogen } } -ContinueOnError"
 )
 
 if ($CompressLarge) {
-  $lines += "Write-Host '==> Compressing short.mp4 files over $MaxMb MB' -ForegroundColor Cyan"
-  $lines += "`$ff = '$rInst\bin\ffmpeg.exe'"
-  $lines += "`$limit = $MaxMb * 1MB"
-  $lines += "Get-ChildItem '$rInst\data\library\*\short.mp4' -ErrorAction SilentlyContinue | Where-Object { `$_.Length -gt `$limit } | ForEach-Object { `$in = `$_.FullName; `$tmp = `"`$in.ig.mp4`"; `$mb = [math]::Round(`$_.Length/1MB,1); Write-Host `"  Compressing `$mb MB: `$(`$_.Directory.Name)`"; & `$ff -y -loglevel error -i `$in -c:v libx264 -preset medium -crf 29 -maxrate 1500k -bufsize 3000k -pix_fmt yuv420p -c:a aac -b:a 96k -ar 48000 -movflags +faststart `$tmp; if (`$LASTEXITCODE -eq 0 -and (Test-Path `$tmp) -and (Get-Item `$tmp).Length -lt `$_.Length) { Move-Item `$tmp `$in -Force; Write-Host `"    -> `$([math]::Round((Get-Item `$in).Length/1MB,1)) MB`" -ForegroundColor Green } else { Remove-Item `$tmp -Force -ErrorAction SilentlyContinue } }"
+  $lines += "Run-Step 'compress_large_shorts' { `$ff = '$rInst\bin\ffmpeg.exe'; `$limit = $MaxMb * 1MB; Get-ChildItem '$rInst\data\library\*\short.mp4' -ErrorAction SilentlyContinue | Where-Object { `$_.Length -gt `$limit } | ForEach-Object { `$in = `$_.FullName; `$tmp = `"`$in.ig.mp4`"; `$mb = [math]::Round(`$_.Length/1MB,1); Write-Log `"Compressing `$mb MB: `$(`$_.Directory.Name)`"; & `$ff -y -loglevel error -i `$in -c:v libx264 -preset medium -crf 29 -maxrate 1500k -bufsize 3000k -pix_fmt yuv420p -c:a aac -b:a 96k -ar 48000 -movflags +faststart `$tmp; if (`$LASTEXITCODE -eq 0 -and (Test-Path `$tmp) -and (Get-Item `$tmp).Length -lt `$_.Length) { Move-Item `$tmp `$in -Force; Write-Log `"  -> `$([math]::Round((Get-Item `$in).Length/1MB,1)) MB`" } else { Remove-Item `$tmp -Force -ErrorAction SilentlyContinue } }; `$global:LASTEXITCODE = 0 } -ContinueOnError"
 }
 
 if ($EnableCartoonIg) {
-  $lines += "Write-Host '==> Enabling instagram target on old cartoon Shorts' -ForegroundColor Cyan"
-  $lines += "Get-ChildItem '$rInst\data\library\*\meta.json' -ErrorAction SilentlyContinue | ForEach-Object { `$m = Get-Content `$_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if (`$m.kind -eq 'cartoon' -and `$m.format -ne 'long' -and (`$m.targets -notcontains 'instagram')) { `$m.targets = @(`$m.targets) + 'instagram'; `$m | ConvertTo-Json -Depth 10 | Set-Content `$_.FullName -Encoding UTF8; Write-Host `"  Enabled IG: `$(`$_.Directory.Name)`" } }"
+  $lines += "Run-Step 'enable_cartoon_ig_targets' { Get-ChildItem '$rInst\data\library\*\meta.json' -ErrorAction SilentlyContinue | ForEach-Object { `$m = Get-Content `$_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if (`$m.kind -eq 'cartoon' -and `$m.format -ne 'long' -and (`$m.targets -notcontains 'instagram')) { `$m.targets = @(`$m.targets) + 'instagram'; `$m | ConvertTo-Json -Depth 10 | Set-Content `$_.FullName -Encoding UTF8; Write-Log `"Enabled IG: `$(`$_.Directory.Name)`" } } } -ContinueOnError"
 }
 
 $profiles = switch ($Pipeline) {
@@ -136,33 +162,23 @@ $profiles = switch ($Pipeline) {
 }
 if ($RunRefresh) {
   foreach ($p in $profiles) {
-    $lines += "Write-Host '==> refresh-metadata ($p)' -ForegroundColor Cyan"
-    $lines += "& '$rRunPs1' refresh-metadata --pipeline $p"
+    $lines += "Run-Step 'refresh_metadata_$p' { & '$rRunPs1' refresh-metadata --pipeline $p } -ContinueOnError"
   }
 }
 if ($RunRetry) {
   foreach ($p in $profiles) {
-    $lines += "Write-Host '==> retry-uploads ($p)' -ForegroundColor Cyan"
-    $lines += "& '$rRunPs1' retry-uploads --pipeline $p"
+    $lines += "Run-Step 'retry_uploads_$p' { & '$rRunPs1' retry-uploads --pipeline $p } -ContinueOnError"
   }
 }
 if ($UpdateBackup) {
-  $lines += "Write-Host '==> Updating AES-256 GPG backup in $rCreds' -ForegroundColor Cyan"
-  $lines += "`$gpg = if (Get-Command gpg -ErrorAction SilentlyContinue) { 'gpg' } else { 'C:\Program Files\Git\usr\bin\gpg.exe' }"
-  $lines += "`$tmp = Join-Path `$env:TEMP 'vg_backup'; `$tar = Join-Path `$env:TEMP 'videogen_backup.tar.gz'"
-  $lines += "Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force `$tmp | Out-Null"
-  $lines += "foreach (`$f in @('.env','topics.yaml','cartoons.yaml','data\state.json','data\state_cartoon.json')) { `$s = Join-Path '$rInst' `$f; if (Test-Path `$s) { Copy-Item `$s (Join-Path `$tmp (Split-Path `$f -Leaf)) -Force } }"
-  $lines += "tar -czf `$tar -C `$tmp ."
-  $lines += "& `$gpg --yes --symmetric --cipher-algo AES256 -o '$rCreds\videogen_creds_encrypted.tar.gz.gpg' `$tar"
-  $lines += "if (`$LASTEXITCODE -ne 0) { Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue; throw 'gpg failed' }"
-  $lines += "Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue"
-  $lines += "Set-Location '$rCreds'; git add videogen_creds_encrypted.tar.gz.gpg; git commit -m 'Update encrypted backup'; git push origin main"
+  $lines += "Run-Step 'update_gpg_backup' { `$gpg = if (Get-Command gpg -ErrorAction SilentlyContinue) { 'gpg' } else { 'C:\Program Files\Git\usr\bin\gpg.exe' }; `$tmp = Join-Path `$env:TEMP 'vg_backup'; `$tar = Join-Path `$env:TEMP 'videogen_backup.tar.gz'; try { Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force `$tmp | Out-Null; foreach (`$f in @('.env','topics.yaml','cartoons.yaml','data\state.json','data\state_cartoon.json')) { `$s = Join-Path '$rInst' `$f; if (Test-Path `$s) { Copy-Item `$s (Join-Path `$tmp (Split-Path `$f -Leaf)) -Force } }; tar -czf `$tar -C `$tmp .; if (`$LASTEXITCODE -ne 0) { throw 'tar failed' }; & `$gpg --yes --symmetric --cipher-algo AES256 -o '$rCreds\videogen_creds_encrypted.tar.gz.gpg' `$tar; if (`$LASTEXITCODE -ne 0) { throw 'gpg failed' }; Set-Location '$rCreds'; git add videogen_creds_encrypted.tar.gz.gpg; git commit -m 'Update encrypted backup'; git push origin main } finally { Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue } } -ContinueOnError"
 }
-$lines += "Write-Host '==> Redeploy complete.' -ForegroundColor Green"
+$lines += "Save-Report"
+$lines += "if (`$failedCount -gt 0) { exit 1 }"
 
 $remoteScript = $lines -join "`r`n"
 
-Write-Host "`n==> Redeploying to $target ($remoteRepo -> $installDir, branch: $branch)" -ForegroundColor Cyan
+Write-Host "`n==> Running SSH workflow on $target ($remoteRepo -> $installDir, branch: $branch)" -ForegroundColor Cyan
 if ($DryRun) {
   Write-Host "[DRY RUN] Remote PowerShell:" -ForegroundColor Yellow
   $lines | ForEach-Object { Write-Host "  $_" }
@@ -178,7 +194,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "scp remote script failed ($LASTEXITCODE)" }
   $ttyArgs = if ($UpdateBackup) { @("-t") } else { @() }
   & ssh @ttyArgs @sshArgs $target "powershell -NoProfile -ExecutionPolicy Bypass -Command `"try { & '$tmpRemoteWin' } finally { Remove-Item '$tmpRemoteWin' -Force -ErrorAction SilentlyContinue }`""
-  if ($LASTEXITCODE -ne 0) { throw "SSH redeploy failed ($LASTEXITCODE)" }
+  if ($LASTEXITCODE -ne 0) { throw "Workflow completed with failures (exit $LASTEXITCODE); check $installDir\logs\ and $installDir\data\failures\." }
 } finally {
   Remove-Item $tmpLocal -Force -ErrorAction SilentlyContinue
 }
