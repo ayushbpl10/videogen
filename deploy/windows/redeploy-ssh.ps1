@@ -191,6 +191,7 @@ foreach ($p in $profiles) {
 $lines += "`$script:verifySummary = `$null"
 $lines += "try { `$vp = '$rInst\data\verification_main.json'; if (Test-Path `$vp) { `$script:verifySummary = Get-Content `$vp -Raw -Encoding UTF8 | ConvertFrom-Json } } catch {}"
 $lines += "Save-Report"
+$lines += "Remove-Item `$PSCommandPath -Force -ErrorAction SilentlyContinue"
 $lines += "if (`$failedCount -gt 0) { exit 1 }"
 
 $remoteScript = $lines -join "`r`n"
@@ -210,7 +211,7 @@ try {
   & scp @scpArgs $tmpLocal "${target}:$tmpRemote"
   if ($LASTEXITCODE -ne 0) { throw "scp remote script failed ($LASTEXITCODE)" }
   $ttyArgs = if ($UpdateBackup) { @("-t") } else { @() }
-  & ssh @ttyArgs @sshArgs $target "powershell -NoProfile -ExecutionPolicy Bypass -Command `"try { & '$tmpRemoteWin' } finally { Remove-Item '$tmpRemoteWin' -Force -ErrorAction SilentlyContinue }`""
+  & ssh @ttyArgs @sshArgs $target "powershell -NoProfile -ExecutionPolicy Bypass -File $tmpRemoteWin"
   if ($LASTEXITCODE -ne 0) { throw "Workflow completed with failures (exit $LASTEXITCODE); check $installDir\logs\ and $installDir\data\failures\." }
 } finally {
   Remove-Item $tmpLocal -Force -ErrorAction SilentlyContinue
