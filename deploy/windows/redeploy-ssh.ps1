@@ -132,11 +132,23 @@ $lines = @(
   "  }",
   "  if (`$status -eq 'FAILED' -and -not `$ContinueOnError) { Save-Report; throw `"Fatal step failed: `$Name - `$errMsg`" }",
   "}",
+  "`$script:verifySummary = `$null",
   "function Save-Report {",
-  "  `$rep = [ordered]@{ timestamp = `$ts; branch = '$rBranch'; failed = `$failedCount; log_file = `$logFile; steps = `$steps }",
-  "  `$rep | ConvertTo-Json -Depth 6 | Set-Content -Path `$reportFile -Encoding UTF8",
+  "  `$rep = [ordered]@{ timestamp = `$ts; branch = '$rBranch'; failed = `$failedCount; log_file = `$logFile; steps = `$steps; verification = `$script:verifySummary }",
+  "  `$rep | ConvertTo-Json -Depth 8 | Set-Content -Path `$reportFile -Encoding UTF8",
   "  Write-Host `"`n==> WORKFLOW SUMMARY (report: `$reportFile)`" -ForegroundColor Cyan",
   "  foreach (`$s in `$steps) { `$c = if (`$s.status -eq 'OK') { 'Green' } else { 'Red' }; Write-Host (`"  [{0,-6}] {1,-30} ({2}s) {3}`" -f `$s.status, `$s.step, `$s.seconds, `$s.error) -ForegroundColor `$c }",
+  "  if (`$script:verifySummary) {",
+  "    `$vs = `$script:verifySummary",
+  "    Write-Host `"`n==> VIDEO VERIFICATION SUMMARY`" -ForegroundColor Cyan",
+  "    Write-Host (`"  Total archived: {0} | YT ok: {1}/{0} | IG Shorts ok: {2}/{3} | Metadata ok: {4}/{0}`" -f `$vs.total, `$vs.yt_ok, `$vs.ig_ok, `$vs.shorts_total, `$vs.meta_ok)",
+  "    if (`$vs.issues.Count -gt 0) {",
+  "      Write-Host (`"  Pending/issues ({0}):`" -f `$vs.issues.Count) -ForegroundColor Yellow",
+  "      `$vs.issues | Select-Object -First 25 | ForEach-Object { Write-Host (`"    - {0}: {1}`" -f `$_.folder, (`$_.problems -join '; ')) -ForegroundColor Yellow }",
+  "    } else {",
+  "      Write-Host `"  ALL videos uploaded and metadata verified!`" -ForegroundColor Green",
+  "    }",
+  "  }",
   "  Write-Host `"  Log file: `$logFile`" -ForegroundColor Gray",
   "}",
   "Remove-Item (Join-Path `$env:TEMP 'vg_verify.tar.gz') -Force -ErrorAction SilentlyContinue",
@@ -173,6 +185,7 @@ if ($RunRetry) {
 if ($UpdateBackup) {
   $lines += "Run-Step 'update_gpg_backup' { `$gpg = if (Get-Command gpg -ErrorAction SilentlyContinue) { 'gpg' } else { 'C:\Program Files\Git\usr\bin\gpg.exe' }; `$tmp = Join-Path `$env:TEMP 'vg_backup'; `$tar = Join-Path `$env:TEMP 'videogen_backup.tar.gz'; try { Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force `$tmp | Out-Null; foreach (`$f in @('.env','topics.yaml','cartoons.yaml','data\state.json','data\state_cartoon.json')) { `$s = Join-Path '$rInst' `$f; if (Test-Path `$s) { Copy-Item `$s (Join-Path `$tmp (Split-Path `$f -Leaf)) -Force } }; tar -czf `$tar -C `$tmp .; if (`$LASTEXITCODE -ne 0) { throw 'tar failed' }; & `$gpg --yes --symmetric --cipher-algo AES256 -o '$rCreds\videogen_creds_encrypted.tar.gz.gpg' `$tar; if (`$LASTEXITCODE -ne 0) { throw 'gpg failed' }; Set-Location '$rCreds'; git add videogen_creds_encrypted.tar.gz.gpg; git commit -m 'Update encrypted backup'; git push origin main } finally { Remove-Item `$tmp, `$tar -Recurse -Force -ErrorAction SilentlyContinue } } -ContinueOnError"
 }
+$lines += "Run-Step 'verify_all_videos' { `$total = 0; `$ytOk = 0; `$igOk = 0; `$shortsTotal = 0; `$metaOk = 0; `$issues = New-Object System.Collections.Generic.List[object]; Get-ChildItem '$rInst\data\library\*\meta.json' -ErrorAction SilentlyContinue | Where-Object { `$_.Directory.Name -ne 'held' } | Sort-Object { `$_.Directory.Name } | ForEach-Object { `$total++; `$m = Get-Content `$_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; `$probs = @(); `$isShort = (`$m.format -ne 'long'); `$ytId = [string](`$m.uploaded.youtube); `$igId = [string](`$m.uploaded.instagram); if (`$ytId -and -not (`$ytId -match '^(FAILED|SKIPPED)')) { `$ytOk++ } else { `$probs += `"missing YouTube (`$ytId)`" }; if (`$isShort) { `$shortsTotal++; if (`$igId -and -not (`$igId -match '^(FAILED|SKIPPED)')) { `$igOk++ } else { `$probs += `"missing Instagram (`$igId)`" } }; `$yd = [string]`$m.youtube_description; `$tags = @(`$m.hashtags); `$mOk = (`$yd.Length -gt 0) -and (`$tags.Count -gt 0) -and (`$yd.ToLower() -notmatch '#reels') -and ((-not `$isShort) -or (`$yd.ToLower() -match '#shorts')); if (`$mOk) { `$metaOk++ } else { `$probs += 'metadata needs refresh' }; if (`$probs.Count -gt 0) { `$issues.Add([ordered]@{ folder = `$_.Directory.Name; kind = [string]`$m.kind; format = [string]`$m.format; problems = `$probs }) } }; `$script:verifySummary = [ordered]@{ total = `$total; yt_ok = `$ytOk; shorts_total = `$shortsTotal; ig_ok = `$igOk; meta_ok = `$metaOk; issues = `$issues }; Write-Log (`"Verify: total=`$total yt=`$ytOk/`$total ig=`$igOk/`$shortsTotal meta=`$metaOk/`$total issues=`$(`$issues.Count)`"); if (`$issues.Count -gt 0) { throw `"`$(`$issues.Count) video(s) still missing uploads or refreshed metadata`" } } -ContinueOnError"
 $lines += "Save-Report"
 $lines += "if (`$failedCount -gt 0) { exit 1 }"
 
