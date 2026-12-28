@@ -97,6 +97,10 @@ def test_youtube_description_cta_and_instagram_separation(monkeypatch):
     assert "#reels" in ig and "#shorts" not in ig.lower()
     ig_empty = Metadata("T", "Body", []).instagram_caption()
     assert ig_empty.endswith("#reels")
+    assert "Watch on YouTube: https://youtu.be/ABC" in Metadata("T", "Body", ["ramayana"]).instagram_caption("https://youtu.be/ABC")
+    assert "यूट्यूब पर देखें: https://youtu.be/ABC" in Metadata("T", "Body", ["रामायण"], language="hi").instagram_caption("https://youtu.be/ABC")
+    # Avoid duplicating link if already inside description
+    assert Metadata("T", "Full video: https://youtu.be/ABC", ["ramayana"]).instagram_caption("https://youtu.be/ABC").count("https://youtu.be/ABC") == 1
 
 
 def test_generate_metadata_orders_curated_hashtags_and_youtube_tags(monkeypatch):

@@ -67,33 +67,42 @@ def metrics(media_id: str, since: date | None = None, profile: str = "") -> dict
 
 
 def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: float = 5, timeout: float = 600,
-           profile: str = "") -> str:
+           profile: str = "", youtube_url: str = "") -> str:
     """Publish a Reel. `profile` picks the account's credentials ("" = main, "cartoon" = CARTOON_IG_*).
-    `trial=True` publishes a Trial Reel (shown to non-followers first; graduates per IG_TRIAL_STRATEGY)."""
+    `youtube_url`, when set, is added to the caption to drive reach back to YouTube."""
     ig_id, token = os.environ[_key("USER_ID", profile)], os.environ[_key("ACCESS_TOKEN", profile)]
     data = {
         "media_type": "REELS",
         "upload_type": "resumable",
-        "caption": meta.instagram_caption(),
+        "caption": meta.instagram_caption(youtube_url=youtube_url),
         "share_to_feed": "true",
         "thumb_offset": os.getenv("IG_THUMB_OFFSET_MS", "1500"),
     }
     if trial:
         data["trial_params"] = json.dumps({"graduation_strategy": os.getenv("IG_TRIAL_STRATEGY", "SS_PERFORMANCE")})
-    r = requests.post(_graph(f"{ig_id}/media"), headers=_auth(profile), timeout=60, data=data)
-    created = _check(r)
-    container = created["id"]
-    upload_uri = created.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{_v()}/{container}"
-
     size = video.stat().st_size
-    with video.open("rb") as f:
-        r = requests.post(
-            upload_uri,
-            headers={"Authorization": f"OAuth {token}", "offset": "0", "file_size": str(size),
-                     "Content-Type": "video/mp4"},
-            data=f, timeout=600,
-        )
-    _check(r)
+    container = ""
+    for attempt in range(3):
+        r = requests.post(_graph(f"{ig_id}/media"), headers=_auth(profile), timeout=60, data=data)
+        created = _check(r)
+        container = created["id"]
+        upload_uri = created.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{_v()}/{container}"
+        with video.open("rb") as f:
+            r = requests.post(
+                upload_uri,
+                headers={"Authorization": f"OAuth {token}", "offset": "0", "file_size": str(size),
+                         "Content-Type": "video/mp4"},
+                data=f, timeout=600,
+            )
+        try:
+            _check(r)
+            break
+        except RuntimeError as e:
+            if "ProcessingFailedError" in str(e) and attempt < 2:
+                log.warning("instagram rupload ProcessingFailedError (attempt %d/3); retrying with fresh container", attempt + 1)
+                time.sleep(min(poll_interval, 3))
+                continue
+            raise
 
     deadline = time.time() + timeout
     while True:

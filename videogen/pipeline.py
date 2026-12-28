@@ -124,6 +124,9 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             profile = "cartoon" if job_kind == "cartoon" else ""
             if profile:
                 pending.setdefault("opts", {}).setdefault(target, {})["profile"] = profile
+            yt_id = str(pending["done"].get("youtube") or "")
+            if target == "instagram" and yt_id and not yt_id.startswith(("FAILED", "SKIPPED")):
+                pending.setdefault("opts", {}).setdefault("instagram", {})["youtube_url"] = f"https://youtu.be/{yt_id}"
         if not (mod.configured(profile) if profile else mod.configured()):
             log.error("%s requested but credentials are not set; skipping", target)
             pending["done"][target] = "SKIPPED:not-configured"
@@ -445,8 +448,14 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
 
                 if need_ig:
                     status.set_stage("uploading", target="instagram")
+                    yt_done = str(uploaded.get("youtube") or "")
+                    ig_kw: dict[str, Any] = {}
+                    if ig_prof:
+                        ig_kw["profile"] = ig_prof
+                    if yt_done and not yt_done.startswith(("FAILED", "SKIPPED")):
+                        ig_kw["youtube_url"] = f"https://youtu.be/{yt_done}"
                     try:
-                        media_id = ig_mod.upload(v, meta_obj, profile=ig_prof) if ig_prof else ig_mod.upload(v, meta_obj)
+                        media_id = ig_mod.upload(v, meta_obj, **ig_kw)
                         uploaded["instagram"] = media_id
                         m["uploaded"] = uploaded
                         meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")

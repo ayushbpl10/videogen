@@ -156,9 +156,12 @@ def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
         "uploaded": {"youtube": "YT_LONG"},
     }), encoding="utf-8")
 
+    seen_ig = []
+
     class FakeIG:
         def configured(self): return True
-        def upload(self, video, meta):
+        def upload(self, video, meta, youtube_url=""):
+            seen_ig.append((meta.title, youtube_url))
             if meta.title == "Fail Short":
                 raise RuntimeError("ig failed")
             return "IG_MEDIA_1"
@@ -166,6 +169,7 @@ def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
     monkeypatch.setitem(pipeline.UPLOADERS, "instagram", FakeIG())
     res = pipeline.retry_unuploaded("main")
     assert res == {"short-ig:instagram": "IG_MEDIA_1"}
+    assert ("Old Short", "https://youtu.be/YT_OK") in seen_ig
     assert json.loads((f_ig / "meta.json").read_text(encoding="utf-8"))["uploaded"]["instagram"] == "IG_MEDIA_1"
     assert "instagram" not in json.loads((f_long / "meta.json").read_text(encoding="utf-8"))["uploaded"]
 
@@ -184,13 +188,13 @@ def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
             seen_prof.append(("cfg", profile))
             return profile == "cartoon"
 
-        def upload(self, video, meta, profile=""):
-            seen_prof.append(("up", profile))
+        def upload(self, video, meta, profile="", youtube_url=""):
+            seen_prof.append(("up", profile, youtube_url))
             return "CIG_1"
 
     monkeypatch.setitem(pipeline.UPLOADERS, "instagram", CartoonIG())
     assert pipeline.retry_unuploaded("cartoon") == {"cartoon-ig:instagram": "CIG_1"}
-    assert seen_prof == [("cfg", "cartoon"), ("up", "cartoon")]
+    assert seen_prof == [("cfg", "cartoon"), ("up", "cartoon", "https://youtu.be/CYT_OK")]
 
 
 def test_dashboard_api_retry_uploads(tmp_path, monkeypatch):

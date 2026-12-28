@@ -142,12 +142,17 @@ class Metadata:
             parts.append(note)
         return _fit_utf8("\n\n".join(parts), tags)
 
-    def instagram_caption(self) -> str:
+    def instagram_caption(self, youtube_url: str = "") -> str:
         raw = [t for t in _clean_tags(self.hashtags) if t.lower() not in SHORTS_ONLY_TAGS]
         tags_list = _clean_tags([*raw[:7], "reels"]) if raw else ["reels"]
         tags = " ".join(f"#{t}" for t in tags_list[:8])
         note = disclaimer.text(self.language, short=True, kids=self.kind == "cartoon")
-        body = f"{self.ig_hook or self.title}\n\n{self.description}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
+        yt_line = ""
+        if youtube_url and youtube_url not in self.description:
+            label = "यूट्यूब पर देखें" if self.language == "hi" else "Watch on YouTube"
+            yt_line = f"{label}: {youtube_url}"
+        parts = [self.ig_hook or self.title, self.description, yt_line, note, tags]
+        body = "\n\n".join(p.strip() for p in parts if p and p.strip()).replace("\n\n\n\n", "\n\n").strip()
         return body[:2200]
 
 
@@ -257,10 +262,10 @@ def chat(prompt: str, temperature: float = 0.7, retries: int = 4, timeout: int =
                     time.sleep(min(2 * (attempt + 1), 10))
                     continue
                 break
-            if r.status_code == 413 or (r.status_code == 429 and _daily_quota(r.text)):
-                if r.status_code == 429:
+            if r.status_code == 413 or r.status_code == 404 or (r.status_code == 429 and _daily_quota(r.text)):
+                if r.status_code in (404, 429):
                     _EXHAUSTED_BACKENDS[(name, model)] = now + 3600
-                last = RuntimeError(f"{name}/{model}: quota or request size exceeded")
+                last = RuntimeError(f"{name}/{model}: quota, model missing, or request size exceeded ({r.status_code})")
                 break
             if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
                 try:

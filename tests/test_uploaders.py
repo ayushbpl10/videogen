@@ -78,3 +78,28 @@ def test_instagram_cartoon_profile_env_keys(monkeypatch):
     assert not instagram.configured() and instagram.configured("cartoon")
     assert instagram._key("USER_ID", "cartoon") == "CARTOON_IG_USER_ID"
     assert instagram._auth("cartoon") == {"Authorization": "Bearer ctok"}
+
+
+def test_instagram_retries_processing_failed_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("IG_USER_ID", "1")
+    monkeypatch.setenv("IG_ACCESS_TOKEN", "t")
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x" * 10)
+    with patch.object(instagram.requests, "post") as post, patch.object(instagram.requests, "get") as get:
+        post.side_effect = [
+            _resp({"id": "C1"}),
+            _resp({"debug_info": {"type": "ProcessingFailedError", "message": "Request processing failed"}}, ok=False, status=400),
+            _resp({"id": "C2"}),
+            _resp({"success": True}),
+            _resp({"id": "M2"}),
+        ]
+        get.return_value = _resp({"status_code": "FINISHED"})
+        assert instagram.upload(video, Metadata("T", "D"), poll_interval=0) == "M2"
+    assert post.call_count == 5
+
+    # Exhausting all 3 retries re-raises ProcessingFailedError
+    fail = _resp({"debug_info": {"type": "ProcessingFailedError", "message": "Request processing failed"}}, ok=False, status=400)
+    with patch.object(instagram.requests, "post") as post:
+        post.side_effect = [_resp({"id": "C1"}), fail, _resp({"id": "C2"}), fail, _resp({"id": "C3"}), fail]
+        with pytest.raises(RuntimeError, match="ProcessingFailedError"):
+            instagram.upload(video, Metadata("T", "D"), poll_interval=0)
