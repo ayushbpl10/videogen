@@ -208,3 +208,28 @@ def test_dashboard_api_retry_uploads(tmp_path, monkeypatch):
         assert r2.status_code == 200 and r2.json()["ok"] is True
     finally:
         srv.shutdown()
+
+
+def test_utf8_bom_meta_json_is_read_by_pipeline_analytics_and_dashboard(tmp_path, monkeypatch):
+    from videogen import analytics
+    from videogen.topics import State
+
+    data_dir = tmp_path / "data"
+    folder = data_dir / "library" / "bom-cartoon"
+    folder.mkdir(parents=True)
+    (folder / "short.mp4").write_bytes(b"vid")
+    (folder / "meta.json").write_text(json.dumps({
+        "kind": "cartoon", "format": "short", "title": "Kids BOM", "description": "D",
+        "created": "2026-12-20T10:00:00", "targets": ["youtube", "instagram"],
+        "uploaded": {"youtube": "CYT_BOM"},
+    }), encoding="utf-8-sig")
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", type("IG", (), {
+        "configured": lambda self, profile="": profile == "cartoon",
+        "upload": lambda self, video, meta, profile="", youtube_url="": "CIG_BOM",
+    })())
+
+    assert len(dashboard._library()) == 1
+    assert pipeline.verify_library("cartoon")["total"] == 1
+    assert pipeline.retry_unuploaded("cartoon") == {"bom-cartoon:instagram": "CIG_BOM"}
+    assert analytics.sync_library_uploads(State(data_dir / "state_cartoon.json")) == 1

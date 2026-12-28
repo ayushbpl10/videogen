@@ -114,7 +114,7 @@ def sync_library_uploads(state: State, library_dir: Path | None = None) -> int:
         if not meta_path.exists():
             continue
         try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            meta = json.loads(meta_path.read_text(encoding="utf-8-sig"))
         except (ValueError, OSError):
             continue
         if meta.get("kind", "main") != profile:

@@ -126,7 +126,7 @@ $lines = @(
   "    Write-Log `"FAILED: `$Name - `$errMsg`"",
   "    `$fRec = [ordered]@{ id = `"workflow-`$ts-`$Name`"; timestamp = (Get-Date).ToString('s'); kind = 'workflow_failed'; stage = `$Name; error_type = `$_.Exception.GetType().Name; error_message = `$errMsg; traceback = (`$_ | Out-String); log_file = `$logFile }",
   "    `$fPath = Join-Path `$failDir (`"workflow-`$ts-`" + (`$Name -replace '[^a-zA-Z0-9_-]','_') + '.json')",
-  "    `$fRec | ConvertTo-Json -Depth 6 | Set-Content -Path `$fPath -Encoding UTF8",
+  "    [System.IO.File]::WriteAllText(`$fPath, (`$fRec | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new(`$false))",
   "    Write-Log `"  Failure saved: `$fPath`"",
   "  } finally {",
   "    `$sw.Stop()",
@@ -142,8 +142,9 @@ $lines = @(
   "function Save-Report {",
   "  `$rep = [ordered]@{ timestamp = `$ts; branch = '$rBranch'; git_head = `$script:gitHead; redeployed = `$script:redeployed; failed = `$failedCount; log_file = `$logFile; steps = `$steps; verification = `$script:verifySummary }",
   "  `$repJson = `$rep | ConvertTo-Json -Depth 8",
-  "  Set-Content -Path `$reportFile -Value `$repJson -Encoding UTF8",
-  "  Set-Content -Path (Join-Path `$logDir 'workflow-latest.json') -Value `$repJson -Encoding UTF8",
+  "  `$utf8NoBom = [System.Text.UTF8Encoding]::new(`$false)",
+  "  [System.IO.File]::WriteAllText(`$reportFile, `$repJson, `$utf8NoBom)",
+  "  [System.IO.File]::WriteAllText((Join-Path `$logDir 'workflow-latest.json'), `$repJson, `$utf8NoBom)",
   "  Write-Host `"`n==> WORKFLOW SUMMARY (report: `$reportFile)`" -ForegroundColor Cyan",
   "  foreach (`$s in `$steps) { `$c = if (`$s.status -eq 'OK') { 'Green' } elseif (`$s.status -eq 'SKIP') { 'Gray' } else { 'Red' }; Write-Host (`"  [{0,-6}] {1,-30} ({2}s) {3}`" -f `$s.status, `$s.step, `$s.seconds, `$s.error) -ForegroundColor `$c }",
   "  foreach (`$pk in `$script:verifySummary.Keys) {",
@@ -187,7 +188,7 @@ if ($CompressLarge) {
 }
 
 if ($EnableCartoonIg) {
-  $lines += "Run-Step 'enable_cartoon_ig_targets' { Get-ChildItem '$rInst\data\library\*\meta.json' -ErrorAction SilentlyContinue | ForEach-Object { `$m = Get-Content `$_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if (`$m.kind -eq 'cartoon' -and `$m.format -ne 'long' -and (`$m.targets -notcontains 'instagram')) { `$m.targets = @(`$m.targets) + 'instagram'; `$m | ConvertTo-Json -Depth 10 | Set-Content `$_.FullName -Encoding UTF8; Write-Log `"Enabled IG: `$(`$_.Directory.Name)`" } } } -ContinueOnError"
+  $lines += "Run-Step 'enable_cartoon_ig_targets' { `$utf8NoBom = [System.Text.UTF8Encoding]::new(`$false); Get-ChildItem '$rInst\data\library\*\meta.json' -ErrorAction SilentlyContinue | ForEach-Object { `$raw = [System.IO.File]::ReadAllText(`$_.FullName, [System.Text.Encoding]::UTF8); `$m = `$raw | ConvertFrom-Json; `$changed = (`$raw.Length -gt 0 -and [int]`$raw[0] -eq 0xFEFF); if (`$m.kind -eq 'cartoon' -and `$m.format -ne 'long' -and (`$m.targets -notcontains 'instagram')) { `$m.targets = @(`$m.targets) + 'instagram'; `$changed = `$true; Write-Log `"Enabled IG: `$(`$_.Directory.Name)`" }; if (`$changed) { [System.IO.File]::WriteAllText(`$_.FullName, (`$m | ConvertTo-Json -Depth 10), `$utf8NoBom) } } } -ContinueOnError"
 }
 
 $profiles = switch ($Pipeline) {

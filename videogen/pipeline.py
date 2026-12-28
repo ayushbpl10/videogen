@@ -316,7 +316,7 @@ def release(name: str) -> dict[str, Any]:
         meta_path = folder / "meta.json"
         if not meta_path.exists():
             raise FileNotFoundError(f"no held video named {name!r} in {folder.parent}")
-        rec = json.loads(meta_path.read_text(encoding="utf-8"))
+        rec = json.loads(meta_path.read_text(encoding="utf-8-sig"))
         video = next(folder / f for f in ("long.mp4", "short.mp4") if (folder / f).exists())
         meta = metadata.Metadata(**rec["metadata"])
         job = rec["job"]
@@ -364,7 +364,7 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                 if not meta_path.exists():
                     continue
                 try:
-                    m = json.loads(meta_path.read_text(encoding="utf-8"))
+                    m = json.loads(meta_path.read_text(encoding="utf-8-sig"))
                 except (ValueError, OSError):
                     continue
 
@@ -500,7 +500,7 @@ def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtub
             if not meta_path.exists():
                 continue
             try:
-                rec = json.loads(meta_path.read_text(encoding="utf-8"))
+                rec = json.loads(meta_path.read_text(encoding="utf-8-sig"))
             except (ValueError, OSError):
                 continue
             if rec.get("kind", "main") != profile:
@@ -625,7 +625,7 @@ def verify_library(profile: str = "main") -> dict[str, Any]:
             if not meta_path.exists():
                 continue
             try:
-                m = json.loads(meta_path.read_text(encoding="utf-8"))
+                m = json.loads(meta_path.read_text(encoding="utf-8-sig"))
             except (ValueError, OSError):
                 continue
             if m.get("kind", "main") != profile:
@@ -681,7 +681,7 @@ def _record_done(pending: dict[str, Any], state: State, upload: bool) -> None:
     if pending.get("archive"):
         meta_path = Path(pending["archive"]) / "meta.json"
         if meta_path.exists():
-            m = json.loads(meta_path.read_text(encoding="utf-8"))
+            m = json.loads(meta_path.read_text(encoding="utf-8-sig"))
             m["uploaded"] = pending["done"]
             meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
     if upload:

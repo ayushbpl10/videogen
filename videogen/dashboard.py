@@ -71,7 +71,7 @@ def _library() -> list[dict]:
         if not mp.exists():
             continue
         try:
-            m = json.loads(mp.read_text(encoding="utf-8"))
+            m = json.loads(mp.read_text(encoding="utf-8-sig"))
         except ValueError:
             continue
         video = next((f for f in ("long.mp4", "short.mp4") if (d / f).exists()), None)
@@ -202,7 +202,7 @@ def _load_verification(profile: str) -> dict | None:
     if not p.exists():
         return None
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8-sig"))
     except (ValueError, OSError):
         return None
 

@@ -183,14 +183,14 @@ def get_failure(identifier: str) -> dict[str, Any] | None:
         direct = fdir / f"{identifier}.json"
     if fdir_resolved in direct.resolve().parents and direct.is_file():
         try:
-            return json.loads(direct.read_text(encoding="utf-8"))
+            return json.loads(direct.read_text(encoding="utf-8-sig"))
         except (ValueError, OSError):
             return None
 
     # Search by ID in index or files
     for p in fdir.glob("*.json"):
         try:
-            data = json.loads(p.read_text(encoding="utf-8"))
+            data = json.loads(p.read_text(encoding="utf-8-sig"))
             if data.get("id") == identifier:
                 return data
         except (ValueError, OSError):
