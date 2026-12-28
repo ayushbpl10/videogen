@@ -28,7 +28,7 @@ from . import edge_tts_provider, events, failures, mdrender, settings, status
 from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 from .metadata import backends
 from .topics import State, load_topics
-from .uploaders import youtube
+from .uploaders import instagram, youtube
 
 log = logging.getLogger("videogen.dashboard")
 STARTED = time.time()
@@ -49,8 +49,9 @@ CREDENTIALS = {
     "Nereo (fast visual failover)": ("NEREO_API_KEY",),
     "Hugging Face ZeroGPU (LTX-Video)": ("HF_TOKEN",),
     "YouTube cartoon channel": ("CARTOON_YOUTUBE_CLIENT_ID", "CARTOON_YOUTUBE_CLIENT_SECRET", "CARTOON_YOUTUBE_REFRESH_TOKEN"),
+    "Instagram cartoon channel": ("CARTOON_IG_USER_ID", "CARTOON_IG_ACCESS_TOKEN"),
 }
-PAGES = [("overview", "Overview"), ("workflow", "Workflow"), ("work", "Work done"), ("performance", "Performance"),
+PAGES = [("overview", "Overview"), ("health", "Health"), ("workflow", "Workflow"), ("work", "Work done"), ("performance", "Performance"),
          ("providers", "Providers"), ("settings", "Settings"), ("system", "System"), ("guide", "Guide")]
 # live stage (status.py / pipeline) -> workflow nodes to highlight
 STAGE_NODES = {"topic": ["topic"], "research": ["script"], "script": ["script"], "generating": ["script", "voice", "visuals", "render"],
@@ -196,6 +197,59 @@ def _cartoon_info() -> dict:
             "last": (state.data["history"] or [{}])[-1].get("created"), "every_days": os.getenv("CARTOON_RUN_EVERY_DAYS", "1")}
 
 
+def _load_verification(profile: str) -> dict | None:
+    p = _data() / f"verification_{profile}.json"
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+
+
+_AUTH_CHANNELS = (
+    ("youtube", youtube, ""),
+    ("youtube-cartoon", youtube, "cartoon"),
+    ("instagram", instagram, ""),
+    ("instagram-cartoon", instagram, "cartoon"),
+)
+
+
+def _check_channel_auth(mod, profile: str, live: bool) -> dict:
+    configured = bool(mod.configured(profile) if profile else mod.configured())
+    if not configured:
+        return {"configured": False, "status": "not_configured", "account": "", "error": ""}
+    if not live:
+        return {"configured": True, "status": "configured", "account": "", "error": ""}
+    try:
+        acct = mod.check(profile) if profile else mod.check()
+        return {"configured": True, "status": "ok", "account": str(acct), "error": ""}
+    except Exception as e:
+        return {"configured": True, "status": "error", "account": "", "error": str(e)[:200]}
+
+
+def health_snapshot(live_auth: bool = False) -> dict:
+    """System health, channel auth states, core tool checks and latest verification gate snapshots."""
+    auth = {name: _check_channel_auth(mod, prof, live_auth) for name, mod, prof in _AUTH_CHANNELS}
+    sys_info = _system_info()
+    ver = {p: _load_verification(p) for p in ("main", "cartoon")}
+    any_error = any(a["status"] == "error" for a in auth.values())
+    any_cfg = any(a["configured"] for a in auth.values())
+    ver_issues = sum(len((v or {}).get("issues") or []) for v in ver.values())
+    missing_tools = any(not sys_info[k] for k in ("ffmpeg", "node", "openreels"))
+    overall = "unhealthy" if (any_error or not any_cfg) else ("degraded" if (ver_issues or missing_tools) else "healthy")
+    return {
+        "status": overall,
+        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "live": status.read(),
+        "auth": auth,
+        "verification": ver,
+        "tools": {k: sys_info[k] for k in ("ffmpeg", "node", "openreels")},
+        "credentials": {name: all(os.getenv(k) for k in keys) for name, keys in CREDENTIALS.items()},
+        "recent_failures": len(failures.list_failures(limit=25)),
+    }
+
+
 def collect() -> dict:
     """Everything the pages show, as plain JSON-serialisable data."""
     data = _data()
@@ -259,6 +313,7 @@ def collect() -> dict:
             "image_order": chain.order(),
         },
         "credentials": creds,
+        "health": health_snapshot(live_auth=False),
         "cartoon": _cartoon_info(),
         "workflow": _workflow(creds),
         "system": {**sysm, **_system_info()},
@@ -556,7 +611,49 @@ def page_guide(d: dict) -> str:
     return f'<div class="guide"><aside><b>Contents</b><ul>{nav}</ul></aside><article>{body}</article></div>'
 
 
-RENDERERS = {"overview": page_overview, "workflow": page_workflow, "work": page_work, "performance": page_performance,
+def page_health(d: dict) -> str:
+    h = d["health"]
+    st = h["status"]
+    color = {"healthy": "var(--accent2)", "degraded": "var(--warn)", "unhealthy": "var(--bad)"}[st]
+    banner = (f'<div class="hero"><div><b style="color:{color}">{E(st.upper())}</b>'
+              f' &middot; <small>checked {E(h["generated_at"])}</small></div>'
+              f'<button id="btnLiveAuth" onclick="checkLiveAuth()" style="padding:7px 16px;font-size:12px">Check Live Auth</button></div>'
+              f'<div id="liveAuthBox"></div>'
+              '<script>function checkLiveAuth(){const b=document.getElementById("btnLiveAuth");b.disabled=true;b.innerText="Checking...";'
+              'fetch("/api/health?live=1").then(r=>r.json()).then(j=>{'
+              'const rows=Object.entries(j.auth).map(([k,v])=>"<tr><td><b>"+k+"</b></td><td>"+v.status+"</td><td>"+(v.account||v.error||"-")+"</td></tr>").join("");'
+              'document.getElementById("liveAuthBox").innerHTML="<h3>Live check ("+j.status.toUpperCase()+")</h3><table><tr><th>Channel</th><th>Status</th><th>Account / Error</th></tr>"+rows+"</table>";'
+              'b.disabled=false;b.innerText="Check Live Auth";}).catch(e=>{b.disabled=false;b.innerText="Check Live Auth";alert("Health check failed: "+e);});}</script>')
+    auth_rows = []
+    for name, info in h["auth"].items():
+        cls = "ok" if info["configured"] else "no"
+        label = info["status"].replace("_", " ")
+        auth_rows.append([f"<b>{E(name)}</b>", f'<span class="{cls}">{E(label)}</span>',
+                          E(info["account"] or info["error"] or "-")])
+    ver_rows = []
+    issue_items = []
+    for prof, v in h["verification"].items():
+        if not v:
+            ver_rows.append([f"<b>{E(prof)}</b>", "-", "-", "-", "-", "<small>not run yet</small>"])
+            continue
+        iss = v.get("issues") or []
+        ver_rows.append([f"<b>{E(prof)}</b>", str(v.get("total", 0)), f'{v.get("yt_ok", 0)}/{v.get("total", 0)}',
+                         f'{v.get("ig_ok", 0)}/{v.get("shorts_total", 0)}', f'{v.get("meta_ok", 0)}/{v.get("total", 0)}',
+                         f'<span class="{"no" if iss else "ok"}">{len(iss)}</span>'])
+        issue_items += [f'<li><b>{E(prof)}</b> / {E(it["folder"])}: {E("; ".join(it.get("problems") or []))}</li>' for it in iss[:10]]
+    tools_rows = [[E(k), f'<span class="{"ok" if ok else "no"}">{"ok" if ok else "missing"}</span>'] for k, ok in h["tools"].items()]
+    tools_rows.append(["Recent failures", E(str(h["recent_failures"]))])
+    tools_rows.append(["Live stage", E(str(h["live"].get("stage", "idle")))])
+    cred_rows = [[E(k), f'<span class="{"ok" if ok else "no"}">{"set" if ok else "missing"}</span>'] for k, ok in h["credentials"].items()]
+    issues_html = f'<ul>{"".join(issue_items)}</ul>' if issue_items else '<p class="okline">No verification gaps recorded.</p>'
+    return (_section("System health", banner)
+            + _section("Channel authentication", _table(["Channel", "Status", "Account / Error"], auth_rows))
+            + _section("Verification gate", _table(["Pipeline", "Total", "YouTube", "Instagram Shorts", "Metadata", "Issues"], ver_rows) + issues_html)
+            + _section("Runtime checks", _table(["Check", "Status"], tools_rows))
+            + _section("Provider credentials (presence only)", _table(["Integration", "Configured"], cred_rows)))
+
+
+RENDERERS = {"overview": page_overview, "health": page_health, "workflow": page_workflow, "work": page_work, "performance": page_performance,
              "providers": page_providers, "settings": page_settings, "system": page_system, "guide": page_guide}
 CSS = """:root{--bg:#0a0f1e;--bg2:#0d1428;--panel:#121a30;--panel2:#18223d;--line:#222f50;--text:#e8edf8;--muted:#8e9bbd;--accent:#7b8cff;--accent2:#27d3a8;--warn:#f6bf4a;--bad:#ff6b7d;--shadow:0 8px 28px rgba(0,0,0,.35)}
 @media(prefers-color-scheme:light){:root{--bg:#f3f5fb;--bg2:#ffffff;--panel:#ffffff;--panel2:#f0f3fb;--line:#dde3f2;--text:#18213a;--muted:#667394;--accent:#4f5df0;--accent2:#0ea581;--warn:#b7791f;--bad:#d1384b;--shadow:0 6px 22px rgba(30,45,90,.10)}}
@@ -609,7 +706,7 @@ button{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#ff
 nav{flex-direction:row;overflow-x:auto;flex:1 1 100%;order:3}nav a{white-space:nowrap}.live{display:none}.top,main{padding-left:16px;padding-right:16px}.guide{grid-template-columns:1fr}}"""
 
 
-ICONS = {"overview": "\u25a6", "workflow": "\u21c4", "work": "\u25b6", "performance": "\u2197", "providers": "\u25c8",
+ICONS = {"overview": "\u25a6", "health": "\u2764", "workflow": "\u21c4", "work": "\u25b6", "performance": "\u2197", "providers": "\u25c8",
          "settings": "\u2699", "system": "\u2630", "guide": "?"}
 
 
@@ -723,6 +820,9 @@ class Handler(BaseHTTPRequestHandler):
         extra = {"Set-Cookie": f"dash_token={self.token}; HttpOnly; SameSite=Strict; Path=/"} if cookie else {}
         if url.path == "/healthz":
             return self._send(200, b"ok", "text/plain", extra)
+        if url.path == "/api/health":
+            live_auth = parse_qs(url.query).get("live", ["0"])[0] in ("1", "true", "yes")
+            return self._send(200, json.dumps(health_snapshot(live_auth=live_auth), default=str).encode(), "application/json", extra)
         if url.path == "/api/status":
             return self._send(200, json.dumps(collect(), default=str).encode(), "application/json", extra)
         if url.path == "/api/failures":

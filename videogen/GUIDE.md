@@ -181,6 +181,7 @@ state, its own schedule (default every 2 days at 15:00) and its own YouTube chan
 | `dashboard` | serve only the dashboard |
 | `release` | upload a video that was held for review, after you checked it |
 | `refresh-metadata` | upgrade titles, descriptions, hashtags and YouTube tags on old archived and published videos (`--dry-run`, `--local-only`, `--pipeline cartoon`) |
+| `verify` | verify all archived videos have YouTube/Instagram uploads and refreshed metadata (`--pipeline cartoon`) |
 
 Where things are saved (`DATA_DIR`, `/data` in Docker, `C:\videogen\data` on Windows):
 
@@ -200,6 +201,7 @@ Open http://localhost:8765 (or the address you exposed). It refreshes itself eve
 | Tab | What you see |
 |---|---|
 | **Overview** | current stage, next run time, key numbers, videos per day, alerts, the latest videos |
+| **Health** | live system health (`/health` and `/api/health?live=1`): all 4 channel authentications, verification gate summary, runtime tools and credential presence |
 | **Workflow** | the pipeline diagram; the box for the running stage glows; what each step does and which provider it uses |
 | **Work done** | every video with a player and its YouTube link, counts per category, queued Shorts, topic progress, activity log |
 | **Performance** | run success rate and durations, uploads per platform, CPU and memory history, child processes, video performance scores, recent errors |

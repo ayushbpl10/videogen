@@ -369,3 +369,102 @@ def test_refresh_metadata_stops_youtube_updates_after_scope_error(tmp_path, monk
     ])
     res_remote = pipeline.refresh_metadata(dry_run=False)
     assert calls == ["R1"] and len(res_remote) == 1
+
+
+def test_verify_library_and_cli(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", SimpleNamespace(configured=lambda profile="": True))
+    # Empty library passes cleanly
+    s0 = pipeline.verify_library("main")
+    assert s0["total"] == 0 and s0["issues"] == []
+    assert (tmp_path / "verification_main.json").exists()
+    with pytest.raises(SystemExit) as e0:
+        cli.cmd_verify(SimpleNamespace(pipeline="main"))
+    assert e0.value.code == 0
+
+    lib = tmp_path / "library"
+    (lib / "held").mkdir(parents=True)
+    (lib / "plain.txt").write_text("x")
+    (lib / "nometa").mkdir()
+    bad = lib / "badjson"
+    bad.mkdir()
+    (bad / "meta.json").write_text("{nope")
+    cart = lib / "cartoon1"
+    cart.mkdir()
+    (cart / "meta.json").write_text(json.dumps({"kind": "cartoon", "format": "short", "uploaded": {}}))
+    ok_v = lib / "ok-short"
+    ok_v.mkdir()
+    (ok_v / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "short", "hashtags": ["ramayana"],
+        "youtube_description": "Story.\n\n#Shorts #ramayana",
+        "uploaded": {"youtube": "YT1", "instagram": "IG1"},
+    }))
+    bad_v = lib / "bad-short"
+    bad_v.mkdir()
+    (bad_v / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "short", "hashtags": [],
+        "youtube_description": "Story #reels",
+        "uploaded": {"youtube": "FAILED:upload", "instagram": "SKIPPED:not-configured"},
+    }))
+
+    s = pipeline.verify_library("main")
+    assert s["total"] == 2 and s["yt_ok"] == 1 and s["ig_ok"] == 1 and s["shorts_total"] == 2 and s["meta_ok"] == 1
+    assert len(s["issues"]) == 1 and len(s["issues"][0]["problems"]) == 3
+    with pytest.raises(SystemExit) as e1:
+        cli.cmd_verify(SimpleNamespace(pipeline="main"))
+    assert e1.value.code == 1
+    out = capsys.readouterr().out
+    assert "bad-short" in out and "missing YouTube" in out and "missing Instagram" in out
+
+
+def test_dashboard_health_page_and_api(tmp_path, monkeypatch):
+    import requests
+    from videogen import dashboard
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DASHBOARD_TOKEN", "")
+    (tmp_path / "verification_main.json").write_text(json.dumps({
+        "total": 2, "yt_ok": 2, "shorts_total": 2, "ig_ok": 1, "meta_ok": 2,
+        "issues": [{"folder": "v2", "problems": ["missing Instagram (none)"]}],
+    }))
+    (tmp_path / "verification_cartoon.json").write_text("{bad")
+
+    monkeypatch.setattr(dashboard.youtube, "configured", lambda profile="": profile == "")
+    monkeypatch.setattr(dashboard.youtube, "check", lambda profile="": "Main YT")
+    monkeypatch.setattr(dashboard.instagram, "configured", lambda profile="": profile == "cartoon")
+    monkeypatch.setattr(dashboard.instagram, "check", lambda profile="": (_ for _ in ()).throw(RuntimeError("expired")))
+
+    h_cached = dashboard.health_snapshot(live_auth=False)
+    assert h_cached["status"] == "degraded"
+    assert h_cached["auth"]["youtube"]["status"] == "configured"
+    assert h_cached["auth"]["youtube-cartoon"]["status"] == "not_configured"
+    assert h_cached["verification"]["cartoon"] is None
+
+    h_live = dashboard.health_snapshot(live_auth=True)
+    assert h_live["status"] == "unhealthy"
+    assert h_live["auth"]["youtube"]["account"] == "Main YT"
+    assert h_live["auth"]["instagram-cartoon"]["status"] == "error"
+
+    srv = dashboard.start("127.0.0.1", 0)
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        r_html = requests.get(f"{base}/health", timeout=5)
+        assert r_html.status_code == 200 and "System health" in r_html.text and "Check Live Auth" in r_html.text
+        r_api = requests.get(f"{base}/api/health?live=1", timeout=5)
+        assert r_api.status_code == 200 and r_api.json()["auth"]["youtube"]["status"] == "ok"
+
+        # Healthy state renders green message with no gaps
+        (tmp_path / "verification_main.json").write_text(json.dumps({
+            "total": 1, "yt_ok": 1, "shorts_total": 1, "ig_ok": 1, "meta_ok": 1, "issues": [],
+        }))
+        monkeypatch.setattr(dashboard, "_system_info", lambda: {
+            "version": "1", "python": "3.11", "platform": "linux", "host": "h", "pid": 1,
+            "uptime_min": 1.0, "data_dir": str(tmp_path), "ffmpeg": True, "node": True,
+            "openreels": True, "topics_file": "t.yaml",
+        })
+        monkeypatch.setattr(dashboard.instagram, "configured", lambda profile="": False)
+        assert dashboard.health_snapshot(live_auth=True)["status"] == "healthy"
+        r_ok = requests.get(f"{base}/health", timeout=5)
+        assert r_ok.status_code == 200 and "HEALTHY" in r_ok.text and "No verification gaps recorded." in r_ok.text
+    finally:
+        srv.shutdown()

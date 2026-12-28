@@ -80,6 +80,7 @@ def _run_with_retries(profile: str = "main") -> None:
                     time.sleep(delay * 60)
         if not success or not run_until_exhausted or not pipeline.has_quota(profile=profile):
             break
+    pipeline.verify_library(profile=profile)
 
 
 def cmd_serve(_: argparse.Namespace) -> None:
@@ -221,6 +222,16 @@ def cmd_refresh_metadata(a: argparse.Namespace) -> None:
         print(f"  - {r['source']}{status_note}\n      old: {r['old_title']}\n      new: {r['new_title']}\n      tags: {' '.join('#' + t for t in r['hashtags'])}")
 
 
+def cmd_verify(a: argparse.Namespace) -> None:
+    profile = getattr(a, "pipeline", "main")
+    s = pipeline.verify_library(profile=profile)
+    print(f"Verification ({profile}): total={s['total']} yt={s['yt_ok']}/{s['total']} "
+          f"ig={s['ig_ok']}/{s['shorts_total']} meta={s['meta_ok']}/{s['total']} issues={len(s['issues'])}")
+    for it in s["issues"][:25]:
+        print(f"  - {it['folder']}: {'; '.join(it['problems'])}")
+    sys.exit(1 if s["issues"] else 0)
+
+
 def cmd_stats(_: argparse.Namespace) -> None:
     n = pipeline.collect_metrics()
     print(f"collected metrics for {n} video(s)\n")
@@ -315,6 +326,9 @@ def main() -> None:
     rm.add_argument("--local-only", action="store_true", help="only update library/*/meta.json, skip live YouTube updates")
     rm.add_argument("--limit", type=int, default=50, help="max YouTube uploads to scan (default 50)")
     rm.set_defaults(fn=cmd_refresh_metadata)
+    vf = sub.add_parser("verify", help="verify all archived videos have YouTube/Instagram uploads and refreshed metadata")
+    vf.add_argument("--pipeline", choices=["main", "cartoon"], default="main")
+    vf.set_defaults(fn=cmd_verify)
     sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     au = sub.add_parser("auth-youtube", help="one-time OAuth to get a YouTube refresh token")

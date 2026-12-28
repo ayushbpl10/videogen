@@ -591,6 +591,76 @@ def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtub
     return results
 
 
+def verify_library(profile: str = "main") -> dict[str, Any]:
+    """Post-run feedback & verification gate: audit every archived video in DATA_DIR/library for YouTube upload,
+    Instagram Short upload (when configured), and clean refreshed metadata. Persists verification_<profile>.json
+    and records a failure report when any gaps remain."""
+    lib = data_dir() / "library"
+    ig_prof = "" if profile == "main" else profile
+    ig_mod = UPLOADERS["instagram"]
+    check_ig = bool(ig_mod.configured(ig_prof) if ig_prof else ig_mod.configured())
+    total = yt_ok = ig_ok = shorts_total = meta_ok = 0
+    issues: list[dict[str, Any]] = []
+    if lib.exists():
+        for folder in sorted(lib.iterdir(), key=lambda p: p.name):
+            if not folder.is_dir() or folder.name == "held":
+                continue
+            meta_path = folder / "meta.json"
+            if not meta_path.exists():
+                continue
+            try:
+                m = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                continue
+            if m.get("kind", "main") != profile:
+                continue
+            total += 1
+            probs: list[str] = []
+            is_short = m.get("format", "short") != "long"
+            uploaded = m.get("uploaded") or {}
+            yt_id = str(uploaded.get("youtube") or "")
+            if yt_id and not yt_id.startswith(("FAILED", "SKIPPED")):
+                yt_ok += 1
+            else:
+                probs.append(f"missing YouTube ({yt_id or 'none'})")
+            if is_short and check_ig:
+                shorts_total += 1
+                ig_id = str(uploaded.get("instagram") or "")
+                if ig_id and not ig_id.startswith(("FAILED", "SKIPPED")):
+                    ig_ok += 1
+                else:
+                    probs.append(f"missing Instagram ({ig_id or 'none'})")
+            yd = str(m.get("youtube_description") or "")
+            tags = m.get("hashtags") or []
+            yd_low = yd.lower()
+            m_ok = bool(yd and tags and "#reels" not in yd_low and (not is_short or "#shorts" in yd_low))
+            if m_ok:
+                meta_ok += 1
+            else:
+                probs.append("metadata needs refresh")
+            if probs:
+                issues.append({"folder": folder.name, "format": m.get("format", "short"), "problems": probs})
+    summary: dict[str, Any] = {
+        "profile": profile, "total": total, "yt_ok": yt_ok, "shorts_total": shorts_total,
+        "ig_ok": ig_ok, "meta_ok": meta_ok, "issues": issues,
+    }
+    report_path = data_dir() / f"verification_{profile}.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    if issues:
+        events.emit("verification_failed", profile=profile, total=total, yt_ok=yt_ok,
+                    ig_ok=ig_ok, shorts_total=shorts_total, meta_ok=meta_ok, issue_count=len(issues))
+        failures.record_failure("verification_failed", f"{len(issues)} video(s) failed verification",
+                                stage="verify", profile=profile, summary=summary)
+        log.warning("verification gate (%s): %d/%d video(s) have gaps (yt=%d/%d ig=%d/%d meta=%d/%d)",
+                    profile, len(issues), total, yt_ok, total, ig_ok, shorts_total, meta_ok, total)
+    else:
+        events.emit("verification_ok", profile=profile, total=total, yt_ok=yt_ok,
+                    ig_ok=ig_ok, shorts_total=shorts_total, meta_ok=meta_ok)
+        log.info("verification gate (%s): OK (%d/%d videos verified)", profile, total, total)
+    return summary
+
+
 def _record_done(pending: dict[str, Any], state: State, upload: bool) -> None:
     if pending.get("archive"):
         meta_path = Path(pending["archive"]) / "meta.json"
