@@ -419,7 +419,7 @@ def enhance_metadata(meta: Metadata, topic: str = "", shorts: bool = True) -> Me
         out.description = "\n\n".join(parts).strip()
         raw_tags = _parse_tag_list(data.get("hashtags", []))
         raw_keywords = _parse_keyword_list(data.get("youtube_tags", []))
-        out.hashtags = _clean_tags([*merged_tags[:3], *raw_tags, *merged_tags[3:]])
+        out.hashtags = _clean_tags([*raw_tags, *merged_tags])
         out.youtube_tags = _clean_keywords([*raw_keywords, *merged_keywords])
     except Exception as e:
         log.warning("LLM metadata enhancement failed for %r (%s); keeping cleaned metadata", old_title, e)
