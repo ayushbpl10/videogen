@@ -232,10 +232,19 @@ def cmd_verify(a: argparse.Namespace) -> None:
     sys.exit(1 if s["issues"] else 0)
 
 
-def cmd_stats(_: argparse.Namespace) -> None:
+def cmd_stats(a: argparse.Namespace) -> None:
     n = pipeline.collect_metrics()
+    prof = getattr(a, "pipeline", "both")
+    profiles = ("main", "cartoon") if prof == "both" else (prof,)
+    if getattr(a, "json", False):
+        out = {p: analytics.insights(State(pipeline.state_path(p))) for p in profiles}
+        print(json.dumps({"collected": n, "profiles": out}, indent=2, ensure_ascii=False))
+        return
     print(f"collected metrics for {n} video(s)\n")
-    print(analytics.report(State(pipeline.data_dir() / "state.json")))
+    for p in profiles:
+        print(f"=== {p.upper()} ===")
+        print(analytics.report(State(pipeline.state_path(p))))
+        print()
 
 
 def cmd_dashboard(_: argparse.Namespace) -> None:
@@ -309,7 +318,10 @@ def main() -> None:
     ls = sub.add_parser("list", help="show categories and the next topic")
     ls.add_argument("--pipeline", choices=["main", "cartoon"], default="main")
     ls.set_defaults(fn=cmd_list)
-    sub.add_parser("stats", help="collect and show performance metrics + best-performing styles").set_defaults(fn=cmd_stats)
+    st_p = sub.add_parser("stats", help="collect and show performance metrics + parameter analytics")
+    st_p.add_argument("--pipeline", choices=["main", "cartoon", "both"], default="both")
+    st_p.add_argument("--json", action="store_true", help="output structured JSON insights")
+    st_p.set_defaults(fn=cmd_stats)
     rl = sub.add_parser("release", help="upload a video that was held for review, after you checked it")
     rl.add_argument("name", help="folder name under library/held")
     rl.set_defaults(fn=cmd_release)

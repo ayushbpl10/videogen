@@ -185,6 +185,7 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_FALLBACK_MODEL = "openrouter/free"
 GROQ_URL = "https://api.groq.com/openai/v1"
 GROQ_MODEL = "openai/gpt-oss-120b"
 LITE = "gemini-flash-lite-latest"
@@ -213,8 +214,9 @@ def backends(light: bool = False) -> list[tuple[str, str, str, dict[str, str]]]:
         light_first = light or bool(out)     # behind Groq, try the high-quota light model before the 20/day one
         out += [("gemini", GEMINI_OPENAI_URL, m, _auth(os.environ["GOOGLE_API_KEY"])) for m in _gemini_models(light_first)]
     if os.getenv("OPENROUTER_API_KEY") and pref in ("auto", "openrouter"):     # free-model router: the last free safety net
-        out.append(("openrouter", OPENROUTER_URL, os.getenv("OPENROUTER_MODEL", OPENROUTER_MODEL),
-                    {**_auth(os.environ["OPENROUTER_API_KEY"]), "X-Title": "videogen"}))
+        or_models = list(dict.fromkeys([os.getenv("OPENROUTER_MODEL", OPENROUTER_MODEL), OPENROUTER_FALLBACK_MODEL]))
+        or_headers = {**_auth(os.environ["OPENROUTER_API_KEY"]), "X-Title": "videogen"}
+        out += [("openrouter", OPENROUTER_URL, m, or_headers) for m in or_models if m]
     if os.getenv("LLM_PROVIDER") == "openai-compatible" and os.getenv("LLM_BASE_URL"):
         key = os.getenv("OPENREELS_LLM_API_KEY")
         out.append(("custom", os.environ["LLM_BASE_URL"].rstrip("/"), os.getenv("LLM_MODEL", ""), _auth(key) if key else {}))

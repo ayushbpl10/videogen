@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import edge_tts_provider, events, failures, mdrender, settings, status
+from . import analytics, edge_tts_provider, events, failures, mdrender, settings, status
 from .genvis import chain, cloudflare, hf_video, kaggle_gpu, nereo, pollinations, usage
 from .metadata import backends
 from .topics import State, load_topics
@@ -323,6 +323,7 @@ def collect() -> dict:
         "log": _log_tail(),
         "scores": [{"topic": h["topic"], "score": h.get("score"), "created": h.get("created", "")[:10]}
                    for h in state.data["history"] if h.get("score") is not None][-12:],
+        "analytics": analytics_snapshot(),
     }
 
 
@@ -481,6 +482,36 @@ def page_work(d: dict) -> str:
             + _section("Activity", _table(["Time", "Event", "Details"], _event_rows(d["events"]))))
 
 
+def analytics_snapshot() -> dict:
+    return {p: analytics.insights(State(_data() / ("state.json" if p == "main" else f"state_{p}.json")))
+            for p in ("main", "cartoon")}
+
+
+def _analytics_view(ins: dict) -> str:
+    main = ins.get("main") or {}
+    yt = (main.get("platforms") or {}).get("youtube") or {}
+    ig = (main.get("platforms") or {}).get("instagram") or {}
+    cards = _cards([
+        ("YT videos", yt.get("videos", 0)),
+        ("YT views", yt.get("total_views", 0)),
+        ("YT avg ret", f"{yt['avg_retention_pct']}%" if yt.get("avg_retention_pct") is not None else "n/a"),
+        ("IG videos", ig.get("videos", 0)),
+        ("IG reach", ig.get("total_reach", 0)),
+        ("IG avg skip", f"{ig['avg_skip_rate_pct']}%" if ig.get("avg_skip_rate_pct") is not None else "n/a"),
+    ])
+    recs = "".join(f"<li>{E(r)}</li>" for r in main.get("recommendations") or [])
+    p_rows = []
+    for dim, rows in (main.get("parameters") or {}).items():
+        for r in rows[:5]:
+            p_rows.append([E(dim), E(r["value"]), str(r["count"]),
+                           f"{r['avg_score']:.2f}" if r["avg_score"] is not None else "-",
+                           str(r["yt_avg_views"]) if r["yt_avg_views"] is not None else "-",
+                           str(r["ig_avg_reach"]) if r["ig_avg_reach"] is not None else "-"])
+    ptbl = _table(["Parameter", "Value", "Videos", "Avg Score", "YT Avg Views", "IG Avg Reach"], p_rows) \
+        if p_rows else "<p><small>no parameter data yet (needs videos older than 48 hours)</small></p>"
+    return f"{cards}<ul>{recs}</ul>{ptbl}"
+
+
 def _failures_view(items: list[dict]) -> str:
     if not items:
         return "<p><small>no failure diagnostic logs recorded</small></p>"
@@ -518,6 +549,7 @@ def page_performance(d: dict) -> str:
     imgs = _cards([("Images checked", ic["checked"]), ("Right first time", pct), ("Redrawn", ic["regenerated"]), ("Dropped", ic["dropped"])])
     return (_section("Image-vs-story check", imgs) + _section("Runs", runs + "<h3>Duration of recent runs (seconds)</h3>" + _bars([(str(i + 1), v) for i, v in enumerate(p["durations"])]))
             + _section("Uploads by platform", tgt) + _section("System resources", res)
+            + _section("Content analytics (YouTube & Instagram)", _analytics_view(d.get("analytics", {})))
             + _section("Video performance scores", f"<ul>{scores}</ul>") + _section("Recent errors", errs)
             + _section("Failure diagnosis logs (stored in DATA_DIR/failures)", _failures_view(d.get("failures", []))))
 
@@ -823,6 +855,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/health":
             live_auth = parse_qs(url.query).get("live", ["0"])[0] in ("1", "true", "yes")
             return self._send(200, json.dumps(health_snapshot(live_auth=live_auth), default=str).encode(), "application/json", extra)
+        if url.path == "/api/analytics":
+            return self._send(200, json.dumps(analytics_snapshot(), default=str).encode(), "application/json", extra)
         if url.path == "/api/status":
             return self._send(200, json.dumps(collect(), default=str).encode(), "application/json", extra)
         if url.path == "/api/failures":

@@ -438,7 +438,7 @@ def test_analytics_youtube_scopes_dashboard_failures_secure_settings_mdrender(mo
     st.data["history"] = [{"created": created, "collected": "bad-date", "done": {"youtube": "V1"}, "duration": 30}]
     with monkeypatch.context() as mp:
         mp.setattr(analytics.youtube, "configured", lambda p="": True)
-        mp.setattr(analytics.instagram, "configured", lambda: False)
+        mp.setattr(analytics.instagram, "configured", lambda profile="": False)
         mp.setattr(analytics.youtube, "metrics", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("api down")))
         assert analytics.collect(st) == 1
         assert st.data["history"][0].get("collected") == "bad-date"

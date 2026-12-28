@@ -175,9 +175,16 @@ def run_once(*args, **kwargs) -> dict[str, Any]:
 
 def collect_metrics() -> int:
     with STATE_LOCK:
-        total = analytics.collect(State(state_path("main")))
-        if youtube.configured("cartoon"):
-            total += analytics.collect(State(state_path("cartoon")))
+        total = 0
+        for profile in ("main", "cartoon"):
+            if profile == "cartoon" and not (youtube.configured("cartoon") or instagram.configured("cartoon")):
+                continue
+            st = State(state_path(profile))
+            total += analytics.collect(st)
+            ins = analytics.insights(st)
+            out = data_dir() / f"analytics_{profile}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(ins, indent=2, ensure_ascii=False), encoding="utf-8")
         return total
 
 

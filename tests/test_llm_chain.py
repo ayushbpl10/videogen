@@ -110,13 +110,16 @@ def test_openrouter_is_the_last_free_backend(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "k")
     monkeypatch.setenv("OPENROUTER_API_KEY", "o")
     names = [b[0] for b in md.backends()]
-    assert names[0] == "groq" and names[-1] == "openrouter" and "gemini" in names
-    last = md.backends()[-1]
-    assert last[1] == md.OPENROUTER_URL and last[2] == "nvidia/nemotron-3-ultra-550b-a55b:free" and last[3]["Authorization"] == "Bearer o"
+    assert names[0] == "groq" and names[-2:] == ["openrouter", "openrouter"] and "gemini" in names
+    last = md.backends()[-2:]
+    assert last[0][1] == md.OPENROUTER_URL and last[0][2] == "nvidia/nemotron-3-ultra-550b-a55b:free" and last[0][3]["Authorization"] == "Bearer o"
+    assert last[1][1] == md.OPENROUTER_URL and last[1][2] == "openrouter/free"
     monkeypatch.setenv("TEXT_LLM_PROVIDER", "openrouter")
-    assert [b[0] for b in md.backends()] == ["openrouter"]
+    assert [b[0] for b in md.backends()] == ["openrouter", "openrouter"]
+    monkeypatch.setenv("OPENROUTER_MODEL", "openrouter/free")
+    assert [b[2] for b in md.backends()] == ["openrouter/free"]
     monkeypatch.setenv("OPENROUTER_MODEL", "nvidia/nemotron:free")
-    assert md.backends()[0][2] == "nvidia/nemotron:free"
+    assert [b[2] for b in md.backends()] == ["nvidia/nemotron:free", "openrouter/free"]
     monkeypatch.setenv("TEXT_LLM_PROVIDER", "gemini")
     assert "openrouter" not in [b[0] for b in md.backends()]
     assert md._daily_quota("Rate limit exceeded: free-models-per-day")

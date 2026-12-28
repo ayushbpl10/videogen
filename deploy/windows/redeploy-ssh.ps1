@@ -18,8 +18,12 @@ param(
   [string]$EnvFile = "",
   [string]$SyncEnvFile = "",
   [string]$CredsRepo = "",
+  [string]$FeedbackDir = "",
   [int]$MaxMb = 7,
+  [int]$RecompressCrf = 29,
+  [int]$MaxRateKbps = 1500,
   [ValidateSet("main", "cartoon", "both")][string]$Pipeline = "both",
+  [switch]$OnlyIfChanged,
   [switch]$CompressLarge,
   [switch]$EnableCartoonIg,
   [switch]$RunRefresh,
@@ -37,7 +41,7 @@ if ($All) {
   $RunRetry = $true
 }
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).ProviderPath
 if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot ".env.deploy" }
 if (-not (Test-Path $EnvFile)) {
   throw "Deploy env file not found: $EnvFile`nCopy deploy\windows\redeploy.env.example to .env.deploy and fill in DEPLOY_HOST."
@@ -132,15 +136,19 @@ $lines = @(
   "  }",
   "  if (`$status -eq 'FAILED' -and -not `$ContinueOnError) { Save-Report; throw `"Fatal step failed: `$Name - `$errMsg`" }",
   "}",
-  "`$script:verifySummary = `$null",
+  "`$script:verifySummary = @{}",
+  "`$script:redeployed = `$false",
+  "`$script:gitHead = ''",
   "function Save-Report {",
-  "  `$rep = [ordered]@{ timestamp = `$ts; branch = '$rBranch'; failed = `$failedCount; log_file = `$logFile; steps = `$steps; verification = `$script:verifySummary }",
-  "  `$rep | ConvertTo-Json -Depth 8 | Set-Content -Path `$reportFile -Encoding UTF8",
+  "  `$rep = [ordered]@{ timestamp = `$ts; branch = '$rBranch'; git_head = `$script:gitHead; redeployed = `$script:redeployed; failed = `$failedCount; log_file = `$logFile; steps = `$steps; verification = `$script:verifySummary }",
+  "  `$repJson = `$rep | ConvertTo-Json -Depth 8",
+  "  Set-Content -Path `$reportFile -Value `$repJson -Encoding UTF8",
+  "  Set-Content -Path (Join-Path `$logDir 'workflow-latest.json') -Value `$repJson -Encoding UTF8",
   "  Write-Host `"`n==> WORKFLOW SUMMARY (report: `$reportFile)`" -ForegroundColor Cyan",
-  "  foreach (`$s in `$steps) { `$c = if (`$s.status -eq 'OK') { 'Green' } else { 'Red' }; Write-Host (`"  [{0,-6}] {1,-30} ({2}s) {3}`" -f `$s.status, `$s.step, `$s.seconds, `$s.error) -ForegroundColor `$c }",
-  "  if (`$script:verifySummary) {",
-  "    `$vs = `$script:verifySummary",
-  "    Write-Host `"`n==> VIDEO VERIFICATION SUMMARY`" -ForegroundColor Cyan",
+  "  foreach (`$s in `$steps) { `$c = if (`$s.status -eq 'OK') { 'Green' } elseif (`$s.status -eq 'SKIP') { 'Gray' } else { 'Red' }; Write-Host (`"  [{0,-6}] {1,-30} ({2}s) {3}`" -f `$s.status, `$s.step, `$s.seconds, `$s.error) -ForegroundColor `$c }",
+  "  foreach (`$pk in `$script:verifySummary.Keys) {",
+  "    `$vs = `$script:verifySummary[`$pk]",
+  "    Write-Host `"`n==> VIDEO VERIFICATION SUMMARY (`$pk)`" -ForegroundColor Cyan",
   "    Write-Host (`"  Total archived: {0} | YT ok: {1}/{0} | IG Shorts ok: {2}/{3} | Metadata ok: {4}/{0}`" -f `$vs.total, `$vs.yt_ok, `$vs.ig_ok, `$vs.shorts_total, `$vs.meta_ok)",
   "    if (`$vs.issues.Count -gt 0) {",
   "      Write-Host (`"  Pending/issues ({0}):`" -f `$vs.issues.Count) -ForegroundColor Yellow",
@@ -152,15 +160,30 @@ $lines = @(
   "  Write-Host `"  Log file: `$logFile`" -ForegroundColor Gray",
   "}",
   "Remove-Item (Join-Path `$env:TEMP 'vg_verify.tar.gz') -Force -ErrorAction SilentlyContinue",
-  "Run-Step 'git_pull' { Set-Location '$rRepo'; git pull origin '$rBranch' }",
-  "Run-Step 'install' { Set-Location '$rRepo'; & '.\deploy\windows\install.ps1' -InstallDir '$rInst' -SourceDir '$rRepo' }",
-  "Run-Step 'lock_env_acl' { if (Test-Path '$rEnvPath') { icacls '$rEnvPath' /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null } } -ContinueOnError",
-  "Run-Step 'check_credentials' { & '$rRunPs1' check } -ContinueOnError",
-  "Run-Step 'restart_service' { if (Get-ScheduledTask -TaskName 'videogen' -ErrorAction SilentlyContinue) { Stop-ScheduledTask videogen -ErrorAction SilentlyContinue; Start-ScheduledTask videogen } } -ContinueOnError"
+  "`$script:needDeploy = `$true"
+)
+
+if ($OnlyIfChanged) {
+  $lines += @(
+    "Run-Step 'git_check' { Set-Location '$rRepo'; git fetch origin '$rBranch'; `$localSha = (git rev-parse HEAD).Trim(); `$remoteSha = (git rev-parse 'origin/$rBranch').Trim(); `$script:gitHead = `$localSha; if (`$localSha -eq `$remoteSha) { `$script:needDeploy = `$false; Write-Log `"Code up to date (`$localSha); skipping redeploy.`"; `$steps.Add([ordered]@{ step = 'redeploy'; status = 'SKIP'; seconds = 0; error = 'up to date' }) } else { Write-Log `"New commits detected (`$localSha -> `$remoteSha); redeploying.`" } }"
+  )
+}
+
+$lines += @(
+  "if (`$script:needDeploy) {",
+  "  Run-Step 'git_pull' { Set-Location '$rRepo'; git pull origin '$rBranch'; `$script:gitHead = (git rev-parse HEAD).Trim(); `$script:redeployed = `$true }",
+  "  Run-Step 'install' { Set-Location '$rRepo'; & '.\deploy\windows\install.ps1' -InstallDir '$rInst' -SourceDir '$rRepo' }",
+  "  Run-Step 'lock_env_acl' { if (Test-Path '$rEnvPath') { icacls '$rEnvPath' /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null } } -ContinueOnError",
+  "  Run-Step 'check_credentials' { & '$rRunPs1' check } -ContinueOnError",
+  "  Run-Step 'restart_service' { if (Get-ScheduledTask -TaskName 'videogen' -ErrorAction SilentlyContinue) { Stop-ScheduledTask videogen -ErrorAction SilentlyContinue; Start-ScheduledTask videogen } } -ContinueOnError",
+  "} else {",
+  "  Run-Step 'check_credentials' { & '$rRunPs1' check } -ContinueOnError",
+  "}"
 )
 
 if ($CompressLarge) {
-  $lines += "Run-Step 'compress_large_shorts' { `$ff = '$rInst\bin\ffmpeg.exe'; `$limit = $MaxMb * 1MB; Get-ChildItem '$rInst\data\library\*\short.mp4' -ErrorAction SilentlyContinue | Where-Object { `$_.Length -gt `$limit } | ForEach-Object { `$in = `$_.FullName; `$tmp = `"`$in.ig.mp4`"; `$mb = [math]::Round(`$_.Length/1MB,1); Write-Log `"Compressing `$mb MB: `$(`$_.Directory.Name)`"; & `$ff -y -loglevel error -i `$in -c:v libx264 -preset medium -crf 29 -maxrate 1500k -bufsize 3000k -pix_fmt yuv420p -c:a aac -b:a 96k -ar 48000 -movflags +faststart `$tmp; if (`$LASTEXITCODE -eq 0 -and (Test-Path `$tmp) -and (Get-Item `$tmp).Length -lt `$_.Length) { Move-Item `$tmp `$in -Force; Write-Log `"  -> `$([math]::Round((Get-Item `$in).Length/1MB,1)) MB`" } else { Remove-Item `$tmp -Force -ErrorAction SilentlyContinue } }; `$global:LASTEXITCODE = 0 } -ContinueOnError"
+  $bufKbps = $MaxRateKbps * 2
+  $lines += "Run-Step 'compress_large_shorts' { `$ff = '$rInst\bin\ffmpeg.exe'; `$limit = $MaxMb * 1MB; Get-ChildItem '$rInst\data\library\*\short.mp4' -ErrorAction SilentlyContinue | Where-Object { `$_.Length -gt `$limit } | ForEach-Object { `$in = `$_.FullName; `$tmp = `"`$in.ig.mp4`"; `$mb = [math]::Round(`$_.Length/1MB,1); Write-Log `"Compressing `$mb MB (crf=$RecompressCrf, maxrate=${MaxRateKbps}k): `$(`$_.Directory.Name)`"; & `$ff -y -loglevel error -i `$in -c:v libx264 -preset medium -crf $RecompressCrf -maxrate ${MaxRateKbps}k -bufsize ${bufKbps}k -pix_fmt yuv420p -c:a aac -b:a 96k -ar 48000 -movflags +faststart `$tmp; if (`$LASTEXITCODE -eq 0 -and (Test-Path `$tmp) -and (Get-Item `$tmp).Length -lt `$_.Length) { Move-Item `$tmp `$in -Force; Write-Log `"  -> `$([math]::Round((Get-Item `$in).Length/1MB,1)) MB`" } else { Remove-Item `$tmp -Force -ErrorAction SilentlyContinue } }; `$global:LASTEXITCODE = 0 } -ContinueOnError"
 }
 
 if ($EnableCartoonIg) {
@@ -188,9 +211,22 @@ if ($UpdateBackup) {
 foreach ($p in $profiles) {
   $lines += "Run-Step 'verify_$p' { & '$rRunPs1' verify --pipeline $p } -ContinueOnError"
 }
-$lines += "`$script:verifySummary = `$null"
-$lines += "try { `$vp = '$rInst\data\verification_main.json'; if (Test-Path `$vp) { `$script:verifySummary = Get-Content `$vp -Raw -Encoding UTF8 | ConvertFrom-Json } } catch {}"
+$lines += "`$script:verifySummary = @{}"
+foreach ($p in $profiles) {
+  $lines += "try { `$vp = '$rInst\data\verification_$p.json'; if (Test-Path `$vp) { `$script:verifySummary['$p'] = Get-Content `$vp -Raw -Encoding UTF8 | ConvertFrom-Json } } catch {}"
+}
 $lines += "Save-Report"
+if ($FeedbackDir) {
+  $lines += "`$fbTmp = Join-Path `$env:TEMP 'vg_feedback_dir'; Remove-Item `$fbTmp -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force `$fbTmp | Out-Null"
+  $lines += "Copy-Item (Join-Path `$logDir 'workflow-latest.json') (Join-Path `$fbTmp 'workflow-latest.json') -Force -ErrorAction SilentlyContinue"
+  foreach ($p in $profiles) {
+    $lines += "Copy-Item '$rInst\data\verification_$p.json' (Join-Path `$fbTmp 'verification_$p.json') -Force -ErrorAction SilentlyContinue"
+    $lines += "Copy-Item '$rInst\data\analytics_$p.json' (Join-Path `$fbTmp 'analytics_$p.json') -Force -ErrorAction SilentlyContinue"
+  }
+  $lines += "Get-ChildItem `$failDir -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 15 | ForEach-Object { Copy-Item `$_.FullName (Join-Path `$fbTmp `$_.Name) -Force }"
+  $lines += "tar -czf 'C:\Windows\Temp\vg_feedback.tar.gz' -C `$fbTmp ."
+  $lines += "Remove-Item `$fbTmp -Recurse -Force -ErrorAction SilentlyContinue"
+}
 $lines += "Remove-Item `$PSCommandPath -Force -ErrorAction SilentlyContinue"
 $lines += "if (`$failedCount -gt 0) { exit 1 }"
 
@@ -212,7 +248,23 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "scp remote script failed ($LASTEXITCODE)" }
   $ttyArgs = if ($UpdateBackup) { @("-t") } else { @() }
   & ssh @ttyArgs @sshArgs $target "powershell -NoProfile -ExecutionPolicy Bypass -File $tmpRemoteWin"
-  if ($LASTEXITCODE -ne 0) { throw "Workflow completed with failures (exit $LASTEXITCODE); check $installDir\logs\ and $installDir\data\failures\." }
+  $sshExit = $LASTEXITCODE
+  if ($FeedbackDir) {
+    New-Item -ItemType Directory -Force $FeedbackDir | Out-Null
+    $localFbTar = Join-Path $env:TEMP ("vg_feedback_" + [guid]::NewGuid().ToString("N") + ".tar.gz")
+    try {
+      & scp @scpArgs "${target}:C:/Windows/Temp/vg_feedback.tar.gz" $localFbTar
+      if ($LASTEXITCODE -eq 0 -and (Test-Path $localFbTar)) {
+        Get-ChildItem $FeedbackDir -Filter "*.json" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        & tar -xzf $localFbTar -C $FeedbackDir
+        Write-Host "==> Pulled feedback bundle to $FeedbackDir" -ForegroundColor Cyan
+      }
+      & ssh @sshArgs $target "del /f /q C:\Windows\Temp\vg_feedback.tar.gz 2>nul" | Out-Null
+    } finally {
+      Remove-Item $localFbTar -Force -ErrorAction SilentlyContinue
+    }
+  }
+  if ($sshExit -ne 0) { throw "Workflow completed with failures (exit $sshExit); check $installDir\logs\ and $installDir\data\failures\." }
 } finally {
   Remove-Item $tmpLocal -Force -ErrorAction SilentlyContinue
 }
