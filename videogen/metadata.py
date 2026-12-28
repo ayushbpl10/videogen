@@ -17,6 +17,77 @@ log = logging.getLogger("videogen.metadata")
 GEMINI_OPENAI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 
+IG_ONLY_TAGS = frozenset({
+    "reels", "reel", "igreels", "instareels", "instagram", "instagramreels",
+    "reelsinstagram", "reelsindia", "explorepage", "explore",
+})
+SHORTS_ONLY_TAGS = frozenset({"shorts", "short", "ytshorts", "youtubeshorts", "youtubeshort"})
+YT_DESCRIPTION_MAX_BYTES = 5000
+YT_TAGS_MAX_CHARS = 480
+YT_TAGS_MAX_COUNT = 30
+YT_CTA = {
+    "en": "Share this story with someone who would enjoy it, and subscribe for daily stories and wisdom. What lesson stood out to you? Let us know in the comments.",
+    "hi": "अगर यह कथा आपको पसंद आई हो तो अपनों के साथ शेयर करें और रोज़ाना ऐसी ही प्रेरक कहानियों के लिए सब्सक्राइब करें। आपको इस कथा से क्या सीख मिली? कमेंट में बताएं।",
+}
+YT_KIDS_CTA = {
+    "en": "Subscribe for more gentle moral stories and cartoons to enjoy with your family.",
+    "hi": "परिवार और बच्चों के साथ देखने के लिए ऐसी ही प्यारी और शिक्षाप्रद कहानियों के लिए सब्सक्राइब करें।",
+}
+
+
+def _truncate_text(text: str, max_chars: int) -> str:
+    text = " ".join(text.split()).strip()
+    if len(text) <= max_chars:
+        return text
+    chunk = text[:max_chars]
+    return f"{chunk.rsplit(' ', 1)[0].rstrip(',;:-')}..." if " " in chunk else chunk
+
+
+def _fit_utf8(body: str, footer: str, limit: int = YT_DESCRIPTION_MAX_BYTES) -> str:
+    full = f"{body}\n\n{footer}".strip() if footer else body.strip()
+    if len(full.encode("utf-8")) <= limit:
+        return full
+    sep = "\n\n" if footer else ""
+    budget = limit - len((sep + footer).encode("utf-8"))
+    if budget <= 0:
+        return footer.encode("utf-8")[:limit].decode("utf-8", errors="ignore").strip()
+    trimmed = body.encode("utf-8")[:budget].decode("utf-8", errors="ignore").rstrip()
+    return f"{trimmed}{sep}{footer}".strip()
+
+
+def _clean_tags(tags: list[str]) -> list[str]:
+    out, seen = [], set()
+    for t in tags:
+        t = re.sub(r"[^\w\u0900-\u0963\u0966-\u097f]", "", characters.proofread_devanagari(str(t)))
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            out.append(t)
+    return out
+
+
+def _clean_keywords(tags: list[str]) -> list[str]:
+    out, seen = [], set()
+    for t in tags:
+        s = re.sub(r"[#<>]+", " ", characters.proofread_devanagari(str(t)))
+        s = " ".join(s.split()).strip()
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            out.append(s)
+    return out
+
+
+def _parse_tag_list(raw) -> list[str]:
+    if isinstance(raw, str):
+        return [x.strip() for x in re.split(r"[\s,]+", raw) if x.strip()]
+    return [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
+
+
+def _parse_keyword_list(raw) -> list[str]:
+    if isinstance(raw, str):
+        return [x.strip() for x in raw.split(",") if x.strip()]
+    return [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
+
+
 @dataclass
 class Metadata:
     title: str
@@ -26,36 +97,68 @@ class Metadata:
     title_options: list[str] = field(default_factory=list)
     language: str = "en"
     kind: str = "main"
+    youtube_tags: list[str] = field(default_factory=list)
 
-    def youtube_description(self) -> str:
-        tags = " ".join(f"#{t}" for t in self.hashtags[:10])
-        credit = "" if "Footage:" in self.description or self.kind == "cartoon" else "\n\nFootage: Pexels / Pixabay contributors."
+    def youtube_hashtags(self, shorts: bool = True, limit: int = 10) -> list[str]:
+        skip = set(IG_ONLY_TAGS)
+        if not shorts:
+            skip |= SHORTS_ONLY_TAGS
+        cleaned = [t for t in _clean_tags(self.hashtags) if t.lower() not in skip]
+        if shorts:
+            has_shorts_in_desc = "#shorts" in self.description.lower()
+            rest = [t for t in cleaned if t.lower() != "shorts"]
+            return (rest if has_shorts_in_desc else ["Shorts", *rest])[:limit]
+        return cleaned[:limit]
+
+    def youtube_api_tags(self, shorts: bool = True) -> list[str]:
+        skip = set(IG_ONLY_TAGS)
+        if not shorts:
+            skip |= SHORTS_ONLY_TAGS
+        raw = [*self.youtube_tags, *(["Shorts"] if shorts else []), *self.hashtags]
+        out: list[str] = []
+        used = 0
+        for tag in _clean_keywords(raw):
+            if tag.lower() in skip:
+                continue
+            cost = len(tag) + (2 if " " in tag else 0) + (1 if out else 0)
+            if used + cost > YT_TAGS_MAX_CHARS or len(out) >= YT_TAGS_MAX_COUNT:
+                break
+            out.append(tag)
+            used += cost
+        return out
+
+    def youtube_description(self, shorts: bool = True) -> str:
+        tags = " ".join(f"#{t}" for t in self.youtube_hashtags(shorts=shorts))
+        desc = self.description.strip()
+        parts = [desc] if desc else []
+        low = desc.lower()
+        if "subscribe" not in low and "सब्सक्राइब" not in desc:
+            cta_table = YT_KIDS_CTA if self.kind == "cartoon" else YT_CTA
+            parts.append(cta_table.get(self.language, cta_table["en"]))
+        if "Footage:" not in desc and self.kind != "cartoon":
+            parts.append("Footage: Pexels / Pixabay contributors.")
         note = disclaimer.text(self.language, kids=self.kind == "cartoon")
-        return f"{self.description}{credit}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
+        if note:
+            parts.append(note)
+        return _fit_utf8("\n\n".join(parts), tags)
 
     def instagram_caption(self) -> str:
-        tags = " ".join(f"#{t}" for t in self.hashtags[:8])
+        raw = [t for t in _clean_tags(self.hashtags) if t.lower() not in SHORTS_ONLY_TAGS]
+        tags_list = _clean_tags([*raw[:7], "reels"]) if raw else ["reels"]
+        tags = " ".join(f"#{t}" for t in tags_list[:8])
         note = disclaimer.text(self.language, short=True, kids=self.kind == "cartoon")
         body = f"{self.ig_hook or self.title}\n\n{self.description}\n\n{note}\n\n{tags}".replace("\n\n\n\n", "\n\n").strip()
         return body[:2200]
 
 
-def _clean_tags(tags: list[str]) -> list[str]:
-    out, seen = [], set()
-    for t in tags:
-        t = re.sub(r"[^\w\u0900-\u0963\u0966-\u097f]", "", str(t))
-        if t and t.lower() not in seen:
-            seen.add(t.lower())
-            out.append(t)
-    return out
-
-
-LANG_NOTE = {"hi": ("Write the title, ig_hook and description in Hindi (Devanagari) and end the description with one English "
-                    "summary sentence for search. Hashtags: a mix of Hindi (Devanagari) and English tags.\n")}
+LANG_NOTE = {"hi": ("Write the title, ig_hook and description in Hindi (Devanagari) and end the description with one concise English "
+                    "summary sentence containing key English search terms (character/epic names). "
+                    "Hashtags: a mix of Hindi (Devanagari) and English tags. youtube_tags: a mix of Hindi and English search phrases.\n")}
 
 
 KIDS_NOTE = ("This is a cartoon for young children: a warm, playful, child-friendly title (no clickbait, no scary words) and a "
-             "description that states the moral of the story. Hashtags include kids/stories words.\n")
+             "description that clearly states the moral of the story for parents and kids. Hashtags and youtube_tags include "
+             "kids/moral-story words. Do not ask viewers to comment.\n")
 
 
 def fallback_metadata(job: Job, score: dict) -> Metadata:
@@ -64,12 +167,14 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
     is_dev = any("\u0900" <= ch <= "\u097f" for ch in first)
     raw_title = (first if (job.language == "hi" and is_dev and first) else job.topic)[:95]
     title = characters.proofread_devanagari(raw_title)
+    summary = _truncate_text(characters.proofread_devanagari(script), 400)
     return Metadata(
         title=title,
         language=job.language,
         kind=job.kind,
-        description=characters.proofread_devanagari(script[:400]),
-        hashtags=_clean_tags(["shorts", "reels", job.category, *job.hashtags]),
+        description=summary,
+        hashtags=_clean_tags([*job.hashtags[:3], job.category, *job.hashtags[3:]]),
+        youtube_tags=_clean_keywords([job.topic, job.category, *job.hashtags]),
     )
 
 
@@ -191,24 +296,24 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         return fb
     script = "\n".join(s["script_line"] for s in score.get("scenes", []))
     prompt = (
-        "Write upload metadata for a short vertical video. Reply with JSON only: "
-        '{"title": "<=60 chars for YouTube Shorts: put the hook in the title, curiosity-driven, never promise something the video does not deliver", '
+        "Write SEO-friendly upload metadata for a short vertical video. Reply with JSON only: "
+        '{"title": "<=60 chars for YouTube Shorts: put the hook in the title, curiosity-driven, include the main topic/character keyword, never promise something the video does not deliver", '
         '"ig_hook": "first line of the Instagram caption, <=90 chars, different wording from the title, makes people want to watch", '
-        '"description": "2-3 sentences, <=350 chars", "hashtags": ["6-10 relevant tags without #"]}\n\n'
+        '"description": "3-4 sentences (250-550 chars): start with a strong keyword-rich hook line for search results, summarize the story clearly, and end with the life lesson/moral. No hashtags, links, or disclaimers", '
+        '"hashtags": ["8-10 high-reach relevant single-word tags without # (mix of broad niche, epic/category, and topic/character tags; omit reels/shorts)"], '
+        '"youtube_tags": ["6-10 searchable YouTube keyword phrases, 2-4 words each, no #"]}\n\n'
         f"{LANG_NOTE.get(job.language, '')}{KIDS_NOTE if job.kind == 'cartoon' else ''}Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
     )
     try:
         data = extract_json(chat(prompt, light=True))
-        raw_tags = data.get("hashtags", [])
-        if isinstance(raw_tags, str):
-            raw_tags = [x.strip() for x in re.split(r"[\s,]+", raw_tags) if x.strip()]
-        elif not isinstance(raw_tags, list):
-            raw_tags = []
+        raw_tags = _parse_tag_list(data.get("hashtags", []))
+        raw_keywords = _parse_keyword_list(data.get("youtube_tags", []))
         meta = _with_link(Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],
             description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
-            hashtags=_clean_tags(["shorts", "reels", *raw_tags, *job.hashtags]),
+            hashtags=_clean_tags([*job.hashtags[:3], *raw_tags, *job.hashtags[3:]]),
+            youtube_tags=_clean_keywords([*raw_keywords, job.topic, job.category, *job.hashtags]),
             language=job.language,
             kind=job.kind,
         ), job)
@@ -220,3 +325,94 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
     except Exception as e:  # metadata must never block an upload
         log.warning("LLM metadata failed (%s); using fallback", e)
         return fb
+
+
+_PRESERVED_PREFIXES = ("full video:", "voice:")
+
+
+def _extract_preserved_sections(text: str) -> list[str]:
+    """Keep Full video link, Voice credit, Chapters and Sources blocks when rewriting an old description."""
+    blocks = [b.strip() for b in text.split("\n\n") if b.strip()]
+    keep = []
+    for b in blocks:
+        low = b.lower()
+        if low.startswith(_PRESERVED_PREFIXES) or low.startswith(("chapters:", "sources:")):
+            keep.append(b)
+    return keep
+
+
+def _strip_generated_footer(text: str) -> str:
+    """Remove auto-appended CTA, footage credit, disclaimer and hashtag lines so re-running enhance is idempotent."""
+    known_ctas = {v.strip().lower() for v in (*YT_CTA.values(), *YT_KIDS_CTA.values())}
+    kept = []
+    for block in text.split("\n\n"):
+        b = block.strip()
+        if not b:
+            continue
+        low = b.lower()
+        if low in known_ctas or low.startswith(("disclaimer:", "अस्वीकरण:", "footage: pexels")):
+            continue
+        if all(tok.startswith("#") for tok in b.split()):
+            continue
+        kept.append(b)
+    return "\n\n".join(kept).strip()
+
+
+def _preserve_title_attribution(new_title: str, old_title: str) -> str:
+    if "elevenlabs.io" in old_title.lower() and "elevenlabs.io" not in new_title.lower():
+        from . import elevenlabs_tts
+
+        return elevenlabs_tts.attribute(new_title)
+    return new_title
+
+
+def enhance_metadata(meta: Metadata, topic: str = "", shorts: bool = True) -> Metadata:
+    """Upgrade an existing video's title, description, hashtags and YouTube search tags for better reach.
+    Preserves Full video links, Chapters, Sources and ElevenLabs attribution; safe to run repeatedly."""
+    clean_desc = _strip_generated_footer(meta.description)
+    preserved = _extract_preserved_sections(clean_desc)
+    base_desc = "\n\n".join(b.strip() for b in clean_desc.split("\n\n") if b.strip() and b.strip() not in preserved).strip()
+    old_title = meta.title.strip()
+    merged_tags = _clean_tags([t for t in meta.hashtags if t.lower() not in (IG_ONLY_TAGS | SHORTS_ONLY_TAGS)])
+    merged_keywords = _clean_keywords([*meta.youtube_tags, *([topic] if topic else []), *merged_tags])
+    out = Metadata(
+        title=characters.proofread_devanagari(old_title or topic)[:95],
+        description=characters.proofread_devanagari(clean_desc),
+        hashtags=merged_tags,
+        ig_hook=characters.proofread_devanagari(meta.ig_hook),
+        title_options=list(meta.title_options),
+        language=meta.language,
+        kind=meta.kind,
+        youtube_tags=merged_keywords,
+    )
+    if not _endpoint():
+        return out
+    fmt_label = "short vertical YouTube Short" if shorts else "long-form YouTube video"
+    title_limit = 60 if shorts else 65
+    prompt = (
+        f"Rewrite and improve the YouTube metadata for this existing {fmt_label} so it gets better search discovery and CTR. "
+        "Keep every claim faithful to the existing title/description. Reply with JSON only: "
+        f'{{"title": "<={title_limit} chars, appealing and curiosity-driven with main keyword, respectful and accurate", '
+        '"description": "3-4 sentences (250-550 chars): keyword-rich opening hook, clear summary, and takeaway/lesson. No hashtags, links, or disclaimers", '
+        '"hashtags": ["8-10 high-reach relevant single-word tags without # (omit reels/shorts)"], '
+        '"youtube_tags": ["6-10 searchable YouTube keyword phrases, 2-4 words each, no #"]}\n\n'
+        f"{LANG_NOTE.get(meta.language, '')}{KIDS_NOTE if meta.kind == 'cartoon' else ''}"
+        f"Topic: {topic or old_title}\nExisting title: {old_title}\nExisting description:\n{base_desc or clean_desc}"
+    )
+    try:
+        data = extract_json(chat(prompt, light=True))
+        new_title = characters.proofread_devanagari(str(data.get("title", "")).strip()[:95]) or out.title
+        out.title = _preserve_title_attribution(new_title, old_title)
+        new_desc = characters.proofread_devanagari(str(data.get("description", "")).strip()[:1000]) or base_desc
+        parts = [new_desc] if new_desc else []
+        for b in preserved:
+            if b.lower() not in new_desc.lower():
+                parts.append(b)
+        out.description = "\n\n".join(parts).strip()
+        raw_tags = _parse_tag_list(data.get("hashtags", []))
+        raw_keywords = _parse_keyword_list(data.get("youtube_tags", []))
+        out.hashtags = _clean_tags([*merged_tags[:3], *raw_tags, *merged_tags[3:]])
+        out.youtube_tags = _clean_keywords([*raw_keywords, *merged_keywords])
+    except Exception as e:
+        log.warning("LLM metadata enhancement failed for %r (%s); keeping cleaned metadata", old_title, e)
+    return out

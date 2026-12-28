@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -61,6 +62,83 @@ def check(profile: str = "") -> str:
     return resp["items"][0]["snippet"]["title"]
 
 
+def _parse_iso_duration(duration: str) -> int:
+    m = re.match(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$", duration or "")
+    if not m:
+        return 0
+    h, mn, s = (int(x or 0) for x in m.groups())
+    return h * 3600 + mn * 60 + s
+
+
+def list_uploads(profile: str = "", limit: int = 50) -> list[dict]:
+    """Return recent uploads on the channel with snippet + duration metadata for bulk refresh."""
+    svc = _service(profile)
+    ch = svc.channels().list(part="contentDetails", mine=True).execute()
+    items = ch.get("items") or []
+    if not items:
+        return []
+    playlist_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    ids: list[str] = []
+    token = None
+    while len(ids) < limit:
+        batch = min(50, limit - len(ids))
+        resp = svc.playlistItems().list(part="contentDetails", playlistId=playlist_id, maxResults=batch,
+                                        pageToken=token).execute()
+        for it in resp.get("items", []):
+            ids.append(it["contentDetails"]["videoId"])
+        token = resp.get("nextPageToken")
+        if not token:
+            break
+    out: list[dict] = []
+    for i in range(0, len(ids), 50):
+        resp = svc.videos().list(part="snippet,contentDetails", id=",".join(ids[i:i + 50])).execute()
+        for v in resp.get("items", []):
+            sn = v.get("snippet", {})
+            dur = _parse_iso_duration(v.get("contentDetails", {}).get("duration", ""))
+            out.append({
+                "id": v["id"],
+                "title": sn.get("title", ""),
+                "description": sn.get("description", ""),
+                "tags": list(sn.get("tags") or []),
+                "categoryId": sn.get("categoryId"),
+                "language": sn.get("defaultAudioLanguage") or sn.get("defaultLanguage") or "en",
+                "duration": dur,
+                "shorts": "#shorts" in (sn.get("title", "") + " " + sn.get("description", "")).lower() or (0 < dur <= 180),
+            })
+    return out
+
+
+def update_metadata(video_id: str, meta: Metadata, shorts: bool = True, profile: str = "") -> str:
+    """Update an existing YouTube video's title, description and tags while preserving category/language."""
+    svc = _service(profile)
+    resp = svc.videos().list(part="snippet", id=video_id).execute()
+    items = resp.get("items") or []
+    if not items:
+        raise RuntimeError(f"YouTube video not found: {video_id}")
+    current = items[0]["snippet"]
+    snippet = {
+        "title": meta.title[:100],
+        "description": meta.youtube_description(shorts=shorts),
+        "tags": meta.youtube_api_tags(shorts=shorts),
+        "categoryId": current.get("categoryId") or os.getenv(_key("CATEGORY_ID", profile), "1" if profile == "cartoon" else "27"),
+        "defaultLanguage": current.get("defaultLanguage") or meta.language,
+        "defaultAudioLanguage": current.get("defaultAudioLanguage") or meta.language,
+    }
+    try:
+        svc.videos().update(part="snippet", body={"id": video_id, "snippet": snippet}).execute()
+    except Exception as e:
+        msg = str(e).lower()
+        if any(x in msg for x in ("insufficientpermissions", "insufficient authentication scopes", "forbidden")):
+            flag = f" --profile {profile}" if profile else ""
+            raise RuntimeError(
+                f"YouTube refused videos.update (missing youtube.force-ssl scope). "
+                f"Set YOUTUBE_CAPTIONS=true in .env and re-run `videogen auth-youtube{flag}`."
+            ) from e
+        raise
+    log.info("youtube updated metadata: https://youtu.be/%s", video_id)
+    return video_id
+
+
 def metrics(video_id: str, since: date, profile: str = "") -> dict:
     """YouTube Analytics (retention, engaged views, shares). Falls back to Data API public counters if the
     Analytics API is not enabled for the project. 'Stayed to watch' is not exposed by the API."""
@@ -83,14 +161,12 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
     """Upload a Short (default) or a long-form video (shorts=False) with optional custom thumbnail and SRT captions.
     `profile` picks the channel's credentials ("" = main channel, "cartoon" = the cartoon channel); `made_for_kids`
     is YouTube's COPPA audience declaration."""
-    description = meta.youtube_description()
-    if shorts and "#shorts" not in description.lower():
-        description += " #Shorts"
+    description = meta.youtube_description(shorts=shorts)
     body = {
         "snippet": {
             "title": meta.title[:100],
-            "description": description[:5000],
-            "tags": meta.hashtags[:15],
+            "description": description,
+            "tags": meta.youtube_api_tags(shorts=shorts),
             "categoryId": os.getenv(_key("CATEGORY_ID", profile), "1" if profile == "cartoon" else "27"),
             "defaultLanguage": meta.language,
             "defaultAudioLanguage": meta.language,

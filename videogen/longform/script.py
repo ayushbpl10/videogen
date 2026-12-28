@@ -40,6 +40,8 @@ class Script:
     hashtags: list[str]
     music_mood: str
     sections: list[Section]
+    description: str = ""
+    youtube_tags: list[str] = field(default_factory=list)
 
     @property
     def chapters(self) -> list[Section]:
@@ -81,7 +83,9 @@ Reply with JSON only:
 {{"title_options": ["3 distinct titles, <=65 chars, curiosity-driven, each must be true to the video"],
  "thumbnail_text": "<=4 words, NOT a repeat of the title, creates a question or tension",
  "promise": "one sentence: the specific thing the viewer will know by the end",
- "hashtags": ["6-10 tags without #"],
+ "description": "2-4 SEO-rich sentences introducing the story, key characters/themes, and takeaway (no hashtags or disclaimers)",
+ "hashtags": ["8-10 high-reach single-word tags without # (omit reels/shorts)"],
+ "youtube_tags": ["6-10 searchable YouTube keyword phrases, 2-4 words each, no #"],
  "music_mood": "one of {moods}",
  "chapters": [{{"title": "short chapter title", "points": ["2-4 concrete facts from SOURCES"], "open_loop": "a question this chapter ends on that the next chapter answers"}}]}}
 Use exactly {n} chapters. Topic: {topic}
@@ -140,7 +144,8 @@ def write_script(job: Job, sources: Sources) -> Script:
         arch_guide = archetypes.prompt_guidance(arch, job.language)
     direction = (f"Creative direction: {job.direction}\n" if job.direction else "") + arch_guide
     if job.language == "hi":
-        direction += "\nLanguage: write everything (titles, thumbnail text, promise, chapters) in Hindi in Devanagari script only, no English words."
+        direction += ("\nLanguage: write titles, thumbnail text, promise, description and chapters in Hindi in Devanagari script only, "
+                      "no English words; for hashtags and youtube_tags use a mix of Hindi (Devanagari) and English search terms.")
     if job.kind == "cartoon":
         direction += "\nAudience: children aged 3-9. Cheerful animated storybook style, simple clear words, gentle chapters with a kind moral at the end."
     outline = md.extract_json(md.chat(OUTLINE_PROMPT.format(
@@ -176,14 +181,16 @@ def write_script(job: Job, sources: Sources) -> Script:
     add("payoff", "Payoff", f"Answer the opening question in full and land the promise. End with one sentence "
         "pointing to a related next video, not a generic 'like and subscribe'.", int(total_words * 0.12))
 
-    raw_tags = outline.get("hashtags") or []
-    if isinstance(raw_tags, str):
-        raw_tags = [raw_tags]
+    raw_tags = md._parse_tag_list(outline.get("hashtags") or [])
+    raw_keywords = md._parse_keyword_list(outline.get("youtube_tags") or [])
+    desc = characters.proofread_devanagari(str(outline.get("description") or "").strip())
     return Script(
         title_options=[characters.proofread_devanagari(str(t).strip()) for t in outline["title_options"]][:3] or [characters.proofread_devanagari(job.topic)],
         thumbnail_text=characters.proofread_devanagari(str(outline.get("thumbnail_text") or job.topic)[:40]),
         promise=characters.proofread_devanagari(promise),
-        hashtags=md._clean_tags(["documentary", "explained", job.category, *raw_tags, *job.hashtags]),
+        hashtags=md._clean_tags([*job.hashtags[:3], *raw_tags, job.category, "documentary", "explained", *job.hashtags[3:]]),
         music_mood=_mood(str(outline.get("music_mood", ""))),
         sections=sections,
+        description=desc,
+        youtube_tags=md._clean_keywords([*raw_keywords, job.topic, job.category, *job.hashtags]),
     )

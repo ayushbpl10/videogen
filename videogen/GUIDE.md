@@ -88,9 +88,35 @@ The dashboard's **Providers** tab shows which of these are configured (never the
 
 Notes: videos from a project that has not passed YouTube's API audit are locked to **private** by YouTube until it does. Custom thumbnails need a phone-verified channel.
 
-### 3.2 Instagram
+### 3.2 Instagram (step by step)
 
-You need an Instagram **Business or Creator** account linked to a Facebook Page, and a Meta app with the `instagram_content_publish` permission. Put the account's numeric id in `IG_USER_ID` and a long-lived access token in `IG_ACCESS_TOKEN`, then run `check`. Instagram tokens expire (about 60 days), so renew them on a schedule.
+Instagram publishing uses the **Instagram Graph API** with resumable uploads (no public video hosting required):
+
+1. **Switch Instagram to Business or Creator.** In the Instagram app: *Settings → Account type and tools → Switch to professional account* (choose **Creator** or **Business**).
+2. **Link to a Facebook Page.** Create a Facebook Page (if you don't have one) and connect your Instagram account to it (*Page Settings → Linked accounts → Instagram*).
+3. **Create a Meta App.** Go to [developers.facebook.com](https://developers.facebook.com/) → *My Apps → Create App* → choose **Other** → **Business** → add the **Instagram Graph API** product.
+4. **Generate a token with the required permissions.** Open **Tools → Graph API Explorer**, select your Meta App, choose *User Token*, and add permissions:
+   - `instagram_basic`
+   - `instagram_content_publish`
+   - `pages_show_list`
+   - `pages_read_engagement`
+   Click **Generate Access Token** and approve your Facebook Page + Instagram account.
+5. **Find your numeric `IG_USER_ID`.** In Graph API Explorer run:
+   - `GET /me/accounts` → copy your Page `id`.
+   - `GET /<PAGE_ID>?fields=instagram_business_account` → copy `instagram_business_account.id`. That is your `IG_USER_ID`.
+6. **Exchange for a long-lived token (60 days).** In Graph API Explorer click the info icon next to your token → *Open in Access Token Tool* → **Extend Access Token** (or call `/oauth/access_token?grant_type=fb_exchange_token&client_id=...&client_secret=...&fb_exchange_token=<SHORT_TOKEN>`). Put that token in `IG_ACCESS_TOKEN`.
+7. **Add to `.env`:**
+   ```env
+   IG_USER_ID=<numeric_instagram_user_id>
+   IG_ACCESS_TOKEN=<long_lived_token>
+   # Optional:
+   # IG_GRAPH_VERSION=v23.0
+   # IG_THUMB_OFFSET_MS=1500
+   # IG_TRIAL_STRATEGY=SS_PERFORMANCE
+   ```
+8. **Verify:** Run `python -m videogen check`. You should see `instagram: OK (<your username>)`.
+
+Notes: `topics.yaml` already includes `instagram` in `defaults.upload` for Shorts (`long` and `cartoon` are YouTube-only). Set `instagram_trial: true` on a category/topic to publish Trial Reels. Long-lived tokens expire after ~60 days, so renew `IG_ACCESS_TOKEN` periodically (or switch to a Meta Business System User token).
 
 ## 4. Choosing what gets made: `topics.yaml`
 
@@ -154,6 +180,7 @@ state, its own schedule (default every 2 days at 15:00) and its own YouTube chan
 | `auth-youtube` | one-time OAuth to obtain the YouTube refresh token |
 | `dashboard` | serve only the dashboard |
 | `release` | upload a video that was held for review, after you checked it |
+| `refresh-metadata` | upgrade titles, descriptions, hashtags and YouTube tags on old archived and published videos (`--dry-run`, `--local-only`, `--pipeline cartoon`) |
 
 Where things are saved (`DATA_DIR`, `/data` in Docker, `C:\videogen\data` on Windows):
 

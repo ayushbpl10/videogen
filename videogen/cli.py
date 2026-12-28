@@ -197,7 +197,28 @@ def cmd_retry_uploads(a: argparse.Namespace) -> None:
         return
     print(f"Retried {len(res)} upload(s) for {profile}:")
     for folder, vid in res.items():
-        print(f"  - {folder}: https://youtu.be/{vid}")
+        if folder.endswith(":instagram"):
+            print(f"  - {folder}: media {vid}")
+        else:
+            print(f"  - {folder}: https://youtu.be/{vid}")
+
+
+def cmd_refresh_metadata(a: argparse.Namespace) -> None:
+    profile = getattr(a, "pipeline", "main")
+    res = pipeline.refresh_metadata(
+        profile=profile,
+        dry_run=bool(a.dry_run),
+        update_youtube=not a.local_only,
+        limit=a.limit,
+    )
+    if not res:
+        print(f"No videos found to refresh for {profile}.")
+        return
+    mode = "Preview" if a.dry_run else "Refreshed"
+    print(f"{mode} metadata for {len(res)} video(s) ({profile}):")
+    for r in res:
+        status_note = f" [ERROR: {r['error']}]" if r.get("error") else (" [YT updated]" if r.get("updated_youtube") else "")
+        print(f"  - {r['source']}{status_note}\n      old: {r['old_title']}\n      new: {r['new_title']}\n      tags: {' '.join('#' + t for t in r['hashtags'])}")
 
 
 def cmd_stats(_: argparse.Namespace) -> None:
@@ -287,6 +308,12 @@ def main() -> None:
     ru = sub.add_parser("retry-uploads", help="retry all unuploaded or failed videos in library")
     ru.add_argument("--pipeline", choices=["main", "cartoon"], default="main")
     ru.set_defaults(fn=cmd_retry_uploads)
+    rm = sub.add_parser("refresh-metadata", help="upgrade titles, descriptions and hashtags on old archived and YouTube videos")
+    rm.add_argument("--pipeline", choices=["main", "cartoon"], default="main")
+    rm.add_argument("--dry-run", action="store_true", help="preview changes without writing files or calling YouTube update")
+    rm.add_argument("--local-only", action="store_true", help="only update library/*/meta.json, skip live YouTube updates")
+    rm.add_argument("--limit", type=int, default=50, help="max YouTube uploads to scan (default 50)")
+    rm.set_defaults(fn=cmd_refresh_metadata)
     sub.add_parser("dashboard", help="serve the read-only web dashboard").set_defaults(fn=cmd_dashboard)
     sub.add_parser("check", help="verify YouTube/Instagram credentials").set_defaults(fn=cmd_check)
     au = sub.add_parser("auth-youtube", help="one-time OAuth to get a YouTube refresh token")

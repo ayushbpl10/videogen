@@ -118,10 +118,56 @@ def test_cmd_retry_uploads_cli(tmp_path, monkeypatch, capsys):
     assert "No pending or failed uploads found" in capsys.readouterr().out
 
     # Retried
-    monkeypatch.setattr(pipeline, "retry_unuploaded", lambda profile="main": {"f1": "VID1"})
+    monkeypatch.setattr(pipeline, "retry_unuploaded", lambda profile="main": {"f1": "VID1", "f1:instagram": "IG1"})
     cli.cmd_retry_uploads(argparse.Namespace(pipeline="main"))
     out = capsys.readouterr().out
-    assert "Retried 1 upload(s)" in out and "https://youtu.be/VID1" in out
+    assert "Retried 2 upload(s)" in out and "https://youtu.be/VID1" in out and "media IG1" in out
+
+
+def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
+    lib = tmp_path / "data" / "library"
+    lib.mkdir(parents=True)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+
+    # Short already on YouTube, missing/skipped on Instagram -> should post to Instagram
+    f_ig = lib / "short-ig"
+    f_ig.mkdir()
+    (f_ig / "short.mp4").write_bytes(b"vid")
+    (f_ig / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "short", "title": "Old Short", "description": "D",
+        "uploaded": {"youtube": "YT_OK", "instagram": "SKIPPED:not-configured"},
+    }), encoding="utf-8")
+
+    # Short that fails Instagram upload -> error caught cleanly
+    f_fail = lib / "short-ig-fail"
+    f_fail.mkdir()
+    (f_fail / "short.mp4").write_bytes(b"vid")
+    (f_fail / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "short", "title": "Fail Short", "description": "D",
+        "uploaded": {"youtube": "YT_OK2"},
+    }), encoding="utf-8")
+
+    # Long-form video -> never posted to Instagram
+    f_long = lib / "long-only"
+    f_long.mkdir()
+    (f_long / "long.mp4").write_bytes(b"vid")
+    (f_long / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "long", "title": "Long", "description": "D",
+        "uploaded": {"youtube": "YT_LONG"},
+    }), encoding="utf-8")
+
+    class FakeIG:
+        def configured(self): return True
+        def upload(self, video, meta):
+            if meta.title == "Fail Short":
+                raise RuntimeError("ig failed")
+            return "IG_MEDIA_1"
+
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", FakeIG())
+    res = pipeline.retry_unuploaded("main")
+    assert res == {"short-ig:instagram": "IG_MEDIA_1"}
+    assert json.loads((f_ig / "meta.json").read_text(encoding="utf-8"))["uploaded"]["instagram"] == "IG_MEDIA_1"
+    assert "instagram" not in json.loads((f_long / "meta.json").read_text(encoding="utf-8"))["uploaded"]
 
 
 def test_dashboard_api_retry_uploads(tmp_path, monkeypatch):

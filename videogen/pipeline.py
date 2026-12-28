@@ -62,6 +62,9 @@ def require_footage(job: Job) -> None:
                            "render as blank frames. Get a free key at https://www.pexels.com/api/")
 
 
+META_FIELDS = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind", "youtube_tags"}
+
+
 def archive(pending: dict[str, Any]) -> Path:
     """Copy the finished video (+ thumbnail/captions and metadata) into DATA_DIR/library, which is never pruned,
     so videos persist on disk even when no upload credentials are configured."""
@@ -79,14 +82,16 @@ def archive(pending: dict[str, Any]) -> Path:
         src = pending.get("opts", {}).get("youtube", {}).get(key)
         if src and Path(src).exists():
             shutil.copy2(src, dest / fname)
-    allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
-    safe_meta = {k: v for k, v in meta.items() if k in allowed}
+    safe_meta = {k: v for k, v in meta.items() if k in META_FIELDS}
+    meta_obj = metadata.Metadata(**safe_meta)
     (dest / "meta.json").write_text(json.dumps({
         "topic": job["topic"], "category": job["category"], "format": job.get("format", "short"),
         "language": job.get("language", "hi"), "kind": job.get("kind", "main"),
         "made_for_kids": bool(job.get("made_for_kids", False)),
         "title": meta["title"], "description": meta["description"], "hashtags": meta["hashtags"],
-        "instagram_caption": metadata.Metadata(**safe_meta).instagram_caption(),
+        "youtube_tags": meta.get("youtube_tags", []),
+        "youtube_description": meta_obj.youtube_description(shorts=job.get("format") != "long"),
+        "instagram_caption": meta_obj.instagram_caption(),
         "created": pending["created"], "targets": pending["targets"], "uploaded": pending["done"],
     }, indent=2, ensure_ascii=False), encoding="utf-8")
     return dest
@@ -100,8 +105,7 @@ def _is_auth_error(exc: Exception) -> bool:
 def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
     """Upload to every target not yet done. Returns the list of targets that failed."""
     video = Path(pending["video"])
-    allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
-    safe_meta = {k: v for k, v in pending["meta"].items() if k in allowed}
+    safe_meta = {k: v for k, v in pending["meta"].items() if k in META_FIELDS}
     meta = metadata.Metadata(**safe_meta)
     pending["upload_attempts"] = int(pending.get("upload_attempts", 0)) + 1
     failed = []
@@ -331,14 +335,15 @@ def release(name: str) -> dict[str, Any]:
 
 
 def retry_unuploaded(profile: str = "main") -> dict[str, str]:
-    """Scan DATA_DIR/library and retry uploading any videos that have missing or failed YouTube uploads."""
+    """Scan DATA_DIR/library and retry uploading any videos with missing, skipped, or failed YouTube/Instagram uploads."""
     lib = data_dir() / "library"
     if not lib.exists():
         return {}
     with STATE_LOCK:
-        results = {}
+        results: dict[str, str] = {}
         st = State(state_path(profile))
         prev_stage = status.read().get("stage", "idle")
+        yt_stopped = False
         try:
             for folder in sorted(lib.iterdir(), key=lambda p: p.name):
                 if not folder.is_dir() or folder.name == "held":
@@ -354,18 +359,25 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                 if m.get("kind", "main") != profile:
                     continue
 
-                targets = m.get("targets")
-                if targets is not None and "youtube" not in targets:
-                    continue
-
                 if st.data.get("pending"):
                     pend_archive = st.data["pending"].get("archive")
                     if pend_archive and Path(pend_archive).name == folder.name:
                         continue
 
+                targets = m.get("targets")
+                is_short = m.get("format", "short") != "long"
+                ig_mod = UPLOADERS["instagram"]
+                want_yt = not yt_stopped and (targets is None or "youtube" in targets)
+                want_ig = is_short and profile == "main" and ig_mod.configured() and (
+                    targets is None or "instagram" in targets
+                )
+
                 uploaded = m.get("uploaded", {})
                 yt_id = uploaded.get("youtube")
-                if yt_id and not str(yt_id).startswith("FAILED") and not str(yt_id).startswith("SKIPPED"):
+                need_yt = want_yt and not (yt_id and not str(yt_id).startswith(("FAILED", "SKIPPED")))
+                ig_id = uploaded.get("instagram")
+                need_ig = want_ig and not (ig_id and not str(ig_id).startswith(("FAILED", "SKIPPED")))
+                if not need_yt and not need_ig:
                     continue
 
                 v = folder / ("long.mp4" if m.get("format") == "long" else "short.mp4")
@@ -374,66 +386,199 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
                     if not v.exists():
                         continue
 
-                allowed = {"title", "description", "hashtags", "ig_hook", "title_options", "language", "kind"}
-                safe_meta = {k: val for k, val in m.items() if k in allowed}
+                safe_meta = {k: val for k, val in m.items() if k in META_FIELDS}
                 safe_meta.setdefault("title", folder.name)
                 safe_meta.setdefault("description", "")
                 meta_obj = metadata.Metadata(**safe_meta)
                 meta_obj.title = characters.proofread_devanagari(meta_obj.title)
                 meta_obj.description = characters.proofread_devanagari(meta_obj.description)
 
-                mod = UPLOADERS["youtube"]
-                if not (mod.configured(profile) if profile != "main" else mod.configured()):
-                    log.warning("cannot retry %s: youtube %s channel not configured", folder.name, profile)
-                    continue
+                if need_yt:
+                    mod = UPLOADERS["youtube"]
+                    if not (mod.configured(profile) if profile != "main" else mod.configured()):
+                        log.warning("cannot retry %s: youtube %s channel not configured", folder.name, profile)
+                    else:
+                        thumb = folder / "thumbnail.jpg"
+                        captions = folder / "captions.srt"
+                        opts = {
+                            "shorts": is_short,
+                            "thumbnail": str(thumb) if thumb.exists() else None,
+                            "captions": str(captions) if captions.exists() else None,
+                            **channel_opts(m),
+                        }
+                        status.set_stage("uploading", target="youtube")
+                        try:
+                            vid = mod.upload(v, meta_obj, **opts)
+                            uploaded["youtube"] = vid
+                            m["uploaded"] = uploaded
+                            meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+                            events.emit("upload_ok", target="youtube", id=vid, title=meta_obj.title)
+                            results[folder.name] = vid
+                            log.info("retried upload succeeded for %s: https://youtu.be/%s", folder.name, vid)
+                            created_ts = m.get("created", time.strftime("%Y-%m-%dT%H:%M:%S"))
+                            topic_name = m.get("topic", folder.name)
+                            if not any(h.get("video") == str(v) or (h.get("topic") == topic_name and h.get("created") == created_ts)
+                                       for h in st.data.get("history", [])):
+                                st.add_history({
+                                    "created": created_ts,
+                                    "video": str(v),
+                                    "done": uploaded,
+                                    "topic": topic_name,
+                                    "category": m.get("category", "unknown"),
+                                })
+                            st.save()
+                        except Exception as e:
+                            log.exception("retry upload failed for %s", folder.name)
+                            events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
+                            failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
+                                                    topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
+                            if isinstance(e, ProviderExhausted):
+                                usage.mark_exhausted(f"youtube:{profile}", "day")
+                                yt_stopped = True
+                            elif _is_auth_error(e):
+                                log.error("YouTube %s OAuth token expired/revoked; run `videogen auth-youtube%s`",
+                                          profile, f" --profile {profile}" if profile != "main" else "")
+                                yt_stopped = True
 
-                thumb = folder / "thumbnail.jpg"
-                captions = folder / "captions.srt"
-                opts = {
-                    "shorts": m.get("format") != "long",
-                    "thumbnail": str(thumb) if thumb.exists() else None,
-                    "captions": str(captions) if captions.exists() else None,
-                    **channel_opts(m),
-                }
-                status.set_stage("uploading", target="youtube")
-                try:
-                    vid = mod.upload(v, meta_obj, **opts)
-                    uploaded["youtube"] = vid
-                    m["uploaded"] = uploaded
-                    meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
-                    events.emit("upload_ok", target="youtube", id=vid, title=meta_obj.title)
-                    results[folder.name] = vid
-                    log.info("retried upload succeeded for %s: https://youtu.be/%s", folder.name, vid)
-                    created_ts = m.get("created", time.strftime("%Y-%m-%dT%H:%M:%S"))
-                    topic_name = m.get("topic", folder.name)
-                    if not any(h.get("video") == str(v) or (h.get("topic") == topic_name and h.get("created") == created_ts)
-                               for h in st.data.get("history", [])):
-                        st.add_history({
-                            "created": created_ts,
-                            "video": str(v),
-                            "done": uploaded,
-                            "topic": topic_name,
-                            "category": m.get("category", "unknown"),
-                        })
-                    st.save()
-                except Exception as e:
-                    log.exception("retry upload failed for %s", folder.name)
-                    events.emit("upload_failed", target="youtube", error=str(e)[:300], title=meta_obj.title)
-                    failures.record_failure("upload_retry_failed", e, stage="upload", target="youtube",
-                                            topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
-                    if isinstance(e, ProviderExhausted):
-                        usage.mark_exhausted(f"youtube:{profile}", "day")
-                        break
-                    if _is_auth_error(e):
-                        log.error("YouTube %s OAuth token expired/revoked; run `videogen auth-youtube%s`",
-                                  profile, f" --profile {profile}" if profile != "main" else "")
-                        break
+                if need_ig:
+                    status.set_stage("uploading", target="instagram")
+                    try:
+                        media_id = ig_mod.upload(v, meta_obj)
+                        uploaded["instagram"] = media_id
+                        m["uploaded"] = uploaded
+                        meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+                        events.emit("upload_ok", target="instagram", id=media_id, title=meta_obj.title)
+                        results[f"{folder.name}:instagram"] = media_id
+                        log.info("retried instagram upload succeeded for %s: %s", folder.name, media_id)
+                    except Exception as e:
+                        log.exception("retry instagram upload failed for %s", folder.name)
+                        events.emit("upload_failed", target="instagram", error=str(e)[:300], title=meta_obj.title)
+                        failures.record_failure("upload_retry_failed", e, stage="upload", target="instagram",
+                                                topic=m.get("topic", ""), category=m.get("category", ""), folder=folder.name)
         finally:
             if prev_stage == "idle":
                 status.idle()
             else:
                 status.set_stage(prev_stage)
         return results
+
+
+def refresh_metadata(profile: str = "main", dry_run: bool = False, update_youtube: bool = True,
+                     limit: int = 50) -> list[dict[str, Any]]:
+    """Upgrade titles, descriptions, hashtags and YouTube tags on existing archived videos and live YouTube uploads.
+    Safe to run repeatedly (idempotent) and supports dry_run to preview changes first."""
+    results: list[dict[str, Any]] = []
+    seen_yt: set[str] = set()
+    yt_prof = "" if profile == "main" else profile
+    can_yt = update_youtube and youtube.configured(yt_prof)
+    lib = data_dir() / "library"
+    if lib.exists():
+        for folder in sorted(lib.iterdir(), key=lambda p: p.name):
+            if not folder.is_dir() or folder.name == "held":
+                continue
+            meta_path = folder / "meta.json"
+            if not meta_path.exists():
+                continue
+            try:
+                rec = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                continue
+            if rec.get("kind", "main") != profile:
+                continue
+            shorts = rec.get("format") != "long"
+            old_title = str(rec.get("title") or folder.name)
+            safe_meta = {k: v for k, v in rec.items() if k in META_FIELDS}
+            safe_meta.setdefault("title", old_title)
+            safe_meta.setdefault("description", "")
+            meta_obj = metadata.Metadata(**safe_meta)
+            topic = str(rec.get("topic") or old_title)
+            upgraded = metadata.enhance_metadata(meta_obj, topic=topic, shorts=shorts)
+            try:
+                upgraded = safety.vet_metadata(upgraded, topic, upgraded.language, kids=upgraded.kind == "cartoon")
+            except Exception as e:
+                log.warning("refresh skipped %s (safety: %s)", folder.name, e)
+                results.append({"source": folder.name, "video_id": None, "old_title": old_title,
+                                "new_title": upgraded.title, "hashtags": upgraded.youtube_hashtags(shorts=shorts),
+                                "updated_youtube": False, "error": f"safety: {e}"})
+                continue
+            yt_id = str((rec.get("uploaded") or {}).get("youtube") or "")
+            is_real_yt = bool(yt_id and not yt_id.startswith(("FAILED", "SKIPPED")))
+            if is_real_yt:
+                seen_yt.add(yt_id)
+            updated_yt = False
+            err = None
+            if not dry_run:
+                rec["title"] = upgraded.title
+                rec["description"] = upgraded.description
+                rec["hashtags"] = upgraded.hashtags
+                rec["youtube_tags"] = upgraded.youtube_tags
+                rec["youtube_description"] = upgraded.youtube_description(shorts=shorts)
+                rec["instagram_caption"] = upgraded.instagram_caption()
+                meta_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+                if can_yt and is_real_yt:
+                    try:
+                        youtube.update_metadata(yt_id, upgraded, shorts=shorts, profile=yt_prof)
+                        updated_yt = True
+                    except Exception as e:
+                        err = str(e)
+                        log.warning("failed updating YouTube video %s: %s", yt_id, e)
+            item: dict[str, Any] = {
+                "source": folder.name,
+                "video_id": yt_id if is_real_yt else None,
+                "old_title": old_title,
+                "new_title": upgraded.title,
+                "hashtags": upgraded.youtube_hashtags(shorts=shorts),
+                "updated_youtube": updated_yt,
+            }
+            if err:
+                item["error"] = err
+            results.append(item)
+
+    if can_yt:
+        for v in youtube.list_uploads(profile=yt_prof, limit=limit):
+            vid = v["id"]
+            if vid in seen_yt:
+                continue
+            shorts = bool(v.get("shorts", True))
+            lang = "hi" if str(v.get("language", "")).lower().startswith("hi") else "en"
+            meta_obj = metadata.Metadata(
+                title=v.get("title", ""),
+                description=v.get("description", ""),
+                hashtags=list(v.get("tags") or []),
+                language=lang,
+                kind=profile,
+                youtube_tags=list(v.get("tags") or []),
+            )
+            upgraded = metadata.enhance_metadata(meta_obj, topic=v.get("title", ""), shorts=shorts)
+            try:
+                upgraded = safety.vet_metadata(upgraded, v.get("title", ""), lang, kids=profile == "cartoon")
+            except Exception as e:
+                log.warning("refresh skipped YouTube %s (safety: %s)", vid, e)
+                results.append({"source": f"youtube:{vid}", "video_id": vid, "old_title": v.get("title", ""),
+                                "new_title": upgraded.title, "hashtags": upgraded.youtube_hashtags(shorts=shorts),
+                                "updated_youtube": False, "error": f"safety: {e}"})
+                continue
+            updated_yt = False
+            err = None
+            if not dry_run:
+                try:
+                    youtube.update_metadata(vid, upgraded, shorts=shorts, profile=yt_prof)
+                    updated_yt = True
+                except Exception as e:
+                    err = str(e)
+                    log.warning("failed updating YouTube video %s: %s", vid, e)
+            item = {
+                "source": f"youtube:{vid}",
+                "video_id": vid,
+                "old_title": v.get("title", ""),
+                "new_title": upgraded.title,
+                "hashtags": upgraded.youtube_hashtags(shorts=shorts),
+                "updated_youtube": updated_yt,
+            }
+            if err:
+                item["error"] = err
+            results.append(item)
+    return results
 
 
 def _record_done(pending: dict[str, Any], state: State, upload: bool) -> None:

@@ -37,6 +37,8 @@ class LongResult:
 def build_metadata(job: Job, sc: script_mod.Script, chapters: list[tuple[float, str]],
                    sources: research.Sources) -> md.Metadata:
     parts = [sc.promise]
+    if sc.description and sc.description.strip() and sc.description.strip() != sc.promise.strip():
+        parts += ["", sc.description.strip()]
     ch = render.chapter_lines(chapters)
     if ch:
         parts += ["", "Chapters:", *ch]
@@ -45,7 +47,8 @@ def build_metadata(job: Job, sc: script_mod.Script, chapters: list[tuple[float, 
     return md.Metadata(title=characters.proofread_devanagari(sc.title_options[0][:100]),
                        description=characters.proofread_devanagari("\n".join(parts)),
                        hashtags=sc.hashtags, title_options=sc.title_options,
-                       language=job.language, kind=job.kind)
+                       language=job.language, kind=job.kind,
+                       youtube_tags=sc.youtube_tags)
 
 
 def derive_shorts(job: Job, sc: script_mod.Script, count: int = 3) -> list[dict]:
