@@ -218,6 +218,7 @@ def test_prompt_leak_detection_stripping_and_autofix(monkeypatch, tmp_path):
     assert videocheck.find_prompt_leak("एक दिन राम वन को गए।") is None
     assert "cheerful" in videocheck.find_prompt_leak("Narrate in Hindi in a cheerful, warm voice: नमस्ते")
     assert "cheerful" in videocheck.find_prompt_leak("create in a cheerful manner video about Krishna")
+    assert videocheck.find_prompt_leak("नरेट इन हिंदी इन अ काम, वाम, रेवरेंट स्टोरी टेलिंग वोईस") is not None
     assert videocheck.strip_prompt_directions("[cheerful] Narrate in Hindi in a calm voice: नमस्ते राम।") == "नमस्ते राम।"
     assert videocheck.strip_prompt_directions("Narrator: Hello world [pause]") == "Hello world"
 

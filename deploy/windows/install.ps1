@@ -87,6 +87,7 @@ if (-not $k.Contains("tsx/dist/cli.mjs")) {
 }
 $env:Path = "$bin;$env:Path"
 $env:ONNXRUNTIME_NODE_INSTALL_CUDA = "skip"
+$env:CI = "true"
 Run corepack @("enable") $orDir
 Run corepack @("prepare", "pnpm@$PnpmVersion", "--activate") $orDir
 Run pnpm @("install", "--frozen-lockfile", "--filter=!docs") $orDir

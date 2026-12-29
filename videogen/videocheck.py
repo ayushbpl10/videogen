@@ -38,6 +38,7 @@ PROMPT_LEAK_RE = re.compile(
     r"|\b(?:speak|read|deliver)\s+(?:this\s+aloud|in\s+a\s+\w+\s+(?:voice|tone|manner))\b"
     r"|\b(?:voice-?over|narrator|stage\s+direction|sound\s+effect|background\s+music|sfx|bgm)\s*:"
     r"|\b(?:as\s+an\s+ai|language\s+model|here\s+is\s+(?:a|the)\s+script)\b"
+    r"|नरेट\s+इन\b|स्टोरी\s*टेलिं|अनहरिड\s+पेस|चीयरफुल|रेवरेंट\s+स्टोरी"
     r")",
     re.I,
 )
