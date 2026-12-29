@@ -1,11 +1,14 @@
 """Tier 1 YouTube Data API v3 publisher (playlist + upload + thumbnail + captions)."""
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any
 
 from ..manifest import CourseManifest, LectureArtifact
 from .base import CourseRemoteRef, PublishResult
+
+log = logging.getLogger("videogen.course_studio.youtube")
 
 
 def _build_description(course: CourseManifest, artifact: LectureArtifact) -> str:
@@ -31,7 +34,7 @@ class YouTubeCoursePublisher:
         self.profile = profile
         self.privacy = privacy or os.getenv("COURSE_YOUTUBE_PRIVACY", "unlisted")
         self.expected_channel = (
-            expected_channel if expected_channel is not None else os.getenv("COURSE_YOUTUBE_CHANNEL", "thegdportfolio")
+            expected_channel if expected_channel is not None else os.getenv("COURSE_YOUTUBE_CHANNEL", "")
         ).strip()
 
     def configured(self) -> bool:
@@ -146,14 +149,20 @@ class YouTubeCoursePublisher:
             ).execute()
 
         if artifact.thumbnail:
-            svc.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(artifact.thumbnail))).execute()
+            try:
+                svc.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(artifact.thumbnail))).execute()
+            except Exception as exc:
+                log.warning("Thumbnail upload skipped for %s (%s); video %s is still uploaded", lec.id, exc, vid)
 
         if artifact.captions_srt and yt.captions_enabled():
-            svc.captions().insert(
-                part="snippet",
-                body={"snippet": {"videoId": vid, "language": course.language, "name": "English"}},
-                media_body=MediaFileUpload(str(artifact.captions_srt), mimetype="application/x-subrip"),
-            ).execute()
+            try:
+                svc.captions().insert(
+                    part="snippet",
+                    body={"snippet": {"videoId": vid, "language": course.language, "name": "English"}},
+                    media_body=MediaFileUpload(str(artifact.captions_srt), mimetype="application/x-subrip"),
+                ).execute()
+            except Exception as exc:
+                log.warning("Captions upload skipped for %s (%s); video %s is still uploaded", lec.id, exc, vid)
 
         return PublishResult(
             platform=self.name,

@@ -488,6 +488,115 @@ class TestCourseStudio(unittest.TestCase):
             self.assertEqual(render_local.find_rasterizer(), "rsvg-convert")
         self.assertEqual(render_local._ffconcat_escape(Path("/tmp/a'b.png")), "/tmp/a'\\''b.png")
 
+    def test_youtube_thumbnail_and_caption_errors_are_non_fatal(self) -> None:
+        from videogen.course_studio.manifest import CourseManifest, Lecture, LectureArtifact, Section, VoiceConfig
+        from videogen.course_studio.publishers.base import CourseRemoteRef
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            video = t / "video.mp4"
+            thumb = t / "thumb.png"
+            srt = t / "en.srt"
+            video.write_bytes(b"mp4")
+            thumb.write_bytes(b"png")
+            srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nhi\n", encoding="utf-8")
+
+            lec = Lecture(id="f00-l01", slug="intro", title="Intro", section_id="s0", section_index=1, lecture_index=1)
+            course = CourseManifest(
+                id="c1",
+                title="C1",
+                subtitle="",
+                description="",
+                language="en",
+                audience="beginners",
+                jdk_baseline="25",
+                jdk_latest="27",
+                ai_assisted=True,
+                ai_disclosure="",
+                repo_url="",
+                voice=VoiceConfig(),
+                requirements=(),
+                learning_objectives=(),
+                targets=(),
+                sections=(Section(id="s0", title="S0", index=1, lectures=(lec,)),),
+            )
+            art = LectureArtifact(lecture=lec, directory=t, video=video, thumbnail=thumb, captions_srt=srt)
+            ref = CourseRemoteRef(platform="youtube", course_id="c1", remote_course_id="PL123")
+
+            fake_svc = mock.MagicMock()
+            fake_svc.videos.return_value.insert.return_value.next_chunk.return_value = (None, {"id": "VID_OK"})
+            fake_svc.thumbnails.return_value.set.return_value.execute.side_effect = RuntimeError("403 forbidden thumbnail")
+            fake_svc.captions.return_value.insert.return_value.execute.side_effect = RuntimeError("403 forbidden caption")
+
+            fake_yt = mock.MagicMock()
+            fake_yt._service.return_value = fake_svc
+            fake_yt.captions_enabled.return_value = True
+            fake_http = mock.MagicMock()
+
+            pub = YouTubeCoursePublisher(expected_channel="")
+            with mock.patch.object(pub, "validate_credentials", return_value="graphic designer (@graphicdesigner-pl8ld)"), \
+                 mock.patch.dict("sys.modules", {
+                     "videogen.uploaders.youtube": fake_yt,
+                     "googleapiclient": mock.MagicMock(),
+                     "googleapiclient.http": fake_http,
+                 }):
+                res = pub.publish_lecture(course, art, ref, dry_run=False)
+            self.assertEqual(res.status, "published")
+            self.assertEqual(res.remote_id, "VID_OK")
+            self.assertEqual(res.remote_url, "https://youtu.be/VID_OK")
+
+    def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
+        from videogen.course_studio.publishers.base import CourseRemoteRef
+        from videogen.course_studio.tts import AudioSegment
+        from videogen.course_studio.workflow import run_course_pipeline
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            courses_dir = t / "courses"
+            lib_dir = t / "lib"
+            bundles_dir = t / "bundles"
+            for lid in ("l01", "l02"):
+                d = courses_dir / "mini" / lid
+                d.mkdir(parents=True)
+                (d / "storyboard.json").write_text(
+                    json.dumps({
+                        "lecture_id": lid,
+                        "title": f"Lecture {lid}",
+                        "scenes": [{"id": "s1", "kind": "title_hook", "title": "Hi", "narration": "Short voiced lecture covering Java twenty five cleanly."}],
+                    }),
+                    encoding="utf-8",
+                )
+                mp4_dir = lib_dir / "mini" / lid
+                mp4_dir.mkdir(parents=True)
+                (mp4_dir / "video_1080p.mp4").write_bytes(b"mp4")
+
+            manifest = t / "mini.yaml"
+            manifest.write_text(
+                "course:\n  id: mini\n  title: Mini\nsections:\n  - id: s0\n    title: Intro\n    lectures:\n"
+                "      - id: l01\n        slug: one\n        title: One\n"
+                "      - id: l02\n        slug: two\n        title: Two\n",
+                encoding="utf-8",
+            )
+            fake_pub = mock.MagicMock()
+            fake_pub.configured.return_value = True
+            fake_pub.sync_course_structure.return_value = CourseRemoteRef(platform="youtube", course_id="mini", remote_course_id="PL1")
+            fake_pub.publish_lecture.side_effect = RuntimeError("HttpError 400 uploadLimitExceeded")
+
+            fake_seg = AudioSegment(scene_id="s1", path=None, duration_sec=5.0, source="edge_tts")
+            with mock.patch("videogen.course_studio.workflow.synthesize_lecture_audio", return_value=[fake_seg]), \
+                 mock.patch("videogen.course_studio.workflow.get_publisher", side_effect=lambda name: fake_pub if name == "youtube" else mock.MagicMock(publish_lecture=lambda *a, **k: mock.MagicMock(status="published", remote_id="u", remote_url="u"))):
+                res = run_course_pipeline(
+                    manifest,
+                    courses_dir=courses_dir,
+                    library_root=lib_dir,
+                    bundles_dir=bundles_dir,
+                    auto_approve=True,
+                    publish_targets=["youtube"],
+                )
+            # Only l01 should attempt upload; l02 must be skipped cleanly for the rest of the run
+            self.assertEqual(fake_pub.publish_lecture.call_count, 1)
+            self.assertEqual(res["counts"].get("bundle_ready"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,7 @@ param(
   [string]$Publish = "udemy_bundle,youtube",
   [string]$Manifest = "",
   [string]$Section = "",
-  [string]$ExpectedChannel = "thegdportfolio",
+  [string]$ExpectedChannel = "",
   [int]$DashboardPort = 8090,
   [switch]$DeployCode,
   [switch]$FromGit,

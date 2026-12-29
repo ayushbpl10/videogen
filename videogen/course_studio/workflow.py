@@ -274,6 +274,7 @@ def run_course_pipeline(
 
     index_sections: list[tuple[int, str, list[dict[str, object]]]] = []
     counts: dict[str, int] = {}
+    halted_targets: set[str] = set()
 
     for sec in course.sections:
         if section_filter and sec.id not in section_filter:
@@ -379,6 +380,9 @@ def run_course_pipeline(
                 for target in publish_targets:
                     if target == "udemy_bundle":
                         continue
+                    if target in halted_targets:
+                        blockers.append(f"{target}: daily upload limit reached for this run")
+                        continue
                     pub = get_publisher(target)
                     if not dry_run and not pub.configured():
                         blockers.append(f"{target}: not configured")
@@ -403,10 +407,14 @@ def run_course_pipeline(
                             status = "published"
                             print(f"[{lec.id}] PUBLISHED {target} -> {pres.remote_url or pres.remote_id}", flush=True)
                     except Exception as exc:
-                        blockers.append(f"{target}: {exc}")
-                        print(f"[{lec.id}] FAILED {target}: {exc}", flush=True)
+                        err_text = str(exc)
+                        blockers.append(f"{target}: {err_text}")
+                        print(f"[{lec.id}] FAILED {target}: {err_text}", flush=True)
+                        if target == "youtube" and ("uploadLimitExceeded" in err_text or "quotaExceeded" in err_text):
+                            halted_targets.add(target)
+                            print(f"[{course.id}] PAUSED {target} uploads for rest of this run (daily limit hit); rendering continues!", flush=True)
                         if not dry_run:
-                            ledger.record_lecture(lec.id, target, artifact_fingerprint(art), "failed", error=str(exc))
+                            ledger.record_lecture(lec.id, target, artifact_fingerprint(art), "failed", error=err_text)
                             ledger.save()
             elif publish_targets:
                 for target in publish_targets:
