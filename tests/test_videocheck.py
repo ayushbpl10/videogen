@@ -211,3 +211,76 @@ def test_verify_blocking_fail_open_and_pipeline_integration(monkeypatch, tmp_pat
 def test_run_cmd_real_subprocess(tmp_path):
     res = videocheck._run_cmd(["python3", "-c", "print('ok')"])
     assert res.returncode == 0 and res.stdout.strip() == "ok"
+
+
+def test_prompt_leak_detection_stripping_and_autofix(monkeypatch, tmp_path):
+    # Pure text helpers
+    assert videocheck.find_prompt_leak("एक दिन राम वन को गए।") is None
+    assert "cheerful" in videocheck.find_prompt_leak("Narrate in Hindi in a cheerful, warm voice: नमस्ते")
+    assert "cheerful" in videocheck.find_prompt_leak("create in a cheerful manner video about Krishna")
+    assert videocheck.strip_prompt_directions("[cheerful] Narrate in Hindi in a calm voice: नमस्ते राम।") == "नमस्ते राम।"
+    assert videocheck.strip_prompt_directions("Narrator: Hello world [pause]") == "Hello world"
+
+    # check_spoken_prompt_leak edge cases
+    v = tmp_path / "clip.mp4"
+    v.write_bytes(b"mp4")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert videocheck.check_spoken_prompt_leak(v) is None
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    monkeypatch.setattr(videocheck.postprocess, "_have_ffmpeg", lambda: True)
+
+    def ff_fail(cmd):
+        return SimpleNamespace(returncode=1, stdout="", stderr="err")
+
+    monkeypatch.setattr(videocheck, "_run_cmd", ff_fail)
+    assert videocheck.check_spoken_prompt_leak(v) is None
+
+    def ff_ok(cmd):
+        Path(cmd[-1]).write_bytes(b"mp3data")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(videocheck, "_run_cmd", ff_ok)
+    monkeypatch.setattr(videocheck.requests, "post", MagicMock(return_value=MagicMock(status_code=429, text="rate")))
+    assert videocheck.check_spoken_prompt_leak(v) is None
+    monkeypatch.setattr(videocheck.requests, "post", MagicMock(side_effect=RuntimeError("network")))
+    assert videocheck.check_spoken_prompt_leak(v) is None
+    monkeypatch.setattr(videocheck.requests, "post", MagicMock(return_value=MagicMock(status_code=200, text="एक दिन राम वन गए")))
+    assert videocheck.check_spoken_prompt_leak(v) is None
+    monkeypatch.setattr(videocheck.requests, "post", MagicMock(return_value=MagicMock(
+        status_code=200, text="Narrate in Hindi, in a calm, warm, reverent storytelling voice at a natural, unhurried pace."
+    )))
+    leak = videocheck.check_spoken_prompt_leak(v)
+    assert leak and "Narrate in Hindi" in leak
+
+    # verify() blocks when spoken prompt leak is detected
+    monkeypatch.setattr(videocheck, "check_signals", lambda p: [])
+    with pytest.raises(safety.ContentBlocked, match="spoken prompt leak"):
+        videocheck.verify(v, "Rama", "hi", "राम")
+
+    # pipeline._produce auto-fixes spoken prompt leak once using clean edge_tts narration
+    calls = []
+    monkeypatch.setattr(pipeline.generate, "generate_video", lambda j, r: calls.append(pipeline.os.environ.get("HINDI_TTS")) or SimpleNamespace(
+        video=v, score={"tts": "gemini", "scenes": [{"script_line": "नमस्ते"}]}, run_dir=tmp_path
+    ))
+    monkeypatch.setattr(pipeline.metadata, "generate_metadata", lambda j, s: md.Metadata("T", "D", ["hi"]))
+    monkeypatch.setattr(pipeline.safety, "vet_metadata", lambda m, *a, **k: m)
+    monkeypatch.setattr(pipeline, "_duration", lambda p: 30.0)
+    monkeypatch.delenv("HINDI_TTS", raising=False)
+    monkeypatch.setenv("HINDI_TTS", "gemini,edge_tts")
+    ver_calls = iter([safety.ContentBlocked(["video QA: spoken prompt leak detected (narrate in Hindi)"]), videocheck.VideoQA(score=8)])
+    def fake_verify(*a, **k):
+        res = next(ver_calls)
+        if isinstance(res, Exception):
+            raise res
+        return res
+    monkeypatch.setattr(pipeline.videocheck, "verify", fake_verify)
+    out = pipeline._produce(Job(category="ramayana", topic="Rama", language="hi"), tmp_path)
+    assert out[0] == v and calls == ["gemini,edge_tts", "edge_tts"]
+    assert pipeline.os.environ["HINDI_TTS"] == "gemini,edge_tts"  # restored cleanly
+
+    # Also covers restoring when HINDI_TTS was unset beforehand
+    monkeypatch.delenv("HINDI_TTS", raising=False)
+    ver_calls2 = iter([safety.ContentBlocked(["video QA: spoken prompt leak detected (x)"]), videocheck.VideoQA(score=8)])
+    monkeypatch.setattr(pipeline.videocheck, "verify", lambda *a, **k: (_ for _ in ()).throw(r) if isinstance((r := next(ver_calls2)), Exception) else r)
+    pipeline._produce(Job(category="ramayana", topic="Rama", language="hi"), tmp_path)
+    assert "HINDI_TTS" not in pipeline.os.environ

@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import archetypes, characters, postprocess, safety, status
+from . import archetypes, characters, postprocess, safety, status, videocheck
 from . import factcheck
 from .genvis import ProviderExhausted, chain, gateway
 from .metadata import chat, extract_json
@@ -96,6 +96,8 @@ def sanitize_score(score: dict, visuals: str, ai_budget: int | None = None, stoc
     if visuals != "stock" and ai_budget == 0:
         visuals = "stock"
     for sc in scenes:
+        if sc.get("script_line"):
+            sc["script_line"] = videocheck.strip_prompt_directions(sc["script_line"])
         t = sc["visual_type"]
         if visuals == "stock" and t in ("ai_image", "ai_video"):
             sc["visual_type"] = "stock_video"

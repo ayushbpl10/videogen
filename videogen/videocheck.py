@@ -25,7 +25,24 @@ from . import metadata as md
 
 log = logging.getLogger("videogen.videocheck")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GROQ_WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MAX_INLINE_BYTES = 15 * 1024 * 1024
+PROMPT_LEAK_RE = re.compile(
+    r"(?:"
+    r"narrat(?:e|ing)\s+in\b"
+    r"|in\s+a\s+(?:cheerful|calm|warm|playful|reverent|gentle|excited|dramatic|happy|sad|soft)\b[^.:\n]{0,50}\b(?:manner|tone|voice|style|pace)\b"
+    r"|storytell(?:er|ing)\s+voice\b"
+    r"|unhurried\s+pace\b"
+    r"|for\s+young\s+children,\s+at\s+a\s+natural\b"
+    r"|\b(?:create|make|generate|write|produce)\s+(?:in\s+a\s+\w+\s+manner|(?:a|an|the|this)\s+(?:\w+\s+){0,2}(?:video|short|reel|cartoon)\b)"
+    r"|\b(?:speak|read|deliver)\s+(?:this\s+aloud|in\s+a\s+\w+\s+(?:voice|tone|manner))\b"
+    r"|\b(?:voice-?over|narrator|stage\s+direction|sound\s+effect|background\s+music|sfx|bgm)\s*:"
+    r"|\b(?:as\s+an\s+ai|language\s+model|here\s+is\s+(?:a|the)\s+script)\b"
+    r")",
+    re.I,
+)
+_LEADING_DIRECTION_RE = re.compile(r"^(?:narrate\s+in\b[^:\n]{0,140}:\s*|(?:narrator|voice-?over|direction|style|tone)\s*:\s*)", re.I)
+_BRACKET_DIRECTION_RE = re.compile(r"\[(?:music|sfx|cheerful|happy|sad|warm|gentle|playful|pause|laugh|whisper|narrator|tone|scene|visual|camera)[^\]]*\]\s*", re.I)
 QA_PROMPT = """You are a strict pre-publish video quality reviewer. Inspect BOTH the audio track and visual frames of this video.
 Expected topic: {topic}
 Expected spoken language: {language}
@@ -34,7 +51,7 @@ Intended script excerpt:
 {script}
 
 Check carefully for:
-1. audio_ok: Clear audible narration matching the topic (no silent/corrupted audio, wrong audio track, or abrupt cutoff).
+1. audio_ok: Clear audible narration matching the topic (no silent/corrupted audio, wrong audio track, abrupt cutoff, OR spoken prompt/TTS/stage instructions such as "narrate in a cheerful voice", "unhurried pace", "create a video", or director notes read aloud).
 2. language_match: Spoken audio is genuinely in {language} (not the wrong language).
 3. visual_match: Visuals shown across the video correspond accurately to what the narrator is speaking about at each moment (no mismatched scenes or off-topic clips).
 4. Quality & captions: No unreadable/garbled captions (including Devanagari text), broken frames, watermarks, or inappropriate imagery.
@@ -227,14 +244,70 @@ def check_content(video: Path, topic: str, language: str = "en", script_text: st
     return _check_gemini_video(video, prompt) or _check_openrouter_keyframes(video, prompt)
 
 
+def find_prompt_leak(text: str) -> str | None:
+    """Return the matched snippet if spoken audio or script text contains leaked TTS/prompt/stage directions."""
+    m = PROMPT_LEAK_RE.search(text or "")
+    if not m:
+        return None
+    s = max(0, m.start() - 20)
+    e = min(len(text), m.end() + 50)
+    return " ".join(text[s:e].split())
+
+
+def strip_prompt_directions(text: str) -> str:
+    """Remove leading TTS direction prefixes and bracketed stage directions from narration text."""
+    cleaned = _BRACKET_DIRECTION_RE.sub("", text or "").strip()
+    cleaned = _LEADING_DIRECTION_RE.sub("", cleaned).strip()
+    return " ".join(cleaned.split())
+
+
+def check_spoken_prompt_leak(video: Path) -> str | None:
+    """Transcribe up to 60s of the rendered video's audio via Groq Whisper and return a matched leak snippet if the
+    narrator spoke prompt/TTS/stage instructions aloud. Returns None when clean, disabled, or Whisper is unavailable."""
+    key = os.getenv("GROQ_API_KEY")
+    if not key or not postprocess._have_ffmpeg() or not video.exists():
+        return None
+    max_sec = str(int(os.getenv("VIDEO_AUDIO_AUDIT_SECONDS", "60")))
+    with tempfile.TemporaryDirectory() as td:
+        clip = Path(td) / "audit.mp3"
+        proc = _run_cmd([
+            "ffmpeg", "-y", "-loglevel", "error", "-t", max_sec, "-i", str(video),
+            "-vn", "-ac", "1", "-ar", "16000", "-b:a", "24k", str(clip),
+        ])
+        if proc.returncode != 0 or not clip.exists() or clip.stat().st_size == 0:
+            return None
+        try:
+            with clip.open("rb") as f:
+                r = requests.post(
+                    GROQ_WHISPER_URL,
+                    headers={"Authorization": f"Bearer {key}"},
+                    files={"file": ("audit.mp3", f, "audio/mpeg")},
+                    data={"model": os.getenv("AUDIO_AUDIT_MODEL", "whisper-large-v3-turbo"), "response_format": "text"},
+                    timeout=60,
+                )
+            if r.status_code != 200:
+                log.warning("audio prompt-leak audit unavailable (HTTP %s)", r.status_code)
+                return None
+            return find_prompt_leak(r.text)
+        except Exception as e:
+            log.warning("audio prompt-leak audit failed: %s", e)
+            return None
+
+
 def verify(video: Path, topic: str, language: str = "en", script_text: str = "", kids: bool = False) -> VideoQA | None:
-    """Run deterministic signal checks + multimodal QA. Raises safety.ContentBlocked on quality/relevance failures."""
+    """Run deterministic signal checks + spoken prompt-leak audit + multimodal QA.
+    Raises safety.ContentBlocked on quality, prompt-leak, or relevance failures."""
     if not enabled():
         return None
     sig_issues = check_signals(video)
     if sig_issues:
         events.emit("video_check_failed", topic=topic, reasons=sig_issues[:5])
         raise safety.ContentBlocked([f"video QA: {x}" for x in sig_issues])
+    leak = check_spoken_prompt_leak(video)
+    if leak:
+        detail = [f"video QA: spoken prompt leak detected ({leak})"]
+        events.emit("video_check_failed", topic=topic, reasons=detail)
+        raise safety.ContentBlocked(detail)
     qa = check_content(video, topic, language, script_text, kids)
     if qa is None:
         if not fail_open():

@@ -188,8 +188,10 @@ def collect_metrics() -> int:
         return total
 
 
-def _produce(job: Job, runs: Path):
-    """Generate the video and its metadata, safety-vetted. Raises safety.ContentBlocked (with the video, if any)."""
+def _produce(job: Job, runs: Path, _retried_clean_tts: bool = False):
+    """Generate the video and its metadata, safety-vetted. Raises safety.ContentBlocked (with the video, if any).
+    If the pre-publish gate detects a spoken prompt leak on a Hindi video, automatically rebuilds once with clean
+    edge_tts narration and re-verifies before publishing."""
     tts = None
     if job.format == "long":
         from . import longform
@@ -223,6 +225,20 @@ def _produce(job: Job, runs: Path):
         meta = safety.vet_metadata(meta, job.topic, job.language, kids=job.kind == "cartoon")
         videocheck.verify(video, job.topic, job.language, script_text, kids=job.kind == "cartoon")
     except safety.ContentBlocked as blocked:
+        has_leak = any("spoken prompt leak" in str(r) for r in (blocked.reasons or []))
+        if has_leak and job.language == "hi" and not _retried_clean_tts:
+            log.warning("spoken prompt leak caught before publish for %r; retrying once with clean edge_tts narration", job.topic)
+            events.emit("video_check_autofix", topic=job.topic, reason="spoken_prompt_leak", action="retry_edge_tts")
+            tts_env = "CARTOON_HINDI_TTS" if job.kind == "cartoon" else "HINDI_TTS"
+            prev = os.environ.get(tts_env)
+            os.environ[tts_env] = "edge_tts"
+            try:
+                return _produce(job, runs, _retried_clean_tts=True)
+            finally:
+                if prev is None:
+                    os.environ.pop(tts_env, None)
+                else:
+                    os.environ[tts_env] = prev
         blocked.video, blocked.meta = video, meta
         raise
     if tts == "elevenlabs" and elevenlabs_tts.attribution_needed():       # free-plan terms: credit ElevenLabs in the title
