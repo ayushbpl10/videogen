@@ -78,16 +78,46 @@ def test_error_parsing_variants():
 
 
 def test_synth_line_success_sends_voice_and_style(monkeypatch):
+    monkeypatch.setenv("GEMINI_TTS_MODELS", "gemini-2.5-flash-preview-tts")
     post = MagicMock(return_value=ok({"inlineData": {"data": base64.b64encode(wav_bytes()).decode(), "mimeType": "audio/wav"}}))
     monkeypatch.setattr(g.requests, "post", post)
     out = g.synth_line("नमस्ते", "Kore")
     assert out[:4] == b"RIFF"
     body = post.call_args.kwargs["json"]
-    assert body["contents"][0]["parts"][0]["text"].endswith("नमस्ते") and "Hindi" in body["contents"][0]["parts"][0]["text"]
+    # Legacy generateContent sends ONLY pure verbatim text (never prepends English style prompts)
+    assert body["contents"][0]["parts"][0]["text"] == "नमस्ते"
     assert body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Kore"
     assert post.call_args.kwargs["headers"]["x-goog-api-key"] == "k"
     g.synth_line("x", style="")
     assert post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"] == "x"
+
+    # Gemini 3.8 TTS uses v1beta/interactions with speech_metadata.style annotation (text stays verbatim)
+    monkeypatch.setenv("GEMINI_TTS_MODELS", "gemini-3.8-flash-lite-tts")
+    ia_resp = MagicMock(status_code=200)
+    ia_resp.json.return_value = {"steps": [{"type": "model_output", "content": [
+        {"type": "audio", "data": base64.b64encode(wav_bytes()).decode(), "mime_type": "audio/wav"}
+    ]}]}
+    post = MagicMock(return_value=ia_resp)
+    monkeypatch.setattr(g.requests, "post", post)
+    out = g.synth_line("नमस्ते", "Leda", style="cheerful and warm")
+    assert out[:4] == b"RIFF"
+    assert post.call_args.args[0] == g.INTERACTIONS_URL
+    item = post.call_args.kwargs["json"]["input"][0]["content"][0]
+    assert item["text"] == "नमस्ते"
+    assert item["annotations"] == [{"type": "speech_metadata", "style": "cheerful and warm"}]
+    assert post.call_args.kwargs["json"]["generation_config"]["speech_config"] == [{"voice": "Leda"}]
+    # Empty style omits annotations; output_audio fallback also works
+    out_fb = MagicMock(status_code=200)
+    out_fb.json.return_value = {"output_audio": {"data": base64.b64encode(wav_bytes()).decode(), "mime_type": "audio/wav"}}
+    post.return_value = out_fb
+    assert g.synth_line("x", "Kore", style="")[:4] == b"RIFF"
+    assert "annotations" not in post.call_args.kwargs["json"]["input"][0]["content"][0]
+    # No audio in interactions reply returns None -> RuntimeError
+    bad_ia = MagicMock(status_code=200)
+    bad_ia.json.return_value = {"steps": []}
+    post.return_value = bad_ia
+    with pytest.raises(RuntimeError, match="no audio in reply"):
+        g.synth_line("x", "Kore")
 
 
 def test_daily_quota_skips_model_for_the_day_and_falls_through(monkeypatch):

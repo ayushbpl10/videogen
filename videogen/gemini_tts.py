@@ -21,6 +21,7 @@ from .longform import voice as _voice
 
 log = logging.getLogger("videogen.gemini_tts")
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODELS = ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts", "gemini-3.1-flash-tts-preview")
 DEFAULT_VOICE = "Charon"
 GEMINI_VOICES = {
@@ -28,7 +29,7 @@ GEMINI_VOICES = {
     "Enceladus", "Erinome", "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia", "Leda", "Orus", "Puck", "Pulcherrima",
     "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi",
 }
-DEFAULT_STYLE = "Narrate in Hindi in a calm, warm, reverent storytelling voice at a natural, unhurried pace: "
+DEFAULT_STYLE = "calm, warm, reverent storytelling voice at a natural, unhurried pace"
 _last_call = 0.0
 
 
@@ -83,20 +84,55 @@ def _throttle() -> None:
     _last_call = time.time()
 
 
+def _extract_audio_part(data: dict, use_interactions: bool) -> dict | None:
+    if use_interactions:
+        steps = data.get("steps") or []
+        audios = [c for s in steps if isinstance(s, dict) and s.get("type") == "model_output"
+                  for c in (s.get("content") or []) if isinstance(c, dict) and c.get("type") == "audio" and c.get("data")]
+        if audios:
+            last = audios[-1]
+            return {"data": last["data"], "mimeType": last.get("mime_type") or last.get("mimeType", "")}
+        out = data.get("output_audio")
+        if isinstance(out, dict) and out.get("data"):
+            return {"data": out["data"], "mimeType": out.get("mime_type") or out.get("mimeType", "")}
+        return None
+    cands = data.get("candidates") or []
+    parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+    if parts and isinstance(parts[0], dict) and "inlineData" in parts[0]:
+        return parts[0]["inlineData"]
+    return None
+
+
 def synth_line(text: str, voice: str = DEFAULT_VOICE, style: str | None = None) -> bytes:
-    """One line as WAV bytes. Raises RuntimeError when every model is exhausted or failing."""
+    """One line as WAV bytes. Raises RuntimeError when every model is exhausted or failing.
+    Never prepends style instructions to the verbatim transcript text (prevents models from reading prompts aloud):
+    Gemini 3.8 TTS uses the v1beta/interactions speech_metadata.style annotation; legacy models receive plain text."""
     if not configured():
         raise RuntimeError("GOOGLE_API_KEY is required for Gemini TTS")
-    prefix = DEFAULT_STYLE if style is None else style
-    body = {"contents": [{"parts": [{"text": prefix + text}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"],
-                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+    style_val = (DEFAULT_STYLE if style is None else style).strip().rstrip(":")
     last = "no Gemini TTS model available today"
     for model in usable_models():
+        use_interactions = model.startswith("gemini-3.8-")
+        if use_interactions:
+            item: dict = {"type": "text", "text": text}
+            if style_val:
+                item["annotations"] = [{"type": "speech_metadata", "style": style_val}]
+            url = INTERACTIONS_URL
+            body = {
+                "model": model,
+                "input": [{"type": "user_input", "content": [item]}],
+                "response_format": {"type": "audio"},
+                "generation_config": {"speech_config": [{"voice": voice}]},
+            }
+        else:
+            url = URL.format(model=model)
+            body = {"contents": [{"parts": [{"text": text}]}],
+                    "generationConfig": {"responseModalities": ["AUDIO"],
+                                         "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
         for attempt in range(3):
             _throttle()
             try:
-                r = requests.post(URL.format(model=model), headers={"x-goog-api-key": os.environ["GOOGLE_API_KEY"]}, json=body, timeout=120)
+                r = requests.post(url, headers={"x-goog-api-key": os.environ["GOOGLE_API_KEY"]}, json=body, timeout=120)
             except requests.RequestException as e:
                 last = f"{model}: {e}"
                 if attempt < 2:
@@ -105,12 +141,11 @@ def synth_line(text: str, voice: str = DEFAULT_VOICE, style: str | None = None) 
                 break
             if r.status_code == 200:
                 try:
-                    cands = r.json().get("candidates") or []
-                    parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+                    part = _extract_audio_part(r.json(), use_interactions)
                 except (ValueError, AttributeError, TypeError):
-                    parts = []
-                if parts and isinstance(parts[0], dict) and "inlineData" in parts[0]:
-                    return decode(parts[0]["inlineData"])
+                    part = None
+                if part:
+                    return decode(part)
                 last = f"{model}: no audio in reply"
                 break
             msg, delay = _error(r)

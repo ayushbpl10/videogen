@@ -103,3 +103,14 @@ def test_instagram_retries_processing_failed_error(tmp_path, monkeypatch):
         post.side_effect = [_resp({"id": "C1"}), fail, _resp({"id": "C2"}), fail, _resp({"id": "C3"}), fail]
         with pytest.raises(RuntimeError, match="ProcessingFailedError"):
             instagram.upload(video, Metadata("T", "D"), poll_interval=0)
+
+
+def test_youtube_delete_video(monkeypatch):
+    from unittest.mock import MagicMock
+    from videogen.uploaders import youtube
+
+    svc = MagicMock()
+    monkeypatch.setattr(youtube, "_service", lambda profile="": svc)
+    youtube.delete_video("VID123", profile="cartoon")
+    svc.videos.return_value.delete.assert_called_once_with(id="VID123")
+    svc.videos.return_value.delete.return_value.execute.assert_called_once()

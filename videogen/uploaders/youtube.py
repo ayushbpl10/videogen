@@ -209,6 +209,13 @@ def upload(video: Path, meta: Metadata, shorts: bool = True, thumbnail: str | No
     return vid
 
 
+def delete_video(video_id: str, profile: str = "") -> None:
+    """Permanently delete a YouTube video (requires youtube.force-ssl scope)."""
+    svc = _service(profile)
+    svc.videos().delete(id=video_id).execute()
+    log.info("youtube deleted: https://youtu.be/%s", video_id)
+
+
 def authorize() -> None:
     """One-time interactive OAuth to obtain a refresh token (prints it; nothing is stored)."""
     from google_auth_oauthlib.flow import InstalledAppFlow

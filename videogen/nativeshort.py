@@ -53,7 +53,7 @@ Rules:
 - Mythology stories stay faithful to the tradition and respectful to the deities, told like a loving grandparent would; never invent events or make the divine figures silly.
 - image_prompt: ONE vivid English sentence describing the cartoon illustration for that line (setting, named characters, simple action, bright light). Same character design every time. No text inside the image.
 Reply with JSON only: {{"music_mood": "<one of: {moods}>", "lines": [{{"text": "one sentence in {language}", "image_prompt": "cartoon illustration in English"}}]}}"""
-KIDS_TTS_STYLE = "Narrate in {language} in a cheerful, warm, playful storyteller voice for young children, at a natural, unhurried pace: "
+KIDS_TTS_STYLE = "cheerful, warm, playful storyteller voice for young children, at a natural, unhurried pace"
 
 
 def write_script(job, sources) -> tuple[list[Line], str]:
@@ -132,7 +132,7 @@ def _tts(language: str, texts: list[str], voice: str, out_dir: Path, kids: bool 
     gemini = gemini_tts.synthesize
     if kids:
         def gemini(t, v, o):
-            return gemini_tts.synthesize(t, os.getenv("CARTOON_GEMINI_VOICE", "Leda"), o, style=KIDS_TTS_STYLE.format(language="Hindi"))
+            return gemini_tts.synthesize(t, os.getenv("CARTOON_GEMINI_VOICE", "Leda"), o, style=KIDS_TTS_STYLE)
     providers = {"elevenlabs": (elevenlabs_tts.configured, elevenlabs_tts.synthesize),
                  "edge_tts": (edge_tts_provider.configured, edge_tts_provider.synthesize),
                  "gemini": (gemini_tts.configured, gemini)}
