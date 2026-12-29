@@ -41,6 +41,7 @@ $dashTrigger = New-ScheduledTaskTrigger -AtStartup
 $dashSettings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 5) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName "course-dashboard" -Action $dashAction -Trigger $dashTrigger -Settings $dashSettings -Principal $principal -Force | Out-Null
 Stop-ScheduledTask -TaskName "course-dashboard" -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*course dashboard*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-ScheduledTask -TaskName "course-dashboard"
 
 # 3. Daily 24-hour Auto-Publish task
@@ -54,6 +55,9 @@ Register-ScheduledTask -TaskName "course-auto-publish" -Action $pubAction -Trigg
 
 if ($RunNow) {
   Write-Host "==> Triggering 'course-auto-publish' now in the background" -ForegroundColor Cyan
+  Stop-ScheduledTask -TaskName "course-auto-publish" -ErrorAction SilentlyContinue
+  Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*course automate*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Remove-Item (Join-Path $InstallDir "data\courses\.auto_publish.lock") -Force -ErrorAction SilentlyContinue
   Start-ScheduledTask -TaskName "course-auto-publish"
 }
 

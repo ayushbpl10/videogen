@@ -335,6 +335,7 @@ def run_course_pipeline(
                         )
                     except Exception as exc:
                         blockers.append(f"render failed: {exc}")
+                        print(f"[{lec.id}] RENDER FAILED: {exc}", flush=True)
             elif not video_mp4.is_file():
                 if missing_render_tools:
                     blockers.append(f"MP4 pending (install {', '.join(missing_render_tools)} and run --render)")

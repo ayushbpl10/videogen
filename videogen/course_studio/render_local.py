@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 log = logging.getLogger("videogen.course_studio.render_local")
@@ -84,19 +85,25 @@ def rasterize_svg(svg_path: Path, png_path: Path, width: int, height: int, raste
     elif backend == "browser":
         browser = _find_browser()
         assert browser is not None
-        subprocess.run(
-            [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                "--no-sandbox",
-                f"--window-size={width},{height}",
-                f"--screenshot={png_path.resolve()}",
-                svg_path.resolve().as_uri(),
-            ],
-            check=True,
-            capture_output=True,
-        )
+        with tempfile.TemporaryDirectory(prefix="vg_svg_", ignore_cleanup_errors=True) as tmp_profile:
+            subprocess.run(
+                [
+                    browser,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--no-sandbox",
+                    "--no-first-run",
+                    "--disable-crash-reporter",
+                    "--disable-extensions",
+                    f"--user-data-dir={tmp_profile}",
+                    f"--window-size={width},{height}",
+                    f"--screenshot={png_path.resolve()}",
+                    svg_path.resolve().as_uri(),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
     else:
         raise ValueError(f"Unknown rasterizer: {backend}")
     return png_path
