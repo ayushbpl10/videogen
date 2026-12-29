@@ -234,7 +234,16 @@ while ($true) {
   if ($EnvFile) { $redeployParams["EnvFile"] = $EnvFile }
   if ($state.cycle -eq 1) { $redeployParams["EnableCartoonIg"] = $true }
 
-  $skipRefresh = $false
+  $needRefresh = $true
+  if (Test-Path $latestFeedbackPath) {
+    try {
+      $prevFb = Get-Content $latestFeedbackPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($null -ne $prevFb.issue_counts -and [int]$prevFb.issue_counts.metadata -eq 0 -and $prevFb.verification) {
+        $needRefresh = $false
+      }
+    } catch {}
+  }
+  $skipRefresh = -not $needRefresh
   if ($state.last_refresh_skip_until) {
     try {
       if ((Get-Date) -lt [datetime]$state.last_refresh_skip_until) { $skipRefresh = $true }
@@ -272,14 +281,22 @@ while ($true) {
       if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
     } | Tee-Object -FilePath $cycleLog
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
-      $sshOk = $false
-      $sshErr = "redeploy-ssh exited $LASTEXITCODE"
+      $wfCheck = Join-Path $remoteFbDir "workflow-latest.json"
+      if (-not (Test-Path $wfCheck)) {
+        $sshOk = $false
+        $sshErr = "redeploy-ssh exited $LASTEXITCODE"
+      }
     }
   } catch {
-    $sshOk = $false
-    $sshErr = $_.Exception.Message
-    Add-Content -Path $cycleLog -Value "[AUTO-CYCLE ERROR] $sshErr" -Encoding UTF8
-    Write-Host "[Cycle $($state.cycle)] SSH/workflow error: $sshErr" -ForegroundColor Yellow
+    $errTxt = $_.Exception.Message
+    if ($errTxt -match "Workflow completed with failures" -and (Test-Path (Join-Path $remoteFbDir "workflow-latest.json"))) {
+      Write-Host "[Cycle $($state.cycle)] Workflow reported verification/step failures (feedback pulled)." -ForegroundColor Yellow
+    } else {
+      $sshOk = $false
+      $sshErr = $errTxt
+      Add-Content -Path $cycleLog -Value "[AUTO-CYCLE ERROR] $sshErr" -Encoding UTF8
+      Write-Host "[Cycle $($state.cycle)] SSH/workflow error: $sshErr" -ForegroundColor Yellow
+    }
   } finally {
     $ErrorActionPreference = $prevEap
   }
