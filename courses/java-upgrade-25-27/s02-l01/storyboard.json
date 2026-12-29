@@ -1,0 +1,141 @@
+{
+  "lecture_id": "s02-l01",
+  "title": "Compact Source Files & Instance Main Methods (JEP 512)",
+  "subtitle": "Eliminate ceremonial Java boilerplate cleanly for scripts, demos, CLI tools, and rapid prototypes in JDK 25 LTS.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["512"],
+  "repo_path": "courses/java-upgrade-25-27/s02-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Zero-Ceremony Java in JDK 25 (JEP 512)",
+      "subtitle": "From 6 lines of boilerplate to 3 lines of readable, idiomatic code — finalized in LTS.",
+      "bullets": [
+        "Write compact source files without an explicit class wrapper",
+        "Use instance void main() and understand the exact launcher search order",
+        "Call java.lang.IO.println cleanly (and avoid preview-era myths)",
+        "Leverage implicit import module java.base for utilities & scripts",
+        "Know exact production rules and when to graduate to an explicit class"
+      ],
+      "narration": "Every Java 8, 17, or 21 developer has written public static void main String args dozens of times just to test a small idea or write a quick utility script. In JDK 25 LTS, JEP 512 finalizes compact source files and instance main methods. In the next few minutes, we will compare old versus new side by side, unpack the exact final rules for java.lang.IO and launcher resolution, test a real compiler pitfall, and clarify when you should and should not use compact source files in real engineering teams."
+    },
+    {
+      "id": "mental-model",
+      "kind": "diagram",
+      "title": "What the Compiler & Launcher Actually Do",
+      "diagram_steps": [
+        "Top-level fields & methods in .java",
+        "Compiler generates implicit class",
+        "Implicitly adds import module java.base",
+        "Launcher picks main() by 4-step order"
+      ],
+      "bullets": [
+        "Implicit class lives in the unnamed package & unnamed module",
+        "Requires a non-private no-arg constructor (synthesized automatically)",
+        "Explicit classes remain completely unchanged and 100% backwards compatible"
+      ],
+      "callout": "Compact source files are NOT a separate scripting language — they compile to normal JVM bytecode.",
+      "narration": "First, build the right mental model. JEP 512 does not invent a separate scripting mode. When javac encounters top-level fields or methods without an enclosing class declaration, it synthesizes an implicit class in the unnamed package and unnamed module, automatically adds an implicit import for module java.base, and expects a main method. When you run that file, the JVM launcher searches for main in a strict four-step order, starting with traditional static main String args for complete backwards compatibility."
+    },
+    {
+      "id": "diff-legacy-vs-jep512",
+      "kind": "code_diff",
+      "title": "Side-by-Side: Java 8/17/21 vs JDK 25 (JEP 512)",
+      "label_left": "LegacyHello.java (Java 8 / 17 / 21)",
+      "label_right": "CompactHello.java (JDK 25 LTS)",
+      "code_left": "import java.util.List;\n\npublic class LegacyHello {\n    public static void main(String[] args) {\n        List<String> versions = List.of(\n            \"Java 8\", \"Java 17\", \"Java 21\");\n        System.out.println(\n            \"Upgrading from: \" +\n            String.join(\" -> \", versions));\n    }\n}",
+      "code_right": "void main() {\n    var versions = List.of(\n        \"Java 8\", \"Java 17\", \"Java 21\",\n        \"Java 25 LTS\");\n    IO.println(\n        \"Upgrading path: \" +\n        String.join(\" -> \", versions));\n}",
+      "highlight_lines": [1, 5],
+      "callout": "Notice: no import java.util.List, no public class, no static, no String[] args, and IO.println replaces System.out.println.",
+      "narration": "Look at the side-by-side diff. On the left is the familiar Java 8 through 21 version: an explicit import for java.util.List, a public class wrapper, public static void main String args, and System.out.println. On the right is the exact JDK 25 compact source file. Because java.base is implicitly imported, List works immediately. Because void main is an instance method, static and String args disappear. And IO.println replaces System.out.println."
+    },
+    {
+      "id": "io-and-rules",
+      "kind": "code_walkthrough",
+      "title": "Key Final Rule: java.lang.IO (Not Preview Myths!)",
+      "subtitle": "CompactWithHelper.java — instance state, helper methods, optional args",
+      "code": "String label = \"Migration Check\";\n\nString formatReport(List<String> items) {\n    return label + \": \" + String.join(\", \", items);\n}\n\nvoid main(String[] args) {\n    var targets = args.length > 0\n        ? List.of(args)\n        : List.of(\"JDK 25 LTS\", \"JDK 27\");\n    IO.println(formatReport(targets));\n}",
+      "highlight_lines": [1, 3, 7, 11],
+      "callout": "Final JDK 25 change: IO lives in java.lang (backed by System.out/in), and its static methods are NOT implicitly static-imported.",
+      "narration": "Here is an important detail where older preview tutorials are now outdated. In the finalized JEP 512 specification in JDK 25, the IO helper class lives in java.lang, not java.io, and it delegates to System.out and System.in instead of Console so it behaves reliably inside IDE terminals and pipes. Its static methods are NOT implicitly static-imported, so you write IO.println explicitly unless you add import static java.lang.IO star. Also notice how top-level fields like label and helper methods like formatReport behave as clean instance members."
+    },
+    {
+      "id": "launcher-order",
+      "kind": "comparison",
+      "title": "Exact Launcher main() Resolution Order",
+      "columns": ["Priority", "Signature", "Notes"],
+      "rows": [
+        ["1st", "static void main(String[] args)", "Any non-private visibility; keeps legacy apps safe"],
+        ["2nd", "static void main()", "Useful when CLI arguments are unused"],
+        ["3rd", "void main(String[] args)", "Instance method; class needs non-private no-arg ctor"],
+        ["4th", "void main()", "Cleanest entry point for scripts & prototypes"]
+      ],
+      "callout": "All four work on BOTH compact source files and regular explicit classes in JDK 25.",
+      "narration": "When launching any class on JDK 25, the JVM checks four candidates in order. First, non-private static void main with String array arguments. Second, static void main with no arguments. Third, instance void main with String array arguments. And fourth, instance void main with no arguments. For instance main methods, the class just needs a non-private no-arg constructor, which the compiler generates automatically when none is declared."
+    },
+    {
+      "id": "terminal-run",
+      "kind": "terminal",
+      "title": "Verified Execution on JDK 25",
+      "command": "java CompactHello.java && java CompactWithHelper.java \"JDK 25\" \"JDK 27\"",
+      "output": "Upgrading path: Java 8 -> Java 17 -> Java 21 -> Java 25 LTS\nMigration Check: JDK 25, JDK 27",
+      "exit_code": 0,
+      "callout": "Single-file source launcher runs directly with zero manual javac step. Use bash run.sh inside eclipse-temurin:25-jdk to reproduce.",
+      "narration": "Running both compact source files directly with the single-file source launcher works cleanly with zero javac step. CompactHello prints our upgrade path, and CompactWithHelper picks up the passed arguments and formats them through our instance helper method. Note that in the companion repo we also provide run.sh using the pinned eclipse-temurin 25 JDK Docker image so your output matches line for line."
+    },
+    {
+      "id": "pitfall-package",
+      "kind": "terminal",
+      "title": "Common Pitfall: package Declaration Fails",
+      "command": "java PitfallNoPackage.java",
+      "output": "PitfallNoPackage.java:4: error: compact source file should not have package declaration\npackage com.example.demo;\n^\n1 error",
+      "exit_code": 1,
+      "callout": "Fix: Compact source files belong strictly to the unnamed package. Add an explicit class declaration when graduating to production code.",
+      "narration": "Here is the most common mistake developers hit when trying JEP 512 inside an existing Maven or Gradle repository. Adding a package declaration to a compact source file fails to compile immediately. Why? Because an implicitly declared class has no explicit name, lives in the unnamed package, and cannot be imported or instantiated by other classes. The moment code needs a package, unit tests referencing the class name, or reuse across modules, simply wrap it in an explicit class."
+    },
+    {
+      "id": "when-to-use",
+      "kind": "comparison",
+      "title": "When to Use vs Avoid in Production Teams",
+      "columns": ["Use Compact Source Files", "Use Explicit Classes"],
+      "rows": [
+        ["One-off ops & migration CLI scripts", "Named packages & shared library code"],
+        ["Quick API prototypes & bug repros", "Spring Boot / framework-managed beans"],
+        ["Onboarding docs, workshops & demos", "Code referenced by unit tests or other types"],
+        ["Single-file tools replacing shell scripts", "Multi-module Maven/Gradle applications"]
+      ],
+      "callout": "Practical rule: start quick scripts compact, graduate to an explicit class the moment a second file needs to import it.",
+      "narration": "So where does JEP 512 actually shine for experienced teams? Use compact source files for quick operations scripts, migration helpers, minimal bug reproductions, and internal tooling that would otherwise be fragile bash scripts. Stick with explicit classes for named packages, shared libraries, framework components, and anything imported by tests or other modules. Think of compact source files as a clean on-ramp, not a replacement for package design."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References & Companion Files",
+      "references": [
+        {"label": "JEP 512: Compact Source Files and Instance Main Methods (Final, JDK 25)", "url": "https://openjdk.org/jeps/512"},
+        {"label": "JEP 511: Module Import Declarations (Explicit classes companion)", "url": "https://openjdk.org/jeps/511"},
+        {"label": "JDK 25 Release Notes & Project Page", "url": "https://openjdk.org/projects/jdk/25/"},
+        {"label": "java.lang.IO API Specification (JDK 25)", "url": "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IO.html"}
+      ],
+      "callout": "Every claim in this lecture maps to the finalized JDK 25 specification — zero preview flags required.",
+      "narration": "For your own engineering design docs, here are the official primary sources: JEP 512 for compact source files and instance main methods, JEP 511 if you want explicit module imports inside regular classes, the JDK 25 project page, and the java.lang.IO Javadoc. All four companion Java files and the reproducible Docker runner script live under courses/java-upgrade-25-27/s02-l01/code."
+    },
+    {
+      "id": "quiz",
+      "kind": "quiz",
+      "title": "Quick Check Before We Move to JEP 511",
+      "subtitle": "In final JDK 25 (JEP 512), where does IO live and how do you call println without extra imports?",
+      "options": [
+        "java.io.IO — call println(...) directly",
+        "java.lang.IO — call IO.println(...)",
+        "java.util.IO — call IO.println(...)",
+        "java.lang.Console — call Console.println(...)"
+      ],
+      "answer_index": 1,
+      "explanation": "Answer: B — java.lang.IO is visible automatically and its static methods are NOT implicitly static-imported. Next up: JEP 511 Module Import Declarations!",
+      "narration": "Pause for five seconds and answer this quick check. In finalized JDK 25, where does the IO helper class live and how do you call println in a compact source file without extra imports? The answer is B: java.lang.IO, invoked as IO.println. You can download three more scenario questions inside the lecture quiz pack. Next lecture, we tackle JEP 511 module import declarations and how to cleanly resolve name collisions like java.util.Date versus java.sql.Date."
+    }
+  ]
+}

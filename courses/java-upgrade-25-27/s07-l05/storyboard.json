@@ -1,0 +1,79 @@
+{
+  "lecture_id": "s07-l05",
+  "title": "Capstone Part 3: AOT Cache, JFR Profile & JDK 27 Benchmark Wrap-Up",
+  "subtitle": "Generate `app.aot`, capture redacted JFR recordings, and compare JDK 21 vs 25 LTS vs 27 defaults.",
+  "jdk": "27",
+  "feature_stage": "stable",
+  "jeps": [
+    "514",
+    "516",
+    "523",
+    "534",
+    "536"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s07-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Capstone Part 3: Measure & Ship!",
+      "subtitle": "Prove every upgrade improvement with repeatable benchmarks and redacted JFR profiles.",
+      "bullets": [
+        "Train `-XX:AOTCacheOutput=app.aot` in CI and measure cold startup drop",
+        "Compare heap/RSS on JDK 25 (`-XX:+UseCompactObjectHeaders`) vs JDK 27 (default ON)",
+        "Verify G1 GC behavior in small containers (JDK 27 JEP 523)",
+        "Capture production `.jfr` safely with JEP 536 in-process data redaction"
+      ],
+      "narration": "Congratulations — you now have the full upgrade playbook from Java 8, 17, and 21 through JDK 25 LTS, JDK 26, and JDK 27. Benchmark startup with AOT caching, measure memory with compact object headers, verify G1 GC in containers, and capture clean redacted JFR profiles before rolling out to production."
+    },
+    {
+      "id": "closing",
+      "kind": "comparison",
+      "title": "Your Complete Java 25–27 Upgrade Cheat Sheet",
+      "columns": [
+        "Target",
+        "Key Action",
+        "Primary JEPs"
+      ],
+      "rows": [
+        [
+          "Deploy Today (LTS)",
+          "Upgrade runtime to Temurin JDK 25 LTS",
+          "506, 510, 511, 512, 513, 514, 515, 518, 519, 520, 521"
+        ],
+        [
+          "Adopt in JDK 26",
+          "HTTP/3 client, GC-agnostic AOT, final audit",
+          "500, 504, 516, 517, 522"
+        ],
+        [
+          "Test on JDK 27",
+          "Default G1, compact headers, PQC TLS, JFR redaction",
+          "523, 527, 534, 536"
+        ],
+        [
+          "Watch Previews",
+          "LazyConstants, Primitive Patterns, Scopes, PEM, Vector",
+          "531, 532, 533, 537, 538"
+        ]
+      ],
+      "callout": "Thank you for completing Course 1! Course 2 (Modern Java 25–27 From Scratch) builds on this exact foundation.",
+      "narration": "Keep this cheat sheet beside your next sprint plan. Thanks for completing the upgrade course — see you in Course 2 for a ground-up deep dive into modern Java from scratch!"
+    },
+    {
+      "id": "course-wrap-quiz",
+      "kind": "quiz",
+      "title": "Final Course 1 Check: Putting It All Together",
+      "subtitle": "Which JDK 27 JEP automatically masks secret-like env vars & `-D` properties inside `.jfr` files?",
+      "options": [
+        "JEP 523 (G1 Default)",
+        "JEP 527 (PQC TLS)",
+        "JEP 534 (Compact Headers)",
+        "JEP 536 (JFR In-Process Data Redaction)"
+      ],
+      "answer_index": 3,
+      "explanation": "Answer: D — JEP 536 scrubs secrets in-process before writing them to disk!",
+      "narration": "Final check: which JDK 27 JEP scrubs sensitive keys in-process inside JFR recordings? Answer D, JEP 536. Congratulations on finishing Course 1 — ready for Course 2 whenever you want to master Java 25 to 27 from the ground up!"
+    }
+  ]
+}

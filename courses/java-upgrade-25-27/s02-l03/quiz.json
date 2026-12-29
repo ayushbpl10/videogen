@@ -1,0 +1,38 @@
+{
+  "lecture_id": "s02-l03",
+  "domain": "s02",
+  "questions": [
+    {
+      "question": "Which operation IS allowed inside a constructor prologue (before super(...)) under JEP 513?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Calling an instance method `this.validate(x)`", "explanation": "Forbidden: instance methods may observe an uninitialized superclass."},
+        {"text": "Validating parameters, throwing IllegalArgumentException, or calling static helpers", "explanation": "Correct! Fail-fast validation before super() is the primary motivation for JEP 513."},
+        {"text": "Reading `super.field`", "explanation": "Forbidden: superclass is not initialized yet."},
+        {"text": "Returning a value with `return x;`", "explanation": "Value-returning return statements are never allowed in constructors."}
+      ],
+      "correct": "2",
+      "explanation": "Prologues can validate arguments, compute locals, call static methods, throw exceptions, and assign uninitialized fields of the current class."
+    },
+    {
+      "question": "In what order do constructor prologues and epilogues run in an inheritance hierarchy?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Prologues bottom-up; epilogues top-down", "explanation": "Reversed!"},
+        {"text": "Prologues top-down (subclass -> superclass); epilogues bottom-up (superclass -> subclass)", "explanation": "Correct! Subclass validates before calling super(), then superclass body completes before subclass epilogue."}
+      ],
+      "correct": "2",
+      "explanation": "This guarantees invalid subclass inputs fail fast before expensive superclass construction runs."
+    },
+    {
+      "question": "Can a constructor prologue assign to a field declared in the SAME class that ALREADY has an initializer (e.g., `int x = 5;`)?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Yes, it simply overwrites 5", "explanation": "Forbidden: assigning initialized fields in the prologue is disallowed."},
+        {"text": "No — only fields of the current class WITHOUT explicit initializers may be assigned in the prologue", "explanation": "Correct! This prevents double-initialization bugs."}
+      ],
+      "correct": "2",
+      "explanation": "JEP 513 permits early initialization strictly for uninitialized fields declared in the current class."
+    }
+  ]
+}

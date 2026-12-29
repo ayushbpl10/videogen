@@ -1,0 +1,75 @@
+{
+  "lecture_id": "s05-l04",
+  "title": "AOT Cache, CLI Ergonomics & Method Profiling (JEPs 514, 515, 516)",
+  "subtitle": "Slash microservice startup and warmup latency with one training run and `-XX:AOTCacheOutput`.",
+  "jdk": "26",
+  "feature_stage": "stable",
+  "jeps": [
+    "514",
+    "515",
+    "516"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s05-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Project Leyden AOT Caching (JEPs 514–516)",
+      "subtitle": "One-command training captures loaded classes, object graphs, AND JIT method profiles across runs.",
+      "bullets": [
+        "JEP 514 (JDK 25): simplified single-step `-XX:AOTCacheOutput=app.aot`",
+        "JEP 515 (JDK 25): persists method profiling data for instant JIT warmup",
+        "JEP 516 (JDK 26): GC-agnostic AOT object caching (no longer locked to G1!)"
+      ],
+      "narration": "Project Leyden brings fast serverless and Kubernetes startup directly into standard HotSpot. On JDK 25, JEP 514 collapses training into a single flag, and JEP 515 carries method profiles forward so your app warms up immediately. On JDK 26, JEP 516 removes the G1 restriction on AOT object caching."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "One-Step Training & Accelerated Startup",
+      "command": "java -XX:AOTCacheOutput=app.aot -jar app.jar --train && java -XX:AOTCache=app.aot -jar app.jar",
+      "output": "Training complete -> app.aot written\nStartup using AOT cache ready.",
+      "exit_code": 0,
+      "callout": "Ideal for container image builds: train during CI, mount `app.aot` in production.",
+      "narration": "Run the training command once in CI against your packaged JAR and ship app.aot right beside it in the container image."
+    },
+    {
+      "id": "aot-pipeline",
+      "kind": "diagram",
+      "title": "CI/CD Workflow for Project Leyden AOT Cache",
+      "diagram_steps": [
+        "1. Package\napp.jar in CI",
+        "2. Train run\n-XX:AOTCacheOutput",
+        "3. Verify\nhealth endpoint",
+        "4. Ship image\njar + app.aot"
+      ],
+      "bullets": [
+        "Training run must use the EXACT same JDK build, flags, and classpath as production",
+        "JDK 26 JEP 516 allows pairing AOT object caches with ZGC/Shenandoah, not only G1"
+      ],
+      "callout": "Treat `app.aot` as a build artifact derived from `app.jar` — never copy across JDK versions.",
+      "narration": "Think of the AOT cache like a pre-warmed snapshot of your app's class metadata, object graphs, and hot JIT profiles. Generate it right inside your Docker build stage alongside app.jar, and remember that JDK 26 JEP 516 frees you to combine AOT caching with any garbage collector."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 514: AOT Command-Line Ergonomics (JDK 25)",
+          "url": "https://openjdk.org/jeps/514"
+        },
+        {
+          "label": "JEP 515: AOT Method Profiling (JDK 25)",
+          "url": "https://openjdk.org/jeps/515"
+        },
+        {
+          "label": "JEP 516: Ahead-of-Time Object Caching with Any GC (JDK 26)",
+          "url": "https://openjdk.org/jeps/516"
+        }
+      ],
+      "callout": "Next up: JFR CPU-time profiling, cooperative sampling, and method tracing.",
+      "narration": "Next lecture upgrades your production observability toolkit with three major JFR enhancements in JDK 25."
+    }
+  ]
+}

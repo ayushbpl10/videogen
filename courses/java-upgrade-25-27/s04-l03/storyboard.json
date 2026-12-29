@@ -1,0 +1,91 @@
+{
+  "lecture_id": "s04-l03",
+  "title": "Scoped Values (JEP 506, Final): Replacing ThreadLocal Safely",
+  "subtitle": "Share immutable request context across virtual threads with bounded lifetimes and zero memory leaks.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "506"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s04-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Scoped Values (JEP 506 — FINAL in JDK 25)",
+      "subtitle": "Immutable, bounded-lifetime, leak-proof context sharing designed for millions of virtual threads.",
+      "bullets": [
+        "Replaces `ThreadLocal` for request IDs, tenant IDs, auth principals, and trace spans",
+        "Binding automatically clears when `run(...)` or `call(...)` returns",
+        "Final JDK 25 breaking change: `orElse(null)` now throws `NullPointerException`!"
+      ],
+      "narration": "ThreadLocal was built for small pools of long-lived threads: unconstrained mutability, forgotten remove calls leaking memory, and expensive inheritance copying. JEP 506 finalizes ScopedValue in JDK 25 LTS as the clean, immutable, bounded-lifetime replacement."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Final JDK 25 ScopedValue API",
+      "subtitle": "ScopedValuesDemo.java — verified against JEP 506 final spec",
+      "code": "private static final ScopedValue<String> TENANT_ID = ScopedValue.newInstance();\n\nstatic void handleRequest() {\n    String tenant = TENANT_ID.orElse(\"anonymous\");\n    System.out.println(\"Tenant: \" + tenant);\n}\n\npublic static void main(String[] args) {\n    ScopedValue.where(TENANT_ID, \"org-acme\")\n        .run(ScopedValuesDemo::handleRequest);\n    // Outside scope: TENANT_ID.orElse(null) throws NPE in JDK 25!\n    System.out.println(\"Bound? \" + TENANT_ID.isBound());\n}",
+      "highlight_lines": [
+        1,
+        9,
+        10
+      ],
+      "callout": "Watch out when migrating from preview: check `isBound()` instead of calling `orElse(null)`!",
+      "narration": "Notice the final JDK 25 API detail: passing null to orElse now throws NullPointerException. Always pass a non-null fallback or guard with isBound."
+    },
+    {
+      "id": "sv-vs-tl",
+      "kind": "comparison",
+      "title": "ThreadLocal vs ScopedValue (JEP 506 Final)",
+      "columns": [
+        "Capability",
+        "ThreadLocal",
+        "ScopedValue (JDK 25 LTS)"
+      ],
+      "rows": [
+        [
+          "Mutability",
+          "Mutable (`set()` anytime)",
+          "Immutable inside dynamic scope"
+        ],
+        [
+          "Cleanup",
+          "Manual `remove()` (easy leak!)",
+          "Automatic on block exit"
+        ],
+        [
+          "Virtual thread cost",
+          "Per-thread map entry + inheritance copy",
+          "Shared read-only across children"
+        ],
+        [
+          "`orElse(null)`",
+          "Returns null",
+          "Throws `NullPointerException`!"
+        ],
+        [
+          "Rebinding",
+          "Overwrites value globally",
+          "Nested `where()` shadows safely"
+        ]
+      ],
+      "callout": "Use `ScopedValue.where(K1, v1).where(K2, v2).call(...)` to bind multiple context values atomically.",
+      "narration": "ScopedValue makes illegal states unrepresentable: child threads cannot mutate parent request context, forgotten cleanup calls cannot leak across pooled threads, and nested where bindings restore the outer value automatically when the inner block finishes."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 506: Scoped Values (Final, JDK 25)",
+          "url": "https://openjdk.org/jeps/506"
+        }
+      ],
+      "callout": "Next up: Structured Concurrency (`JEP 505` / `JEP 533`, PREVIEW).",
+      "narration": "ScopedValue pairs automatically with Structured Concurrency, which we explore next."
+    }
+  ]
+}

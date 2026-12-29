@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s03-l03",
+  "domain": "s03",
+  "questions": [
+    {
+      "question": "Does `1000 instanceof byte b` match under JEP 507 / 532?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "No — 1000 exceeds byte range so conversion is not exact",
+          "explanation": "Primitive patterns enforce exact lossless conversion."
+        },
+        {
+          "text": "Yes — truncates silently to -24",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Primitive patterns enforce exact lossless conversion."
+    }
+  ]
+}

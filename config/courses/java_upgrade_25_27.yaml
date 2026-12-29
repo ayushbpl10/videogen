@@ -1,0 +1,563 @@
+course:
+  id: java-upgrade-25-27
+  title: "Modern Java 25 (LTS) to 27: Upgrade Guide for Java 8, 17 & 21 Developers"
+  subtitle: "Master every major language, concurrency, JVM, security & JEP delta from Java 8 through JDK 27 with verified code and real benchmarks."
+  description: |
+    Upgrade your Java skills and production codebases directly from Java 8, 17, or 21 to Java 25 (LTS), Java 26, and Java 27 — without wasting hours on beginner syntax you already know.
+
+    Every lecture uses side-by-side Before/After diffs, verified compiled outputs on real JDK releases, official OpenJDK JEP references, and downloadable runnable code.
+  language: en
+  audience: intermediate
+  jdk_baseline: "25"
+  jdk_latest: "27"
+  ai_assisted: true
+  ai_disclosure: "This course contains the use of artificial intelligence"
+  repo_url: "https://github.com/OWNER/java-upgrade-25-27"
+  voice:
+    mode: tts_with_human_override  # drop narration.wav into a lecture dir to override TTS
+    draft_provider: kokoro
+    production_provider: gemini_tts
+    fallback_provider: elevenlabs
+  requirements:
+    - "Working familiarity with Java 8, 17, or 21 (classes, generics, collections, basic threads)"
+    - "64-bit OS capable of running Temurin JDK 25 / 27 or Docker"
+  learning_objectives:
+    - "Adopt Java 25 (LTS) language features including JEP 511, 512, 513 and Stream Gatherers"
+    - "Design cleaner APIs using Records, Sealed Hierarchies, Pattern Matching, and Data-Oriented Programming"
+    - "Replace legacy ThreadLocal and thread-pool patterns with Virtual Threads, Scoped Values (JEP 506), and Structured Concurrency"
+    - "Tune startup, memory, and observability with Compact Object Headers, G1 defaults, Generational Shenandoah, AOT Caches, and JFR"
+    - "Apply modern security and networking APIs including KDF (JEP 510), PEM (Preview), HTTP/3 (JEP 517), and Post-Quantum TLS 1.3 (JEP 527)"
+    - "Execute a real-world migration from legacy Java 8/17 code to Java 25 LTS and benchmark on JDK 27"
+  targets:
+    - udemy_bundle
+    - youtube
+    - teachable
+    - gumroad
+    - vimeo
+    - thinkific
+    - moodle
+
+sections:
+  - id: s00
+    title: "Upgrade Roadmap & Multi-JDK Setup"
+    lectures:
+      - id: s00-l01
+        slug: java-release-cadence-and-lts
+        title: "Java 8 to 27 Release Cadence, LTS & Upgrade Strategy"
+        jdk: "25"
+        feature_stage: stable
+        jeps: []
+        preview_free: true
+        duration_target_sec: 480
+        summary: "Understand the 6-month release train, why JDK 25 is the production LTS baseline, and what JDK 26 and 27 add."
+        references:
+          - label: "JDK 25 Release Overview"
+            url: "https://openjdk.org/projects/jdk/25/"
+          - label: "JDK 27 Release Overview"
+            url: "https://openjdk.org/projects/jdk/27/"
+      - id: s00-l02
+        slug: multi-jdk-setup-sdkman-docker
+        title: "Installing JDK 21, 25 (LTS) & 27 Side-by-Side (SDKMAN & Docker)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: []
+        preview_free: true
+        duration_target_sec: 540
+        summary: "Configure reproducible JDK 21/25/27 environments locally and inside Docker containers."
+        references:
+          - label: "Eclipse Temurin Releases"
+            url: "https://adoptium.net/"
+      - id: s00-l03
+        slug: maven-gradle-toolchains-preview
+        title: "Maven & Gradle Toolchains plus --enable-preview Safely"
+        jdk: "25"
+        feature_stage: stable
+        jeps: []
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Isolate preview and incubator flags per module so production builds stay clean."
+      - id: s00-l04
+        slug: companion-repo-and-benchmark-lab
+        title: "Companion Repository Tour & Upgrade Lab Workflow"
+        jdk: "25"
+        feature_stage: stable
+        jeps: []
+        preview_free: false
+        duration_target_sec: 420
+        summary: "Run before/after comparison tests across JDK 21, 25, and 27 in one command."
+
+  - id: s01
+    title: "Catch-Up Express: Java 8 to 17 & 21 Essentials"
+    lectures:
+      - id: s01-l01
+        slug: var-text-blocks-switch-expressions
+        title: "Local var, Text Blocks & Switch Expressions (Before vs After)"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["286", "361", "378"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Fast refresher for Java 8 developers adopting concise, safe syntax."
+      - id: s01-l02
+        slug: records-and-compact-constructors
+        title: "Records & Compact Constructors: Replacing POJO Boilerplate"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["395"]
+        preview_free: true
+        duration_target_sec: 660
+        summary: "Model immutable data cleanly with validation, serialization caveats, and DTO patterns."
+      - id: s01-l03
+        slug: sealed-classes-and-interfaces
+        title: "Sealed Classes & Interfaces for Domain Modeling"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["409"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Encode closed domain hierarchies that the compiler verifies exhaustively."
+      - id: s01-l04
+        slug: sequenced-collections-and-helpers
+        title: "Sequenced Collections & Collection Factory Upgrades"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["431"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Eliminate fragile index-0 and size-1 code with SequencedCollection, SequencedSet, and SequencedMap."
+      - id: s01-l05
+        slug: pattern-matching-instanceof-switch
+        title: "Pattern Matching for instanceof and switch (Java 17/21 Baseline)"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["394", "441"]
+        preview_free: false
+        duration_target_sec: 660
+        summary: "Replace nested casts and brittle default branches with type-safe patterns."
+      - id: s01-l06
+        slug: http-client-and-modern-apis
+        title: "Modern java.net.http.HttpClient & Key Standard Library Additions"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["321"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Move off HttpURLConnection to async, HTTP/2-capable HttpClient."
+
+  - id: s02
+    title: "Java 25 (LTS) Language & Ergonomics"
+    lectures:
+      - id: s02-l01
+        slug: compact-source-files-jep-512
+        title: "Compact Source Files & Instance Main Methods (JEP 512)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["512"]
+        preview_free: true
+        duration_target_sec: 600
+        summary: "Write crisp utility scripts, demos, and prototypes without ceremonial boilerplate."
+        references:
+          - label: "JEP 512 Specification"
+            url: "https://openjdk.org/jeps/512"
+      - id: s02-l02
+        slug: module-import-declarations-jep-511
+        title: "Module Import Declarations (JEP 511) & Ambiguity Resolution"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["511"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Use import module java.base cleanly and handle colliding names like java.util.Date vs java.sql.Date."
+        references:
+          - label: "JEP 511 Specification"
+            url: "https://openjdk.org/jeps/511"
+      - id: s02-l03
+        slug: flexible-constructor-bodies-jep-513
+        title: "Flexible Constructor Bodies (JEP 513): Validation Before super()"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["513"]
+        preview_free: true
+        duration_target_sec: 660
+        summary: "Validate and normalize arguments before invoking super() or this(), replacing static helper hacks."
+        references:
+          - label: "JEP 513 Specification"
+            url: "https://openjdk.org/jeps/513"
+      - id: s02-l04
+        slug: stream-gatherers-deep-dive
+        title: "Stream Gatherers: Custom Intermediate Stream Operations"
+        jdk: "24"
+        feature_stage: stable
+        jeps: ["485"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Use windowFixed, windowSliding, fold, scan, and custom Gatherers to solve pipelines Streams previously could not."
+        references:
+          - label: "JEP 485 Specification"
+            url: "https://openjdk.org/jeps/485"
+      - id: s02-l05
+        slug: markdown-javadoc-and-source-launcher
+        title: "Markdown Javadoc & Multi-File Source Launchers"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["458", "467"]
+        preview_free: false
+        duration_target_sec: 480
+        summary: "Write maintainable API docs in Markdown and run multi-file scripts without manual javac steps."
+      - id: s02-l06
+        slug: section-2-refactoring-lab
+        title: "Refactoring Lab: Java 8 Utility Service to Java 25 (LTS)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["511", "512", "513"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Live before/after diff combining JEPs 511, 512, 513, Records, and Stream Gatherers."
+
+  - id: s03
+    title: "Data-Oriented Programming & Advanced Pattern Matching"
+    lectures:
+      - id: s03-l01
+        slug: record-patterns-deconstruction
+        title: "Record Patterns & Nested Deconstruction"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["440"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Destructure nested records safely inside instanceof and switch expressions."
+      - id: s03-l02
+        slug: guarded-patterns-and-unnamed-variables
+        title: "Guarded Patterns (when) & Unnamed Variables (_)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["456", "441"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Express exact matching rules and silence unused bindings cleanly."
+      - id: s03-l03
+        slug: primitive-types-in-patterns-preview
+        title: "Primitive Types in Patterns, instanceof & switch (JEP 507 / 532 Preview)"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["507", "532"]
+        preview_free: false
+        duration_target_sec: 660
+        summary: "Safely match primitive conversions with zero silent truncation using --enable-preview."
+        references:
+          - label: "JEP 507 (JDK 25)"
+            url: "https://openjdk.org/jeps/507"
+          - label: "JEP 532 (JDK 27)"
+            url: "https://openjdk.org/jeps/532"
+      - id: s03-l04
+        slug: dop-replacing-visitor-pattern
+        title: "Data-Oriented Programming: Replacing Visitor & Heavy Inheritance"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["409", "440", "441"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Model ASTs, commands, and billing rules with immutable records, sealed types, and exhaustive switches."
+      - id: s03-l05
+        slug: exhaustiveness-and-evolution-safety
+        title: "Exhaustiveness Guarantees & API Evolution Pitfalls"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["409", "441"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "When to omit default branches so new subtypes fail fast at compile time."
+
+  - id: s04
+    title: "Modern Concurrency: Project Loom in Production"
+    lectures:
+      - id: s04-l01
+        slug: virtual-threads-architecture
+        title: "Virtual Threads Mental Model: Platform vs Virtual Threads"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["444", "491"]
+        preview_free: true
+        duration_target_sec: 720
+        summary: "How M:N scheduling works on carrier threads and why JDK 24+ fixed synchronized pinning."
+        references:
+          - label: "JEP 444 (Virtual Threads)"
+            url: "https://openjdk.org/jeps/444"
+          - label: "JEP 491 (Synchronize Virtual Threads without Pinning)"
+            url: "https://openjdk.org/jeps/491"
+      - id: s04-l02
+        slug: virtual-threads-antipatterns
+        title: "Virtual Thread Anti-Patterns: Pooling, CPU-Bound Work & Leaks"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["444"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Never pool virtual threads; bound concurrency with Semaphores instead."
+      - id: s04-l03
+        slug: scoped-values-jep-506
+        title: "Scoped Values (JEP 506, Final): Replacing ThreadLocal Safely"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["506"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Share immutable request context across millions of virtual threads with zero memory leaks."
+        references:
+          - label: "JEP 506 Specification"
+            url: "https://openjdk.org/jeps/506"
+      - id: s04-l04
+        slug: structured-concurrency-preview
+        title: "Structured Concurrency (JEP 505 / 533 Preview): Scopes & Cancellation"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["505", "533"]
+        preview_free: false
+        duration_target_sec: 780
+        summary: "Treat forked subtasks as one unit of work with reliable error handling and cancellation."
+        references:
+          - label: "JEP 505 (JDK 25)"
+            url: "https://openjdk.org/jeps/505"
+          - label: "JEP 533 (JDK 27)"
+            url: "https://openjdk.org/jeps/533"
+      - id: s04-l05
+        slug: structured-concurrency-migration-from-cf
+        title: "Migrating CompletableFuture Fan-Out to Virtual Threads & Scopes"
+        jdk: "25"
+        feature_stage: preview
+        jeps: ["505", "506"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Side-by-side readability, stack-trace debuggability, and throughput comparison."
+        references:
+          - label: "JEP 505 (JDK 25)"
+            url: "https://openjdk.org/jeps/505"
+          - label: "JEP 533 (JDK 27)"
+            url: "https://openjdk.org/jeps/533"
+          - label: "JEP 506 (JDK 25)"
+            url: "https://openjdk.org/jeps/506"
+      - id: s04-l06
+        slug: debugging-profiling-loom-with-jfr
+        title: "Debugging & Observing Virtual Threads Under Load"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["444", "491"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Inspect thread dumps, detect remaining pinning hotspots, and verify backpressure."
+
+  - id: s05
+    title: "JVM Performance, Memory, AOT & Observability (JDK 25–27)"
+    lectures:
+      - id: s05-l01
+        slug: compact-object-headers-jep-519-534
+        title: "Compact Object Headers (JEP 519 to JDK 27 Default JEP 534)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["519", "534"]
+        preview_free: false
+        duration_target_sec: 660
+        summary: "Shrink object headers to save heap memory and boost CPU cache locality."
+        references:
+          - label: "JEP 519 (JDK 25)"
+            url: "https://openjdk.org/jeps/519"
+          - label: "JEP 534 (JDK 27)"
+            url: "https://openjdk.org/jeps/534"
+      - id: s05-l02
+        slug: g1-default-everywhere-and-throughput
+        title: "G1 GC Everywhere (JDK 27 JEP 523) & Reduced Synchronization (JEP 522)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["522", "523"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Understand container/small-heap GC changes and when Serial GC is no longer selected."
+        references:
+          - label: "JEP 522 (JDK 26)"
+            url: "https://openjdk.org/jeps/522"
+          - label: "JEP 523 (JDK 27)"
+            url: "https://openjdk.org/jeps/523"
+      - id: s05-l03
+        slug: generational-shenandoah-jep-521
+        title: "Generational Shenandoah (JEP 521) vs ZGC vs G1"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["521"]
+        preview_free: false
+        duration_target_sec: 660
+        summary: "Pick the right collector for latency, throughput, and memory-constrained services."
+        references:
+          - label: "JEP 521 Specification"
+            url: "https://openjdk.org/jeps/521"
+      - id: s05-l04
+        slug: aot-cache-ergonomics-and-profiling
+        title: "AOT Cache, CLI Ergonomics & Method Profiling (JEPs 514, 515, 516)"
+        jdk: "26"
+        feature_stage: stable
+        jeps: ["514", "515", "516"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Cut startup and warmup time dramatically with -XX:AOTCacheOutput and GC-agnostic caches."
+        references:
+          - label: "JEP 514 (JDK 25)"
+            url: "https://openjdk.org/jeps/514"
+          - label: "JEP 515 (JDK 25)"
+            url: "https://openjdk.org/jeps/515"
+          - label: "JEP 516 (JDK 26)"
+            url: "https://openjdk.org/jeps/516"
+      - id: s05-l05
+        slug: jfr-modern-profiling-25-27
+        title: "JFR Upgrades: CPU-Time Profiling, Cooperative Sampling & Method Tracing"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["509", "518", "520"]
+        preview_free: false
+        duration_target_sec: 660
+        summary: "Capture accurate production profiles with lower overhead using JEP 509, 518, and 520."
+        references:
+          - label: "JEP 518 (Cooperative Sampling)"
+            url: "https://openjdk.org/jeps/518"
+          - label: "JEP 520 (Method Timing & Tracing)"
+            url: "https://openjdk.org/jeps/520"
+      - id: s05-l06
+        slug: jfr-in-process-data-redaction-jep-536
+        title: "JFR In-Process Data Redaction (JDK 27 JEP 536)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["536"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Mask secrets, tokens, and PII directly inside Flight Recorder recordings."
+        references:
+          - label: "JEP 536 Specification"
+            url: "https://openjdk.org/jeps/536"
+
+  - id: s06
+    title: "Security, Networking, Integrity & Removals (JDK 25–27)"
+    lectures:
+      - id: s06-l01
+        slug: kdf-api-jep-510
+        title: "Key Derivation Function (KDF) API (JEP 510, Final)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["510"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Derive cryptographic keys cleanly with HKDF instead of ad-hoc hashing."
+        references:
+          - label: "JEP 510 Specification"
+            url: "https://openjdk.org/jeps/510"
+      - id: s06-l02
+        slug: pem-encodings-preview
+        title: "PEM Encodings of Cryptographic Objects (JEP 470 / 538 Preview)"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["470", "538"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Encode and decode PEM keys and certificates without third-party boilerplate."
+        references:
+          - label: "JEP 538 (JDK 27)"
+            url: "https://openjdk.org/jeps/538"
+      - id: s06-l03
+        slug: http3-client-jep-517
+        title: "HTTP/3 Support in the Built-In HTTP Client (JDK 26 JEP 517)"
+        jdk: "26"
+        feature_stage: stable
+        jeps: ["517"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Enable HTTP/3 cleanly in java.net.http.HttpClient with fallback behavior."
+        references:
+          - label: "JEP 517 Specification"
+            url: "https://openjdk.org/jeps/517"
+      - id: s06-l04
+        slug: post-quantum-tls-jep-527
+        title: "Post-Quantum Hybrid Key Exchange for TLS 1.3 (JDK 27 JEP 527)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["527"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Understand hybrid quantum-resistant TLS 1.3 negotiation and readiness checks."
+        references:
+          - label: "JEP 527 Specification"
+            url: "https://openjdk.org/jeps/527"
+      - id: s06-l05
+        slug: final-means-final-jep-500
+        title: "Prepare to Make Final Mean Final (JDK 26 JEP 500) & Reflection Audit"
+        jdk: "26"
+        feature_stage: stable
+        jeps: ["500"]
+        preview_free: false
+        duration_target_sec: 540
+        summary: "Find and fix libraries mutating final fields via reflection before hard enforcement."
+        references:
+          - label: "JEP 500 Specification"
+            url: "https://openjdk.org/jeps/500"
+      - id: s06-l06
+        slug: removals-and-upgrade-checklist
+        title: "Removed Legacy Ports & APIs (32-bit x86 JEP 503, Applet JEP 504)"
+        jdk: "26"
+        feature_stage: stable
+        jeps: ["503", "504"]
+        preview_free: false
+        duration_target_sec: 480
+        summary: "Audit dependencies for removed APIs and strong encapsulation errors."
+
+  - id: s07
+    title: "Preview Radar & Live Migration Capstone"
+    lectures:
+      - id: s07-l01
+        slug: lazy-stable-constants-preview
+        title: "Stable / Lazy Constants (JEP 502 / 531 Preview)"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["502", "531"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Combine deferred initialization with JVM constant-folding performance."
+        references:
+          - label: "JEP 502 (JDK 25)"
+            url: "https://openjdk.org/jeps/502"
+          - label: "JEP 531 (JDK 27)"
+            url: "https://openjdk.org/jeps/531"
+      - id: s07-l02
+        slug: vector-api-incubator
+        title: "Vector API (JEP 508 / 537 Incubator): Portable SIMD in Java"
+        jdk: "27"
+        feature_stage: incubator
+        jeps: ["508", "537"]
+        preview_free: false
+        duration_target_sec: 600
+        summary: "Accelerate numeric loops with explicit vector operations and measure gains."
+        references:
+          - label: "JEP 537 (JDK 27)"
+            url: "https://openjdk.org/jeps/537"
+      - id: s07-l03
+        slug: capstone-baseline-audit
+        title: "Capstone Part 1: Auditing a Legacy Java 8/17 Service"
+        jdk: "25"
+        feature_stage: stable
+        jeps: []
+        preview_free: false
+        duration_target_sec: 660
+        summary: "Run jdeprscan, dependency checks, baseline startup, memory, and latency metrics."
+      - id: s07-l04
+        slug: capstone-modernization
+        title: "Capstone Part 2: Modernizing Domain, Concurrency & Security to JDK 25 LTS"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["506", "510", "511", "513"]
+        preview_free: false
+        duration_target_sec: 840
+        summary: "Refactor DTOs to records, switch logic to patterns, pools to virtual threads + ScopedValue."
+      - id: s07-l05
+        slug: capstone-aot-benchmark-jdk27
+        title: "Capstone Part 3: AOT Cache, JFR Profile & JDK 27 Benchmark Wrap-Up"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["514", "516", "523", "534", "536"]
+        preview_free: false
+        duration_target_sec: 720
+        summary: "Compare final startup time, RSS memory, and tail latency across JDK 21, 25, and 27."

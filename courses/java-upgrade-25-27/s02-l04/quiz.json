@@ -1,0 +1,28 @@
+{
+  "lecture_id": "s02-l04",
+  "domain": "s02",
+  "questions": [
+    {
+      "question": "What is the key difference between `Gatherers.fold` and `Gatherers.scan`?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "fold emits every intermediate value; scan emits only the final result", "explanation": "Reversed!"},
+        {"text": "fold emits only the final accumulated value; scan emits every intermediate step downstream", "explanation": "Correct! scan produces running totals/states as elements arrive."},
+        {"text": "fold works only on Strings", "explanation": "Both are generic."},
+        {"text": "scan is a terminal operation", "explanation": "Both are intermediate operations passed to Stream.gather(...)."}
+      ],
+      "correct": "2",
+      "explanation": "Both are intermediate operations; scan emits each updated accumulator while fold emits once at completion."
+    },
+    {
+      "question": "What does `Gatherers.windowFixed(3)` return for a 7-element stream?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Two windows of size 3 (drops element 7)", "explanation": "No elements are dropped."},
+        {"text": "Three unmodifiable lists: sizes 3, 3, and 1", "explanation": "Correct! Final window may be partial and all returned lists are unmodifiable."}
+      ],
+      "correct": "2",
+      "explanation": "windowFixed emits non-overlapping unmodifiable lists, including a smaller final batch when not evenly divisible."
+    }
+  ]
+}

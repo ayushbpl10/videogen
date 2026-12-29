@@ -1,0 +1,16 @@
+{
+  "lecture_id": "s02-l06",
+  "domain": "s02",
+  "questions": [
+    {
+      "question": "Why is `Gatherers.windowFixed(batchSize)` often safer than `events.subList(i, end)` for batching?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "subList copies every element eagerly into a new thread-safe list", "explanation": "subList returns a live view backed by the original list."},
+        {"text": "windowFixed produces unmodifiable independent batch lists instead of mutable subList views", "explanation": "Correct! Eliminates aliasing and ConcurrentModificationException surprises."}
+      ],
+      "correct": "2",
+      "explanation": "Unmodifiable snapshots prevent subtle mutation bugs across downstream pipeline stages."
+    }
+  ]
+}

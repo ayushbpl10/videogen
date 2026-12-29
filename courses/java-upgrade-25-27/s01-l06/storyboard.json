@@ -1,0 +1,100 @@
+{
+  "lecture_id": "s01-l06",
+  "title": "Modern java.net.http.HttpClient & Key Standard Library Additions",
+  "subtitle": "Move off HttpURLConnection to immutable, HTTP/2-ready, AutoCloseable HttpClient (JEP 321) — prepping for HTTP/3 in JDK 26!",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "321"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s01-l06/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Modern java.net.http.HttpClient",
+      "subtitle": "Immutable requests, HTTP/2 multiplexing, async CompletableFuture, and try-with-resources cleanup in JDK 21+.",
+      "bullets": [
+        "Replaces legacy `HttpURLConnection` cleanly with zero external jars",
+        "`HttpClient` implements `AutoCloseable` since JDK 21",
+        "Direct stepping stone to JDK 26 HTTP/3 support (`JEP 517`)"
+      ],
+      "narration": "If your Java 8 service still calls HttpURLConnection, upgrading to java.net.http.HttpClient gives you HTTP/2, non-blocking async calls, clean timeouts, and — as of JDK 21 — proper AutoCloseable lifecycle management. In Section 6, this exact builder upgrades to HTTP/3 in JDK 26."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Immutable Builder + AutoCloseable Pattern",
+      "subtitle": "HttpClientSetupDemo.java — verified on JDK 21",
+      "code": "try (var client = HttpClient.newBuilder()\n        .version(HttpClient.Version.HTTP_2)\n        .connectTimeout(Duration.ofSeconds(5))\n        .build()) {\n    var request = HttpRequest.newBuilder()\n        .uri(URI.create(\"https://openjdk.org/projects/jdk/25/\"))\n        .timeout(Duration.ofSeconds(10))\n        .GET()\n        .build();\n    System.out.println(\"Prepared: \" + request.method() + \" \" + request.uri());\n}",
+      "highlight_lines": [
+        1,
+        2,
+        7
+      ],
+      "callout": "Tip: Reuse a single `HttpClient` across requests in production services rather than rebuilding per call.",
+      "narration": "Use try-with-resources for clean shutdown when owning short-lived clients, and reuse a shared HttpClient instance inside long-running services so connection pools stay warm."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java HttpClientSetupDemo.java",
+      "output": "Prepared request: GET https://openjdk.org/projects/jdk/25/ (HTTP_2)",
+      "exit_code": 0,
+      "callout": "Section 1 complete! Ready for Section 2 (JDK 25 LTS Language & Ergonomics).",
+      "narration": "That wraps Section 1. With Java 8 through 21 essentials refreshed, you are ready for Section 2's Java 25 LTS ergonomics upgrades."
+    },
+    {
+      "id": "httpclient-tips",
+      "kind": "comparison",
+      "title": "HttpClient Production Best Practices",
+      "columns": [
+        "Concern",
+        "Recommended Setting",
+        "Why"
+      ],
+      "rows": [
+        [
+          "Client lifecycle",
+          "Share 1 client per service (close on shutdown)",
+          "Reuses TLS sessions & connection pools"
+        ],
+        [
+          "Timeouts",
+          "Set BOTH `connectTimeout` and request `.timeout()`",
+          "Avoids hung virtual/platform threads"
+        ],
+        [
+          "Async calls",
+          "`sendAsync` returns `CompletableFuture`",
+          "Non-blocking integration when needed"
+        ],
+        [
+          "Virtual threads",
+          "Blocking `send()` inside virtual thread",
+          "Simple straight-line code that scales!"
+        ]
+      ],
+      "callout": "In JDK 26 (`JEP 517`), changing `HTTP_2` to `HTTP_3` upgrades the exact same client builder!",
+      "narration": "Always set both connectTimeout on the client and per-request timeout on every HttpRequest — otherwise a stalled upstream socket can block indefinitely. And on JDK 21 and 25, combining synchronous client.send with virtual threads gives you the readability of blocking code with non-blocking throughput."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 321: HTTP Client (Standard)",
+          "url": "https://openjdk.org/jeps/321"
+        },
+        {
+          "label": "JEP 517: HTTP/3 for HTTP Client (JDK 26 preview ahead)",
+          "url": "https://openjdk.org/jeps/517"
+        }
+      ],
+      "callout": "Next section: Section 2 — JEP 512, 511, 513, Stream Gatherers, Markdown Javadoc.",
+      "narration": "See JEP 321 for body handlers and async usage. Next up: Section 2."
+    }
+  ]
+}

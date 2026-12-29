@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s06-l04",
+  "domain": "s06",
+  "questions": [
+    {
+      "question": "What primary threat does Post-Quantum Hybrid Key Exchange (JEP 527) mitigate?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "'Harvest now, decrypt later' attacks on recorded TLS 1.3 traffic",
+          "explanation": "Combines classical ECDHE with ML-KEM."
+        },
+        {
+          "text": "SQL injection",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Combines classical ECDHE with ML-KEM."
+    }
+  ]
+}

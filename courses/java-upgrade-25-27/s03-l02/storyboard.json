@@ -1,0 +1,96 @@
+{
+  "lecture_id": "s03-l02",
+  "title": "Guarded Patterns (when) & Unnamed Variables (_)",
+  "subtitle": "Express exact match conditions and silence unused bindings cleanly across lambdas, catch blocks, and patterns (JEP 456).",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "456",
+    "441"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s03-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Unnamed Variables & Guarded Patterns",
+      "subtitle": "Signal intent explicitly whenever a variable or component is intentionally ignored.",
+      "bullets": [
+        "Use `_` in `catch (Exception _)`, unused lambda params, loops, and record patterns",
+        "Multiple `_` bindings are legal in the same scope (no name clashes)",
+        "Combine `when` guards with nested patterns for crisp business rules"
+      ],
+      "narration": "JEP 456 finalized unnamed variables and patterns in JDK 22, so they ship stable in JDK 25 LTS. Using underscore in catch blocks, ignored lambda arguments, and destructured record components tells every reader immediately: this value is intentionally unused."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Clean Pattern Matching with `_` and `when`",
+      "subtitle": "UnnamedAndGuardsDemo.java",
+      "code": "record Order(String id, int qty, String region) {}\n\nstatic String route(Order order) {\n    return switch (order) {\n        case Order(_, int q, String r) when q >= 100 && \"EU\".equals(r) -> \"eu-bulk\";\n        case Order(_, _, String r) when \"EU\".equals(r) -> \"eu-standard\";\n        case Order(_, int q, _) when q <= 0 -> \"invalid\";\n        default -> \"global-standard\";\n    };\n}",
+      "highlight_lines": [
+        5,
+        6,
+        7
+      ],
+      "callout": "You can reuse `_` multiple times in the exact same pattern — no `unused1`, `unused2` clutter.",
+      "narration": "Look how clean that switch becomes when only the relevant fields are bound. Multiple underscores never collide in the same pattern or catch scope."
+    },
+    {
+      "id": "unnamed-places",
+      "kind": "comparison",
+      "title": "Every Place You Can Use Unnamed `_` (JEP 456)",
+      "columns": [
+        "Construct",
+        "Before",
+        "JDK 22+ / 25 LTS"
+      ],
+      "rows": [
+        [
+          "Catch block",
+          "`catch (NumberFormatException ignored)`",
+          "`catch (NumberFormatException _)`"
+        ],
+        [
+          "Enhanced for-loop",
+          "`for (Order o : orders) count++;`",
+          "`for (Order _ : orders) count++;`"
+        ],
+        [
+          "Lambda param",
+          "`map.computeIfAbsent(k, key -> newList())`",
+          "`map.computeIfAbsent(k, _ -> newList())`"
+        ],
+        [
+          "Try-with-resources",
+          "`try (var lock = acquire())`",
+          "`try (var _ = acquire())`"
+        ],
+        [
+          "Record pattern",
+          "`case Point(int x, int unused)`",
+          "`case Point(int x, _)`"
+        ]
+      ],
+      "callout": "Note: `_` is a reserved keyword since Java 9 — you cannot reference it as a variable name.",
+      "narration": "Try-with-resources is an underrated spot for underscore: when acquiring a scoped lock or MDC context whose variable is never read inside the block, try with var underscore communicates intent cleanly and quiets IDE warnings permanently."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 456: Unnamed Variables & Patterns",
+          "url": "https://openjdk.org/jeps/456"
+        },
+        {
+          "label": "JEP 441: Pattern Matching for switch",
+          "url": "https://openjdk.org/jeps/441"
+        }
+      ],
+      "callout": "Next up: Primitive Types in Patterns (`JEP 507` / `JEP 532`, PREVIEW).",
+      "narration": "Next lecture enters preview territory: matching primitive types directly in instanceof and switch."
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "lecture_id": "s06-l04",
+  "title": "Post-Quantum Hybrid Key Exchange for TLS 1.3 (JDK 27 JEP 527)",
+  "subtitle": "Protect long-lived data from 'harvest now, decrypt later' attacks automatically inside JSSE TLS 1.3.",
+  "jdk": "27",
+  "feature_stage": "stable",
+  "jeps": [
+    "527"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s06-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Post-Quantum Hybrid TLS 1.3 (JEP 527, JDK 27)",
+      "subtitle": "Combines classical ECDHE with quantum-resistant ML-KEM key exchange transparently.",
+      "bullets": [
+        "Mitigates 'harvest now, decrypt later' threats against recorded TLS traffic",
+        "Hybrid design stays as strong as classical ECDHE even if a PQ algorithm breaks",
+        "Test interop with older load balancers, proxies, and Middleboxes before rollout"
+      ],
+      "narration": "Upgrading to JDK 27 automatically hardens your TLS 1.3 key exchange with hybrid post-quantum algorithms combining classical elliptic curves and ML-KEM. Test against older TLS-terminating proxies and packet-size limits during staging rollouts."
+    },
+    {
+      "id": "pqc-readiness",
+      "kind": "comparison",
+      "title": "Post-Quantum TLS 1.3 Upgrade Risks to Test in Staging",
+      "columns": [
+        "Area",
+        "What Changes",
+        "Staging Check"
+      ],
+      "rows": [
+        [
+          "ClientHello size",
+          "Larger PQ key share (~1 KB extra)",
+          "Verify firewalls/middleboxes don't drop packets"
+        ],
+        [
+          "Handshake negotiation",
+          "Hybrid ECDHE + ML-KEM",
+          "Confirm fallback to classical ECDHE on legacy peers"
+        ],
+        [
+          "Compliance",
+          "Addresses 'harvest now, decrypt later'",
+          "Update crypto inventory docs for auditors"
+        ]
+      ],
+      "callout": "Hybrid exchange guarantees security stays at least as strong as classical ECDHE.",
+      "narration": "Because hybrid key exchange produces a slightly larger TLS ClientHello message, always run integration tests against older load balancers and WAFs in staging before flipping production pods onto JDK 27."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 527: Post-Quantum Hybrid Key Exchange for TLS 1.3 (JDK 27)",
+          "url": "https://openjdk.org/jeps/527"
+        }
+      ],
+      "callout": "Next up: Prepare to Make Final Mean Final (JDK 26 JEP 500) & reflection audits.",
+      "narration": "Next lecture covers an integrity change that will catch reflection-heavy frameworks off guard if you ignore it."
+    }
+  ]
+}

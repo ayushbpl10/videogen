@@ -1,0 +1,52 @@
+{
+  "lecture_id": "s07-l03",
+  "title": "Capstone Part 1: Auditing a Legacy Java 8/17 Service",
+  "subtitle": "Run `jdeprscan`, reflection mutation checks, and baseline startup/heap/p99 measurements BEFORE editing code.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-upgrade-25-27/s07-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Capstone Part 1: Baseline Audit",
+      "subtitle": "Never upgrade blind — record hard numbers and flag blockers first.",
+      "bullets": [
+        "Run `jdeprscan --release 25 --for-removal` on your packaged JAR",
+        "Check dependency compatibility (Spring Boot / Quarkus / Jackson / Mockito / ByteBuddy)",
+        "Test `--illegal-final-field-mutation=deny` in CI (prep for JDK 26 JEP 500)",
+        "Record baseline startup time, RSS memory, GC pauses, and p99 latency"
+      ],
+      "narration": "Every successful real-world upgrade begins with measurements and dependency audits. Before touching a single line of business logic, scan for removed APIs, check library versions, and capture baseline startup, RSS, and p99 latency so you can prove your upgrade wins objectively."
+    },
+    {
+      "id": "pipeline",
+      "kind": "diagram",
+      "title": "Repeatable Enterprise Upgrade Checklist",
+      "diagram_steps": [
+        "1. Audit JARs\njdeprscan + deps",
+        "2. Baseline Metrics\nstartup, RSS, p99",
+        "3. Compile & Test\nJDK 25 LTS",
+        "4. Modernize Code\nRecords, Loom, KDF",
+        "5. AOT + JDK 27\nbenchmark & JFR"
+      ],
+      "callout": "Separate 'runtime upgrade' PRs from 'code modernization' PRs for safe rollbacks!",
+      "narration": "Always ship the runtime version bump in its own minimal PR first. Only after tests and production metrics stabilize should you layer on Records, Virtual Threads, ScopedValues, and AOT caching."
+    },
+    {
+      "id": "audit-commands",
+      "kind": "code_walkthrough",
+      "title": "Copy-Paste Pre-Upgrade Audit Script",
+      "subtitle": "Run against your current production JAR before editing code",
+      "code": "# 1. Scan for APIs removed or deprecated for removal\njdeprscan --release 25 --for-removal target/app.jar\n# 2. Check internal JDK API usage\njdeps --jdk-internals target/app.jar\n# 3. Run tests checking final-field mutation (JEP 500 prep)\nmvn test -DargLine=\"--illegal-final-field-mutation=deny\"",
+      "highlight_lines": [
+        2,
+        4,
+        6
+      ],
+      "callout": "Save these outputs into your upgrade PR description as objective evidence.",
+      "narration": "Run these three commands on day one of your migration sprint. Within five minutes you will have an exact punch list of blockers, internal API usages, and reflection-heavy dependencies."
+    }
+  ]
+}

@@ -347,5 +347,7 @@ def main() -> None:
     au.add_argument("--profile", choices=["main", "cartoon"], help="authorise a channel (prints a URL; then re-run with --code)")
     au.add_argument("--code", help="the http://localhost/?code=... address (or the code) you were redirected to")
     au.set_defaults(fn=cmd_auth)
+    from .course_studio import cli as course_cli
+    course_cli.register_subparser(sub)
     a = p.parse_args()
     a.fn(a)

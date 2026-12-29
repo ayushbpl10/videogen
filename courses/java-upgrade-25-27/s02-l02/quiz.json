@@ -1,0 +1,40 @@
+{
+  "lecture_id": "s02-l02",
+  "domain": "s02",
+  "questions": [
+    {
+      "question": "Which packages does `import module java.base;` make available on demand?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Only java.lang and java.util", "explanation": "It imports ALL exported public top-level types in the module."},
+        {"text": "All public top-level types in exported packages of java.base (and transitively required modules)", "explanation": "Correct! That matches the JEP 511 specification."},
+        {"text": "Internal jdk.* packages too", "explanation": "Strong encapsulation still blocks non-exported packages."},
+        {"text": "Private nested classes inside java.base", "explanation": "Only public top-level types are imported."}
+      ],
+      "correct": "2",
+      "explanation": "JEP 511 imports all public top-level types from packages exported by the module and its transitive dependencies."
+    },
+    {
+      "question": "When both `import module java.base;` and `import module java.sql;` are present, how do you disambiguate `Date`?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Order the preferred import module last", "explanation": "Module import order does NOT resolve ambiguity."},
+        {"text": "Add a single-type import like `import java.util.Date;` (or use a fully qualified name)", "explanation": "Correct! Explicit single-type imports shadow module imports."},
+        {"text": "Pass --prefer-base to javac", "explanation": "No such compiler flag exists."},
+        {"text": "Remove java.sql from module-info.java", "explanation": "Unnecessary and breaks SQL usage."}
+      ],
+      "correct": "2",
+      "explanation": "Single-type imports shadow type-import-on-demand and module-import declarations."
+    },
+    {
+      "question": "Does a class using `import module M;` have to live inside a modularized (module-info.java) application?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Yes, module-info.java is mandatory", "explanation": "JEP 511 works on the classpath / unnamed module too."},
+        {"text": "No — you can use `import module` even from the classpath / unnamed module", "explanation": "Correct! You do NOT need to migrate your app to JPMS first."}
+      ],
+      "correct": "2",
+      "explanation": "JEP 511 works cleanly in both named and unnamed modules."
+    }
+  ]
+}

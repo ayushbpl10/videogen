@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s06-l02",
+  "domain": "s06",
+  "questions": [
+    {
+      "question": "What API decodes X.509 certs and private keys in JEP 538 (JDK 27 Preview)?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "PEMDecoder.of()",
+          "explanation": "Immutable, reusable API requiring --enable-preview."
+        },
+        {
+          "text": "Base64CertUtil.parse()",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Immutable, reusable API requiring --enable-preview."
+    }
+  ]
+}

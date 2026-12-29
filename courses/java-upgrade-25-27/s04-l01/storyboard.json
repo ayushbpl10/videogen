@@ -1,0 +1,112 @@
+{
+  "lecture_id": "s04-l01",
+  "title": "Virtual Threads Mental Model: Platform vs Virtual Threads",
+  "subtitle": "Scale blocking I/O to hundreds of thousands of concurrent tasks — and celebrate JEP 491 fixing `synchronized` pinning!",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "444",
+    "491"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s04-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Virtual Threads in JDK 25 LTS (JEPs 444 & 491)",
+      "subtitle": "Keep simple thread-per-request code with reactive-class scalability — minus the pinning headache.",
+      "bullets": [
+        "M:N scheduling mounts lightweight virtual threads onto ForkJoinPool carrier threads",
+        "Blocking I/O unmounts cleanly instead of starving OS threads",
+        "JEP 491 (JDK 24+, standard in JDK 25) eliminates `synchronized` pinning!"
+      ],
+      "narration": "Virtual threads let you write straightforward blocking code that scales like reactive streams. And if you tested them on JDK 21 and hit synchronized pinning, good news: JEP 491 finalized in JDK 24 lets virtual threads unmount cleanly even inside synchronized blocks."
+    },
+    {
+      "id": "diagram",
+      "kind": "diagram",
+      "title": "M:N Virtual-to-Carrier Thread Scheduling",
+      "diagram_steps": [
+        "100k Virtual Threads\n(heap-allocated stacks)",
+        "Mount on Carrier\n(ForkJoinPool)",
+        "Hit Blocking I/O\n(unmount stack!)",
+        "Resume When Ready\n(any carrier thread)"
+      ],
+      "bullets": [
+        "Heap-allocated stacks grow & shrink on demand instead of fixed ~1 MB OS stacks",
+        "Virtual threads are always daemon threads"
+      ],
+      "callout": "JDK 25 upgrade win: no longer forced to rewrite every `synchronized` block to `ReentrantLock` just for Loom.",
+      "narration": "When a virtual thread blocks on socket I/O or sleep, the JVM snapshots its stack onto the heap and frees the carrier thread for another task. With JEP 491, even entering synchronized no longer pins the carrier thread."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "One Virtual Thread Per Task",
+      "subtitle": "VirtualThreadsDemo.java — verified on OpenJDK 21+",
+      "code": "try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {\n    IntStream.range(0, 1000).forEach(i ->\n        executor.submit(() -> {\n            Thread.sleep(Duration.ofMillis(50));\n            return i;\n        })\n    );\n}",
+      "highlight_lines": [
+        1,
+        4
+      ],
+      "callout": "try-with-resources calls `executor.close()`, which waits for all submitted tasks to finish.",
+      "narration": "A thousand tasks sleeping fifty milliseconds finish in roughly fifty milliseconds total, using just a handful of OS carrier threads."
+    },
+    {
+      "id": "loom-metrics",
+      "kind": "comparison",
+      "title": "Platform Threads vs Virtual Threads at a Glance",
+      "columns": [
+        "Property",
+        "Platform Thread",
+        "Virtual Thread (JDK 25)"
+      ],
+      "rows": [
+        [
+          "Stack memory",
+          "~1 MB reserved OS stack",
+          "Growable heap chunks (KB scale)"
+        ],
+        [
+          "Scheduling",
+          "OS kernel preemptive",
+          "JVM ForkJoinPool cooperative"
+        ],
+        [
+          "Cost of blocking I/O",
+          "Ties up an OS thread",
+          "Unmounts cleanly (even in `synchronized`!)"
+        ],
+        [
+          "Practical concurrency",
+          "Hundreds to low thousands",
+          "Hundreds of thousands to millions"
+        ],
+        [
+          "When to prefer",
+          "CPU-bound work, native code",
+          "High-concurrency blocking I/O (HTTP, DB)"
+        ]
+      ],
+      "callout": "JEP 491 (JDK 24+) removed `synchronized` pinning — older JDK 21 pinning warnings largely disappear on JDK 25!",
+      "narration": "Remember the biggest practical shift from JDK 21 to JDK 25 for Loom adopters: JEP 491 resolved synchronized pinning. Many teams held off turning on virtual threads in JDK 21 because JDBC drivers or logging libraries used synchronized blocks around socket I/O. On JDK 25 LTS, those blocks unmount cleanly onto the heap."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 444: Virtual Threads (Final, JDK 21)",
+          "url": "https://openjdk.org/jeps/444"
+        },
+        {
+          "label": "JEP 491: Synchronize Virtual Threads without Pinning (JDK 24)",
+          "url": "https://openjdk.org/jeps/491"
+        }
+      ],
+      "callout": "Next up: Virtual thread anti-patterns — pooling, CPU-bound loops & unbounded concurrency.",
+      "narration": "Next lecture covers the three most expensive virtual thread mistakes in production."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s05-l05",
+  "domain": "s05",
+  "questions": [
+    {
+      "question": "Which JDK 25 JEP adds dynamic method timing & tracing inside JFR?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "JEP 520",
+          "explanation": "Captures timing without modifying application source."
+        },
+        {
+          "text": "JEP 503",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Captures timing without modifying application source."
+    }
+  ]
+}

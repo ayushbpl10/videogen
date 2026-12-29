@@ -1,0 +1,108 @@
+{
+  "lecture_id": "s02-l03",
+  "title": "Flexible Constructor Bodies (JEP 513): Validation Before super()",
+  "subtitle": "Eliminate awkward static helper hacks and fail fast safely before invoking superclass constructors.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["513"],
+  "repo_path": "courses/java-upgrade-25-27/s02-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Flexible Constructor Bodies (JEP 513)",
+      "subtitle": "After 25+ years, super(...) and this(...) no longer have to be line 1 of your constructor.",
+      "bullets": [
+        "Split constructors into Prologue (early context) and Epilogue",
+        "Validate & normalize arguments before calling super(...)",
+        "Assign uninitialized subclass fields early to prevent leaking half-built objects",
+        "Know exact restrictions: no `this`, no instance methods, no `super` reads",
+        "Understand top-down prologue vs bottom-up epilogue execution"
+      ],
+      "narration": "For over two decades, Java forced super or this to be the very first statement of every constructor, spawning ugly static helper methods just to validate one argument before passing it upward. JEP 513 in JDK 25 LTS removes that restriction cleanly while preserving memory and initialization safety. Let us walk through the exact prologue rules."
+    },
+    {
+      "id": "prologue-epilogue",
+      "kind": "diagram",
+      "title": "Execution Order: Prologue vs Epilogue",
+      "diagram_steps": [
+        "Child Prologue\n(top-down validate)",
+        "Parent Prologue\n(validate parent)",
+        "Object Init\n(allocate state)",
+        "Parent Epilogue\n(bottom-up)",
+        "Child Epilogue\n(finish init)"
+      ],
+      "bullets": [
+        "Prologues run top-down (subclass → superclass) so bad inputs fail fast",
+        "Epilogues run bottom-up (superclass → subclass) just like before",
+        "Early field assignment prevents superclass constructors from seeing default 0/null via overridden methods"
+      ],
+      "callout": "Mental model: prepare and verify arguments in the prologue; use `this` in the epilogue.",
+      "narration": "JEP 513 splits a constructor body around the super or this call. Everything before it is the prologue, which runs top-down from child to parent so invalid inputs fail before parent setup runs. Everything after is the epilogue, which runs bottom-up just as Java developers already expect. Even better, assigning uninitialized subclass fields in the prologue stops a classic bug where a parent constructor invokes an overridden method and observes null or zero."
+    },
+    {
+      "id": "diff-helper-hack",
+      "kind": "code_diff",
+      "title": "Before vs After: Removing Static Helper Hacks",
+      "label_left": "Legacy Workaround (Java 8–21)",
+      "label_right": "JEP 513 (JDK 25 LTS)",
+      "code_left": "class SavingsAccount extends Account {\n    final int interestBps;\n\n    SavingsAccount(String owner, long cents,\n                   int interestBps) {\n        super(checkOwner(owner), cents);\n        this.interestBps = checkBps(interestBps);\n    }\n    private static int checkBps(int b) { ... }\n    private static String checkOwner(String o) { ... }\n}",
+      "code_right": "class SavingsAccount extends Account {\n    final int interestBps;\n\n    SavingsAccount(String owner, long cents,\n                   int interestBps) {\n        if (interestBps < 0 || interestBps > 2000)\n            throw new IllegalArgumentException();\n        String clean = owner == null ? \"\" : owner.strip();\n        this.interestBps = interestBps;\n        super(clean, cents);\n    }\n}",
+      "highlight_lines": [6, 7, 8, 9, 10],
+      "callout": "Readable, top-to-bottom validation AND safe early initialization of final subclass fields.",
+      "narration": "Compare the old static-helper workaround with JEP 513. Previously you had to scatter private static validators below the constructor just to satisfy the first-line rule. Now validation, normalization, and even setting final field interestBps live right before super."
+    },
+    {
+      "id": "rules-table",
+      "kind": "comparison",
+      "title": "Exact Prologue Rules (Early Construction Context)",
+      "columns": ["Operation in Prologue", "Allowed?", "Reason"],
+      "rows": [
+        ["Validate args & throw exception", "YES", "Fail-fast before parent setup"],
+        ["Call static helpers / build local vars", "YES", "Does not touch `this`"],
+        ["Assign uninitialized current-class field", "YES", "Fixes half-built override bug"],
+        ["Assign field that has `= initializer`", "NO", "Avoids conflicting init order"],
+        ["Reference `this` or call instance method", "NO", "Superclass is not built yet"],
+        ["Read `super.field` or `super.method()`", "NO", "Superclass is not built yet"]
+      ],
+      "callout": "The compiler enforces every rule strictly — zero runtime overhead.",
+      "narration": "Memorize this table. Inside the prologue, you can validate parameters, throw exceptions, compute locals, call static methods, and assign uninitialized fields of the current class. You cannot reference this, call instance methods, read fields, touch super, or assign fields that already have an explicit field initializer."
+    },
+    {
+      "id": "terminal-demo",
+      "kind": "terminal",
+      "title": "Pitfall: Calling Instance Method Before super()",
+      "command": "java PitfallThisBeforeSuper.java",
+      "output": "PitfallThisBeforeSuper.java:11: error: cannot reference this before supertype constructor has been called\n            int doubled = helper(x);\n                          ^\n1 error",
+      "exit_code": 1,
+      "callout": "Fix: Make pure transformation helpers `static` so they cannot read uninitialized instance state.",
+      "narration": "Calling a non-static helper inside the prologue immediately fails compilation with cannot reference this before supertype constructor has been called. Making pure helper functions static fixes the issue cleanly and documents that they depend only on their arguments."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {"label": "JEP 513: Flexible Constructor Bodies (Final, JDK 25)", "url": "https://openjdk.org/jeps/513"},
+        {"label": "JDK 25 Release Notes", "url": "https://openjdk.org/projects/jdk/25/"}
+      ],
+      "callout": "Companion source: courses/java-upgrade-25-27/s02-l03/code/",
+      "narration": "Check JEP 513 for the full formal grammar of early construction contexts. Next lecture: Stream Gatherers, finalized in JDK 24 and part of our JDK 25 LTS toolkit."
+    },
+    {
+      "id": "quiz",
+      "kind": "quiz",
+      "title": "Quick Check: Prologue Safety",
+      "subtitle": "Which operation IS permitted before `super(...)` under JEP 513?",
+      "options": [
+        "Calling `this.validate(x)`",
+        "Throwing IllegalArgumentException or calling static helpers",
+        "Reading `super.status`",
+        "Returning early with `return x;`"
+      ],
+      "answer_index": 1,
+      "explanation": "Answer: B — Fail-fast validation and static helpers never touch an uninitialized `this` reference.",
+      "narration": "Quick check: which action is allowed before super under JEP 513? Answer B: throwing IllegalArgumentException or calling static helpers. Next up: Stream Gatherers!"
+    }
+  ]
+}

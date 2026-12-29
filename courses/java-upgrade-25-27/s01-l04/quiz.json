@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s01-l04",
+  "domain": "s01",
+  "questions": [
+    {
+      "question": "What does `list.reversed()` return in JDK 21 (JEP 431)?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "A live reversed view backed by the original list",
+          "explanation": "Zero-copy view: mutations reflect in both directions."
+        },
+        {
+          "text": "A deep immutable copy",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Zero-copy view: mutations reflect in both directions."
+    }
+  ]
+}

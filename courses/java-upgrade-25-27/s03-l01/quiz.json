@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s03-l01",
+  "domain": "s03",
+  "questions": [
+    {
+      "question": "What happens when a nested record component is `null` in `case Rect(Point(x1,y1), Point(x2,y2))`?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "The case safely fails to match (no NPE)",
+          "explanation": "Only a null outer selector throws NPE unless case null is present."
+        },
+        {
+          "text": "Throws NullPointerException immediately",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Only a null outer selector throws NPE unless case null is present."
+    }
+  ]
+}

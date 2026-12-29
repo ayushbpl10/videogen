@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s01-l02",
+  "domain": "s01",
+  "questions": [
+    {
+      "question": "How do you protect a Record holding a List component from external mutation?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Call List.copyOf(items) in the compact constructor",
+          "explanation": "Records are shallowly immutable unless you defensively copy mutable inputs."
+        },
+        {
+          "text": "Declare the record abstract",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Records are shallowly immutable unless you defensively copy mutable inputs."
+    }
+  ]
+}

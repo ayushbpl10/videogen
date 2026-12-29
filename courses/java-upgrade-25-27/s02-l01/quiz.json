@@ -1,0 +1,54 @@
+{
+  "lecture_id": "s02-l01",
+  "domain": "s02",
+  "questions": [
+    {
+      "question": "In final JDK 25 (JEP 512), where does the IO helper class live and how is println invoked in a compact source file without extra imports?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "java.io.IO; call println(...) directly", "explanation": "Earlier previews tested static auto-imports and java.io, but JEP 512 finalized IO in java.lang."},
+        {"text": "java.lang.IO; call IO.println(...)", "explanation": "Correct! java.lang.IO is visible automatically, and its static methods are NOT implicitly static-imported."},
+        {"text": "java.util.IO; call IO.println(...)", "explanation": "Incorrect package."},
+        {"text": "java.lang.Console; call Console.println(...)", "explanation": "IO wraps System.out/System.in rather than Console."}
+      ],
+      "correct": "2",
+      "explanation": "JEP 512 places IO in java.lang so IO.println(...) works out of the box without static imports."
+    },
+    {
+      "question": "Which main method does the JDK 25 launcher pick FIRST if both are declared on a class?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "void main()", "explanation": "Instance no-arg main is checked last (4th priority)."},
+        {"text": "void main(String[] args)", "explanation": "Instance main(String[] args) is 3rd priority."},
+        {"text": "static void main(String[] args)", "explanation": "Correct! Existing static main(String[] args) preserves backwards compatibility."},
+        {"text": "static void main()", "explanation": "Static no-arg main is 2nd priority."}
+      ],
+      "correct": "3",
+      "explanation": "Priority order: (1) static main(String[]), (2) static main(), (3) instance main(String[]), (4) instance main()."
+    },
+    {
+      "question": "Which statement is true about module auto-importing under JEP 512?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "All explicit classes automatically import module java.base.", "explanation": "Incorrect: only compact source files get implicit import module java.base;."},
+        {"text": "Compact source files implicitly import module java.base.", "explanation": "Correct! Explicit classes still require import module java.base; if desired (JEP 511)."},
+        {"text": "Compact source files automatically import java.sql as well.", "explanation": "Incorrect: java.sql is a separate module."},
+        {"text": "Compact source files forbid all import statements.", "explanation": "Incorrect: you can still add explicit imports."}
+      ],
+      "correct": "2",
+      "explanation": "JEP 512 adds implicit import module java.base; strictly to compact source files."
+    },
+    {
+      "question": "Why does PitfallNoPackage.java fail to compile on JDK 25?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "IO.println requires --enable-preview.", "explanation": "JEP 512 is finalized (stable) in JDK 25."},
+        {"text": "Compact source files cannot declare a package statement.", "explanation": "Correct! Compact source files always belong to the unnamed package and unnamed module."},
+        {"text": "void main() must be marked public.", "explanation": "Non-private visibility is sufficient for instance main methods."},
+        {"text": "String[] args is mandatory.", "explanation": "No-arg main() is valid under JEP 512."}
+      ],
+      "correct": "2",
+      "explanation": "To place code in a named package, declare an explicit class."
+    }
+  ]
+}

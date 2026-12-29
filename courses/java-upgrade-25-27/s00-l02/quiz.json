@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s00-l02",
+  "domain": "s00",
+  "questions": [
+    {
+      "question": "How do you make SDKMAN automatically switch JDK versions when entering a repo?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Commit .sdkmanrc with java=25.0.0-tem and enable sdkman_auto_env",
+          "explanation": "Pinning .sdkmanrc keeps local dev and CI aligned."
+        },
+        {
+          "text": "Edit /etc/profile manually every sprint",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Pinning .sdkmanrc keeps local dev and CI aligned."
+    }
+  ]
+}

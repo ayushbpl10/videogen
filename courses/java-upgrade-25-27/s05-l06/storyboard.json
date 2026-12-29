@@ -1,0 +1,77 @@
+{
+  "lecture_id": "s05-l06",
+  "title": "JFR In-Process Data Redaction (JDK 27 JEP 536)",
+  "subtitle": "Automatically scrub passwords, tokens, and secrets before they are ever written into a `.jfr` recording.",
+  "jdk": "27",
+  "feature_stage": "stable",
+  "jeps": [
+    "536"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s05-l06/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "JFR In-Process Data Redaction (JEP 536, JDK 27)",
+      "subtitle": "Share production `.jfr` recordings safely without leaking `-D` secrets, tokens, or env vars.",
+      "bullets": [
+        "Redacts matching keys across CLI args, env vars, and system properties automatically",
+        "Default glob patterns scrub common names like `*password*`, `*token*`, `*secret*`",
+        "Customize via `-XX:FlightRecorderOptions:redact-key=+*confidential*`"
+      ],
+      "narration": "Before JDK 27, attaching a production JFR file to a ticket risked exposing database passwords or API tokens passed via environment variables or minus-D properties. JEP 536 scrubs those values in-process before a single byte hits disk."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Adding Custom Redaction Patterns",
+      "command": "java -XX:StartFlightRecording -XX:FlightRecorderOptions:redact-key=+*confidential* -jar app.jar",
+      "output": "JFR recording active; matching keys masked as ***",
+      "exit_code": 0,
+      "callout": "Use `redact-argument=none` only inside tightly isolated local environments.",
+      "narration": "Extend the default redaction list with your company's custom secret prefixes using redact-key. That wraps Section 5 — next section tackles Security, HTTP/3, Post-Quantum TLS 1.3, and removed APIs."
+    },
+    {
+      "id": "jfr-redact-matrix",
+      "kind": "comparison",
+      "title": "JEP 536 Redaction Scope (What Gets Scrubbed)",
+      "columns": [
+        "Event / Data Source",
+        "Default Behavior in JDK 27",
+        "Customization"
+      ],
+      "rows": [
+        [
+          "JVM CLI Arguments",
+          "Scrubs secret-like values",
+          "`redact-argument=...`"
+        ],
+        [
+          "Initial Env Vars",
+          "Masks `*password*`, `*token*`, `*secret*`",
+          "`redact-key=+*api_key*`"
+        ],
+        [
+          "System Properties (`-D`)",
+          "Masks matching keys as `***`",
+          "Shared key pattern rules"
+        ]
+      ],
+      "callout": "Best practice: still inject secrets via secret stores/files — redaction is defense-in-depth, not a replacement!",
+      "narration": "Treat JEP 536 as essential defense-in-depth. Even if a framework accidentally logs credentials through a system property or environment variable, the generated JFR file replaces the value with asterisks before leaving the JVM process."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 536: JFR In-Process Data Redaction (JDK 27)",
+          "url": "https://openjdk.org/jeps/536"
+        }
+      ],
+      "callout": "Section 5 complete! Next section: Security, Networking, Integrity & Removals.",
+      "narration": "See JEP 536 for the full default pattern list. See you in Section 6."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s07-l04",
+  "domain": "s07",
+  "questions": [
+    {
+      "question": "Which modern JDK 25 API cleanly replaces ThreadLocal for immutable request context?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "ScopedValue (JEP 506)",
+          "explanation": "Leak-proof, bounded-lifetime, optimized for virtual threads."
+        },
+        {
+          "text": "HashMap",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Leak-proof, bounded-lifetime, optimized for virtual threads."
+    }
+  ]
+}

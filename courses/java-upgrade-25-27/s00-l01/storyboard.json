@@ -1,0 +1,147 @@
+{
+  "lecture_id": "s00-l01",
+  "title": "Java 8 to 27 Release Cadence, LTS & Upgrade Strategy",
+  "subtitle": "Understand the 6-month release train, why JDK 25 is the production LTS baseline, and what JDK 26 and 27 add.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-upgrade-25-27/s00-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Java 8 to 27: Choosing the Right Target",
+      "subtitle": "Stop guessing between JDK 21, 25, 26, and 27 — plan your upgrade with clarity.",
+      "bullets": [
+        "6-month feature releases vs 2-year LTS cadence (8 → 11 → 17 → 21 → 25 → 29)",
+        "Why JDK 25 (Sep 2025) is your production LTS target",
+        "How JDK 26 (Mar 2026) and JDK 27 (Sep 2026) evolve defaults & previews",
+        "How every lecture tags STABLE, PREVIEW, and INCUBATOR features"
+      ],
+      "narration": "If you are coming from Java 8, 17, or 21, the version numbers can feel relentless. Since Java 9, OpenJDK ships a new release every six months, and every fourth release is designated Long-Term Support. In this course, JDK 25 LTS is our production baseline, and we explicitly cover every major delta introduced in JDK 26 and JDK 27 so you stay ahead without risking preview syntax in production."
+    },
+    {
+      "id": "timeline",
+      "kind": "diagram",
+      "title": "Modern Java Release Train (2014–2027)",
+      "diagram_steps": [
+        "JDK 8 / 11 / 17\nLegacy & Prior LTS",
+        "JDK 21 (Sep 2023)\nVirtual Threads LTS",
+        "JDK 25 (Sep 2025)\nCurrent LTS Baseline",
+        "JDK 26 (Mar 2026)\nHTTP/3 & AOT Caching",
+        "JDK 27 (Sep 2026)\nG1 & Compact Headers"
+      ],
+      "bullets": [
+        "Non-LTS releases (26, 27) receive 6 months of community updates — ideal for testing & early adoption",
+        "Next LTS release: JDK 29 (expected September 2027)",
+        "Always check vendor support (Temurin, Corretto, Zulu, Oracle, BellSoft)"
+      ],
+      "callout": "Production rule: deploy on LTS (JDK 25); test upcoming defaults and previews early on JDK 27.",
+      "narration": "Look at the release train from Java 8 through 27. JDK 25 shipped in September 2025 as the current LTS release. JDK 26 arrived in March 2026 with HTTP/3 and GC-agnostic AOT object caching. JDK 27 shipped in September 2026 enabling compact object headers and G1 GC everywhere by default, plus post-quantum hybrid TLS 1.3."
+    },
+    {
+      "id": "stage-badges",
+      "kind": "comparison",
+      "title": "How Feature Maturity Badges Work in This Course",
+      "columns": [
+        "Badge",
+        "Compiler Flags",
+        "Production Guidance"
+      ],
+      "rows": [
+        [
+          "STABLE (JDK 25 LTS)",
+          "None",
+          "Safe for production immediately"
+        ],
+        [
+          "STABLE (JDK 26 / 27)",
+          "None",
+          "Final API; requires upgrading runtime"
+        ],
+        [
+          "PREVIEW",
+          "--enable-preview",
+          "Evaluate in labs/tests; may still change"
+        ],
+        [
+          "INCUBATOR",
+          "--add-modules jdk.incubator.*",
+          "Experimental API; do not ship in libraries"
+        ]
+      ],
+      "callout": "Every lecture header displays its exact JDK version and maturity badge.",
+      "narration": "Throughout this course, every lecture displays a maturity badge in the top-right corner. Stable JDK 25 LTS features are ready for production today. Preview and Incubator features require explicit compiler flags and are clearly separated so you never accidentally merge preview code into a release branch."
+    },
+    {
+      "id": "migration-paths",
+      "kind": "comparison",
+      "title": "Recommended Jump Path by Current JDK",
+      "columns": [
+        "Starting JDK",
+        "Target",
+        "Top Risk Areas"
+      ],
+      "rows": [
+        [
+          "Java 8",
+          "JDK 25 (LTS)",
+          "JPMS encapsulation, removed javax.*, GC/flags, Spring/Hibernate upgrade"
+        ],
+        [
+          "Java 11",
+          "JDK 25 (LTS)",
+          "Strong encapsulation, SecurityManager gone, TLS defaults"
+        ],
+        [
+          "Java 17",
+          "JDK 25 (LTS)",
+          "Virtual thread libs, JFR/GC tuning, final-field audit (JEP 500)"
+        ],
+        [
+          "Java 21",
+          "JDK 25 LTS / 27",
+          "Mostly drop-in! Gain JEP 511-513, 506, 510, 519, AOT, JFR upgrades"
+        ]
+      ],
+      "callout": "If you are still on Java 8, upgrade dependencies (Spring Boot 3.x / Jakarta EE) before flipping runtime.",
+      "narration": "Where you start determines how painful your upgrade feels. Teams coming from Java 21 usually enjoy a near drop-in bump to JDK 25 LTS, unlocking compact source files, flexible constructors, finalized Scoped Values, KDF, and simplified AOT caching right away. Teams coming from Java 8 face the biggest jump — not because of Java syntax, but because of the javax-to-jakarta namespace transition, removed internal APIs, and obsolete library versions. Plan dependency modernization first, then switch the JVM."
+    },
+    {
+      "id": "quick-check-s00l01",
+      "kind": "quiz",
+      "title": "Quick Check: Picking Your Baseline",
+      "subtitle": "Which JDK release is the production LTS baseline succeeding JDK 21?",
+      "options": [
+        "JDK 24",
+        "JDK 25 (Sep 2025)",
+        "JDK 26 (Mar 2026)",
+        "JDK 27 (Sep 2026)"
+      ],
+      "answer_index": 1,
+      "explanation": "Answer: B — JDK 25 is the LTS release; JDK 26 and 27 are 6-month feature releases.",
+      "narration": "Quick check before we install the JDKs: which release succeeded JDK 21 as the LTS baseline? The answer is B, JDK 25. Use JDK 25 for production deployments and test JDK 27 to prepare early for upcoming defaults."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official Release References",
+      "references": [
+        {
+          "label": "OpenJDK JDK 25 Project Page (LTS)",
+          "url": "https://openjdk.org/projects/jdk/25/"
+        },
+        {
+          "label": "OpenJDK JDK 26 Project Page",
+          "url": "https://openjdk.org/projects/jdk/26/"
+        },
+        {
+          "label": "OpenJDK JDK 27 Project Page",
+          "url": "https://openjdk.org/projects/jdk/27/"
+        }
+      ],
+      "callout": "Next up: installing JDK 21, 25, and 27 side by side with SDKMAN and Docker.",
+      "narration": "Bookmark the three official OpenJDK project pages. Next lecture, we set up JDK 21, 25, and 27 side by side so you can reproduce every single example cleanly."
+    }
+  ]
+}

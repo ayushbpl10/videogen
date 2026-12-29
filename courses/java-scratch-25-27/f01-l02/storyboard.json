@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f01-l02",
+  "title": "Decisions, Loops & Modern Switch Expressions",
+  "subtitle": "Control execution cleanly using `if/else`, arrow `switch` expressions, `for`, and `while`.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f01-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Control Flow & Arrow Switch",
+      "subtitle": "Express branching and repetition cleanly without accidental fall-through bugs.",
+      "bullets": [
+        "`if / else if / else` for boolean conditions",
+        "Modern arrow `switch` expressions returning values safely",
+        "`for`, enhanced `for-each`, and `while` loops"
+      ],
+      "narration": "Programs become useful the moment they make decisions and repeat work. Modern Java arrow switch expressions eliminate forgotten break bugs completely, and enhanced for-each loops keep iteration readable."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Grading with Switch Expression + Loop",
+      "subtitle": "ControlFlowDemo.java — verified on OpenJDK 21+",
+      "code": "int score = 88;\nString grade = switch (score / 10) {\n    case 10, 9 -> \"A\";\n    case 8 -> \"B\";\n    case 7 -> \"C\";\n    default -> \"Review\";\n};\nSystem.out.println(\"Score \" + score + \" -> Grade \" + grade);",
+      "highlight_lines": [2, 3, 4],
+      "callout": "Comma-separated labels (`case 10, 9 ->`) handle multiple values cleanly in one branch.",
+      "narration": "Arrow syntax guarantees exactly one matching branch executes and returns a value straight into grade."
+    }
+  ]
+}

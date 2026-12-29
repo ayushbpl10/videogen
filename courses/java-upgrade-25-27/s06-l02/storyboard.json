@@ -1,0 +1,73 @@
+{
+  "lecture_id": "s06-l02",
+  "title": "PEM Encodings of Cryptographic Objects (JEP 470 / 538 Preview)",
+  "subtitle": "Decode and encode X.509 certificates and encrypted private keys natively with `PEMDecoder` and `PEMEncoder`.",
+  "jdk": "27",
+  "feature_stage": "preview",
+  "jeps": [
+    "470",
+    "538"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s06-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "PEM Encodings API (PREVIEW)",
+      "subtitle": "JEP 470 (JDK 25) → JEP 538 (3rd Preview, JDK 27). Finally eliminate regex Base64 PEM parsing!",
+      "bullets": [
+        "Immutable, reusable `PEMDecoder.of()` and `PEMEncoder.of()`",
+        "Decrypt PKCS#8 private keys cleanly via `.withDecryption(passwordCharArray)`",
+        "JEP 538 refines `PEM` from a `record` to a regular class accepting `byte[]` Base64 content"
+      ],
+      "narration": "Every Java backend team has copied a messy strip-BEGIN-END-and-Base64-decode snippet to load a PEM certificate or key. JEP 470 in JDK 25 and JEP 538 in JDK 27 introduce standard PEMEncoder and PEMDecoder APIs."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Decoding Certificates & Encrypted Keys",
+      "subtitle": "Requires --enable-preview (JDK 27 JEP 538)",
+      "code": "PEMDecoder decoder = PEMDecoder.of();\nX509Certificate cert = decoder.decode(pemBytes, X509Certificate.class);\n\nPrivateKey key = decoder\n    .withDecryption(passwordCharArray)\n    .decode(encryptedKeyBytes, PrivateKey.class);",
+      "highlight_lines": [
+        1,
+        2,
+        5
+      ],
+      "callout": "PREVIEW feature: requires `--enable-preview`. Re-check signature when promoted to final.",
+      "narration": "One immutable decoder handles certificates, public keys, CRLs, and password-encrypted private keys cleanly."
+    },
+    {
+      "id": "pem-before-after",
+      "kind": "code_diff",
+      "title": "Before vs After: Loading a PEM Certificate",
+      "label_left": "Legacy Manual Stripping (Java 8–21)",
+      "label_right": "JEP 538 PEMDecoder (JDK 27 Preview)",
+      "code_left": "String clean = pem\n    .replace(\"-----BEGIN CERTIFICATE-----\", \"\")\n    .replace(\"-----END CERTIFICATE-----\", \"\")\n    .replaceAll(\"\\\\s+\", \"\");\nbyte[] der = Base64.getDecoder().decode(clean);\nvar cf = CertificateFactory.getInstance(\"X.509\");\nvar cert = cf.generateCertificate(\n    new ByteArrayInputStream(der));",
+      "code_right": "var decoder = PEMDecoder.of();\nvar cert = decoder.decode(\n    pemBytes, X509Certificate.class);",
+      "highlight_lines": [
+        1,
+        2,
+        3
+      ],
+      "callout": "Preview status: verify final API once promoted before removing BouncyCastle from production.",
+      "narration": "Eight lines of brittle string replacement and stream wrapping collapse into two clean, type-safe lines. PEMDecoder is immutable and thread-safe, so you can share a single instance safely across your whole application."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 470: PEM Encodings (1st Preview, JDK 25)",
+          "url": "https://openjdk.org/jeps/470"
+        },
+        {
+          "label": "JEP 538: PEM Encodings (3rd Preview, JDK 27)",
+          "url": "https://openjdk.org/jeps/538"
+        }
+      ],
+      "callout": "Next up: Native HTTP/3 in `java.net.http.HttpClient` (JDK 26 JEP 517).",
+      "narration": "Next lecture upgrades the HttpClient you refreshed in Section 1 straight to HTTP/3 on JDK 26."
+    }
+  ]
+}

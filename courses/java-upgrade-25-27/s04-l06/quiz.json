@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s04-l06",
+  "domain": "s04",
+  "questions": [
+    {
+      "question": "Which `jcmd` command captures readable thread dumps for thousands of virtual threads?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "`jcmd <pid> Thread.dump_to_file -format=json dump.json`",
+          "explanation": "JSON thread dumps group tasks cleanly by parent scope/executor."
+        },
+        {
+          "text": "`kill -9 <pid>`",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "JSON thread dumps group tasks cleanly by parent scope/executor."
+    }
+  ]
+}

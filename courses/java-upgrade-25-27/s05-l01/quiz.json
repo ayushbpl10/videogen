@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s05-l01",
+  "domain": "s05",
+  "questions": [
+    {
+      "question": "Which flag enables Compact Object Headers on JDK 25 LTS (JEP 519), before becoming default in JDK 27?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "-XX:+UseCompactObjectHeaders",
+          "explanation": "JEP 519 is opt-in on JDK 25 and JEP 534 makes it default ON in JDK 27."
+        },
+        {
+          "text": "-XX:+EnableTinyHeap",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "JEP 519 is opt-in on JDK 25 and JEP 534 makes it default ON in JDK 27."
+    }
+  ]
+}

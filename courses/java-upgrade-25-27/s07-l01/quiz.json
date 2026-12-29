@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s07-l01",
+  "domain": "s07",
+  "questions": [
+    {
+      "question": "Which low-level methods were removed in JDK 27 JEP 531 LazyConstant?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "isInitialized() and orElse()",
+          "explanation": "Streamlined contract keeping lazy constant semantics clear."
+        },
+        {
+          "text": "of() and get()",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Streamlined contract keeping lazy constant semantics clear."
+    }
+  ]
+}

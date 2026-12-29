@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f01-l01",
+  "title": "Variables, Primitive Types, Strings & `var`",
+  "subtitle": "Store numbers, booleans, text blocks, and use static type inference cleanly.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f01-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Variables, Types & Strings",
+      "subtitle": "Java is statically typed — the compiler catches mismatched data before your program runs.",
+      "bullets": [
+        "Core primitives: `int`, `long`, `double`, `boolean`, `char`",
+        "Immutable `String` values + multi-line text blocks `\"\"\"`",
+        "Local `var` infers the exact static type from the right-hand side"
+      ],
+      "narration": "Every value in Java has a clear type checked at compile time. Use int and long for whole numbers, double for floating-point math, boolean for true or false flags, BigDecimal for exact money, and String for immutable text."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Variables & Formatted Text Block",
+      "subtitle": "VariablesDemo.java — verified on OpenJDK 21+",
+      "code": "int age = 28;\ndouble balance = 1499.75;\nboolean active = true;\nString name = \"Ada\";\nvar summary = \"\"\"\n    User: %s | Age: %d | Balance: %.2f | Active: %s\n    \"\"\".formatted(name, age, balance, active).strip();\nSystem.out.println(summary);",
+      "highlight_lines": [1, 5, 7],
+      "callout": "Tip: Never use `double` for currency in production — use `java.math.BigDecimal`!",
+      "narration": "Notice how var summary still has static type String — Java just saves you from repeating it when it is obvious from the initializer."
+    }
+  ]
+}

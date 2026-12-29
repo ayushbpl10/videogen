@@ -1,0 +1,68 @@
+{
+  "lecture_id": "s03-l05",
+  "title": "Exhaustiveness Guarantees & API Evolution Pitfalls",
+  "subtitle": "When to omit `default` branches so adding a new subtype breaks compilation immediately instead of failing silently.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "409",
+    "441"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s03-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Exhaustiveness & Evolution Safety",
+      "subtitle": "Stop hiding future bugs behind defensive `default ->` branches.",
+      "bullets": [
+        "Omit `default` on sealed hierarchies & enums inside your own codebase",
+        "Know what happens at runtime if an external JAR adds a subtype (`MatchException`)",
+        "Use `non-sealed` deliberately only for true plugin extension points"
+      ],
+      "narration": "Adding a catch-all default branch to an exhaustive switch feels safe, but it actively destroys the compiler guarantee that sealed types give you. Omit default so new subtypes fail fast at compile time — and let Java synthesize MatchException for incompatible binary evolution."
+    },
+    {
+      "id": "comparison",
+      "kind": "comparison",
+      "title": "DOP Evolution Decisions",
+      "columns": [
+        "Pattern",
+        "Verdict",
+        "Why"
+      ],
+      "rows": [
+        [
+          "Omit `default` on sealed/enum switch",
+          "RECOMMENDED",
+          "New subtype triggers compile error everywhere"
+        ],
+        [
+          "Catch-all `default -> \"unknown\"`",
+          "AVOID",
+          "Silently swallows new business cases"
+        ],
+        [
+          "Separate JAR adds enum/sealed variant",
+          "MatchException",
+          "Clean runtime failure on skewed bytecode"
+        ]
+      ],
+      "callout": "Section 3 complete! Next section: Project Loom — Virtual Threads, Scoped Values & Structured Concurrency.",
+      "narration": "That wraps Section 3. Next up is the centerpiece concurrency section of modern Java: Project Loom."
+    },
+    {
+      "id": "match-exception",
+      "kind": "code_walkthrough",
+      "title": "Understanding MatchException in Separate Compilation",
+      "subtitle": "When JAR A adds a subtype and JAR B was compiled earlier",
+      "code": "// Library v1: sealed interface Status permits Ok, Err\n// App compiled against v1 (exhaustive, no default):\nvar msg = switch (status) {\n    case Ok _ -> \"done\";\n    case Err _ -> \"failed\";\n};\n// If Library v2 adds `Cancelled` at runtime WITHOUT recompiling App:\n// JVM throws java.lang.MatchException (cleanly, never silent!)",
+      "highlight_lines": [
+        3,
+        8
+      ],
+      "callout": "Recompiling App against v2 immediately converts the runtime MatchException into a compile-time error.",
+      "narration": "Think of MatchException as a safety net for skewed classpaths. During normal development, omitting default catches every missing case at compile time. And if two JARs ever drift out of sync at runtime, MatchException fails fast instead of silently picking a wrong fallback branch."
+    }
+  ]
+}

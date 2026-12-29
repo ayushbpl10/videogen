@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s03-l04",
+  "domain": "s03",
+  "questions": [
+    {
+      "question": "When does Data-Oriented Programming beat classic Visitor?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "When new operations are added frequently over a closed set of data variants",
+          "explanation": "Sealed types + exhaustive switches localize every new operation cleanly."
+        },
+        {
+          "text": "When adding mutable plugin subclasses at runtime",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Sealed types + exhaustive switches localize every new operation cleanly."
+    }
+  ]
+}

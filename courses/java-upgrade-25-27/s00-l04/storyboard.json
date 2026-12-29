@@ -1,0 +1,75 @@
+{
+  "lecture_id": "s00-l04",
+  "title": "Companion Repository Tour & Upgrade Lab Workflow",
+  "subtitle": "How every section pairs Before/After code, real compiler diagnostics, quiz checks, and benchmark scripts.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-upgrade-25-27/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "How to Get the Most Out of This Series",
+      "subtitle": "Every lecture follows a predictable Concept → Diff → Verified Output → Pitfall → Reference loop.",
+      "bullets": [
+        "Download each lecture's `code.zip` or clone the companion repository",
+        "Run every `Before` file on JDK 21 and every `After` file on JDK 25/27",
+        "Check `lesson_notes.md` for official OpenJDK JEP links & production gotchas",
+        "Verify recall with each lecture's scenario quiz"
+      ],
+      "narration": "Every lecture in this course follows one repeatable workflow: understand the mental model, study the Before versus After diff, run the verified code locally or in Docker, inspect at least one real pitfall, and check the official JEP references. Let us jump straight into Section 1 to catch up cleanly on Java 8 through Java 21 essentials."
+    },
+    {
+      "id": "layout",
+      "kind": "diagram",
+      "title": "Per-Lecture Folder Structure",
+      "diagram_steps": [
+        "storyboard.json\n& lesson_notes.md",
+        "code/\nBefore & After .java",
+        "quiz.json\nScenario checks",
+        "run.sh\nTemurin Docker run"
+      ],
+      "bullets": [
+        "All 8 sections live under `courses/java-upgrade-25-27/sXX-lYY/`",
+        "Use `videogen course run-java <file> --jdk 25` to verify any snippet cleanly"
+      ],
+      "callout": "Ready? Next stop: Section 1 — Catch-Up Express from Java 8 to 17 & 21!",
+      "narration": "Each lecture keeps its source code, quizzes, notes, and runner script self-contained so you can jump directly to any topic you need during a real upgrade sprint. See you in Section 1!"
+    },
+    {
+      "id": "workflow-tips",
+      "kind": "comparison",
+      "title": "Suggested Learning Pace by Experience",
+      "columns": [
+        "Your Current JDK",
+        "Recommended Path",
+        "Focus Sections"
+      ],
+      "rows": [
+        [
+          "Java 8",
+          "Go sequentially S0 → S7",
+          "Don't skip S1! Records, Sealed & Patterns unlock S3–S7"
+        ],
+        [
+          "Java 11",
+          "S0 → S1 (skim l01) → S2 → S7",
+          "Focus heavily on S1 l02–l06 + S2–S6"
+        ],
+        [
+          "Java 17",
+          "S0 → S1 l04–l06 → S2 → S7",
+          "Sequenced Collections, Loom & JDK 25–27 deltas"
+        ],
+        [
+          "Java 21",
+          "S0 → S2 → S7 (deep dive)",
+          "Every JEP 22–27 delta, AOT, JFR, Loom updates"
+        ]
+      ],
+      "callout": "Use `lesson_notes.md` as your team's internal upgrade wiki page.",
+      "narration": "Tailor your viewing path to your team's starting version. Java 8 developers should walk straight through Section 1 first because Records, Sealed Hierarchies, and Pattern Matching are the foundation for everything that follows. Java 21 developers can skim Section 1 and spend maximum time in Sections 2 through 7 where every JDK 22 to 27 upgrade shines."
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "lecture_id": "s07-l01",
+  "title": "Stable / Lazy Constants (JEP 502 / 531 Preview)",
+  "subtitle": "Combine thread-safe deferred initialization with HotSpot JIT constant-folding speed.",
+  "jdk": "27",
+  "feature_stage": "preview",
+  "jeps": [
+    "502",
+    "531"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s07-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Stable → Lazy Constants (PREVIEW)",
+      "subtitle": "JEP 502 (JDK 25) evolved into JEP 531 `LazyConstant` (3rd Preview, JDK 27).",
+      "bullets": [
+        "Initialize expensive objects on first `.get()` with at-most-once thread safety",
+        "JIT treats the computed value as a true `@Stable` constant for maximum speed",
+        "Collection helpers: `List.ofLazy`, `Set.ofLazy` (added JDK 27), `Map.ofLazy`"
+      ],
+      "narration": "Classic double-checked locking is ugly and loses constant-folding optimizations. JEP 502 in JDK 25 introduced Stable Values, refined into LazyConstant in JDK 27 JEP 531 — giving you thread-safe lazy initialization with full JIT constant folding."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "JDK 27 JEP 531 API (Streamlined)",
+      "subtitle": "Run with: java --enable-preview LazyConstantsDemo.java",
+      "code": "private static final LazyConstant<String> CONFIG =\n    LazyConstant.of(() -> \"loaded-config-v2\");\n\nprivate static final List<Integer> SQUARES =\n    List.ofLazy(5, i -> i * i);\n\npublic static void main(String[] args) {\n    System.out.println(\"Config: \" + CONFIG.get());\n    System.out.println(\"Square(4): \" + SQUARES.get(4));\n}",
+      "highlight_lines": [
+        1,
+        2,
+        5,
+        8
+      ],
+      "callout": "JDK 27 change: low-level `isInitialized()` and `orElse()` were removed to keep the contract crisp.",
+      "narration": "Notice how minimal the API is in JDK 27: just LazyConstant.of and get, plus List, Set, and Map ofLazy factories."
+    },
+    {
+      "id": "lazy-vs-dcl",
+      "kind": "code_diff",
+      "title": "Double-Checked Locking vs LazyConstant (JEP 531 Preview)",
+      "label_left": "Legacy Double-Checked Locking",
+      "label_right": "JDK 27 JEP 531 (Preview)",
+      "code_left": "private volatile Config cfg;\nConfig getConfig() {\n    Config local = cfg;\n    if (local == null) {\n        synchronized (this) {\n            local = cfg;\n            if (local == null) {\n                cfg = local = loadConfig();\n            }\n        }\n    }\n    return local;\n}",
+      "code_right": "private final LazyConstant<Config> cfg =\n    LazyConstant.of(this::loadConfig);\n\nConfig getConfig() {\n    return cfg.get();\n}",
+      "highlight_lines": [
+        1,
+        2,
+        5
+      ],
+      "callout": "LazyConstant unlocks JIT constant-folding that manual `volatile` double-checked locking cannot match.",
+      "narration": "Twelve lines of error-prone volatile double-checked locking shrink into a single declarative field — and HotSpot treats the resolved value as a true constant for aggressive inlining and folding."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 502: Stable Values (Preview, JDK 25)",
+          "url": "https://openjdk.org/jeps/502"
+        },
+        {
+          "label": "JEP 531: Lazy Constants (3rd Preview, JDK 27)",
+          "url": "https://openjdk.org/jeps/531"
+        }
+      ],
+      "callout": "Next up: Vector API Incubator (`JEP 508` / `JEP 537`) — portable SIMD.",
+      "narration": "Next lecture previews portable SIMD acceleration with the Vector API."
+    }
+  ]
+}

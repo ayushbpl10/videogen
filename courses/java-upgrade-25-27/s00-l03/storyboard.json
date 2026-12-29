@@ -1,0 +1,88 @@
+{
+  "lecture_id": "s00-l03",
+  "title": "Maven & Gradle Toolchains plus --enable-preview Safely",
+  "subtitle": "Pin JDK compilation targets independently from your IDE and keep preview flags out of production artifacts.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-upgrade-25-27/s00-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Build Toolchains & Preview Isolation",
+      "subtitle": "Avoid 'works on my JDK' failures and accidental preview bytecode in shipped JARs.",
+      "bullets": [
+        "Configure Maven `<release>25</release>` and Toolchains plugin",
+        "Configure Gradle `java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }`",
+        "Remember: `--enable-preview` bytecode only runs on the EXACT same JDK version"
+      ],
+      "narration": "Never rely on whatever JDK happens to be in a developer's shell. Configure Maven release or Gradle toolchains so builds always target JDK 25 cleanly. And remember the golden preview rule: class files compiled with enable-preview are version-locked to that exact JDK major release."
+    },
+    {
+      "id": "diff-builds",
+      "kind": "code_diff",
+      "title": "Maven vs Gradle JDK 25 Configuration",
+      "label_left": "pom.xml (Maven)",
+      "label_right": "build.gradle.kts (Gradle)",
+      "code_left": "<plugin>\n  <artifactId>maven-compiler-plugin</artifactId>\n  <configuration>\n    <release>25</release>\n    <!-- preview profile only: -->\n    <!-- <compilerArgs>--enable-preview</compilerArgs> -->\n  </configuration>\n</plugin>",
+      "code_right": "java {\n    toolchain {\n        languageVersion.set(\n            JavaLanguageVersion.of(25)\n        )\n    }\n}\n// Keep --enable-preview in isolated lab subprojects",
+      "highlight_lines": [
+        3,
+        4
+      ],
+      "callout": "Use `<release>25</release>` instead of `<source>`/`<target>` to prevent accidentally calling newer JDK APIs.",
+      "narration": "Notice release 25 in Maven instead of separate source and target tags. Release enforces both bytecode version and API signatures from JDK 25, stopping subtle NoSuchMethodError surprises in production. Keep enable-preview strictly inside an opt-in profile or sandbox module."
+    },
+    {
+      "id": "preview-gotcha",
+      "kind": "comparison",
+      "title": "Preview vs Incubator vs Standard Flags",
+      "columns": [
+        "Stage",
+        "Compile Flag",
+        "Runtime Flag",
+        "Bytecode Lock"
+      ],
+      "rows": [
+        [
+          "Standard / Final",
+          "none",
+          "none",
+          "Runs on same or newer JDK"
+        ],
+        [
+          "Preview",
+          "--enable-preview --release N",
+          "--enable-preview",
+          "Locked to EXACT JDK N"
+        ],
+        [
+          "Incubator",
+          "--add-modules jdk.incubator.*",
+          "--add-modules jdk.incubator.*",
+          "API may change/rename"
+        ]
+      ],
+      "callout": "Never publish a Maven Central library compiled with `--enable-preview` — consumers will crash with UnsupportedClassVersionError.",
+      "narration": "Here is the rule that prevents nasty CI surprises. Standard class files compiled with release 25 run on JDK 25, 26, and 27 cleanly. Preview class files carry a special minor version marker of 65535, so the JVM refuses to load JDK 25 preview bytecode on JDK 26 or 27 even with enable-preview turned on. Always quarantine preview experiments inside separate test or lab subprojects."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "Maven Compiler Plugin --release",
+          "url": "https://maven.apache.org/plugins/maven-compiler-plugin/"
+        },
+        {
+          "label": "Gradle Java Toolchains",
+          "url": "https://docs.gradle.org/current/userguide/toolchains.html"
+        }
+      ],
+      "callout": "Next up: touring the companion repository and benchmark workflow.",
+      "narration": "Check the Maven and Gradle toolchain docs for auto-provisioning setups. Next lecture closes Section 0 with a quick tour of the companion repository."
+    }
+  ]
+}

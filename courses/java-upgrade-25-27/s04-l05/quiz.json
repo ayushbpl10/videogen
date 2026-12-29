@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s04-l05",
+  "domain": "s04",
+  "questions": [
+    {
+      "question": "What key safety guarantee does `StructuredTaskScope` add over `CompletableFuture.allOf`?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Automatic cancellation of sibling subtasks on failure/timeout",
+          "explanation": "Prevents orphan background calls after parent exit."
+        },
+        {
+          "text": "Automatic SQL transaction rollback",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Prevents orphan background calls after parent exit."
+    }
+  ]
+}

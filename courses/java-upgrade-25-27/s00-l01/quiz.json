@@ -1,0 +1,18 @@
+{
+  "lecture_id": "s00-l01",
+  "domain": "s00",
+  "questions": [
+    {
+      "question": "Which JDK release is the current Long-Term Support (LTS) production baseline covered as the core of this course?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "JDK 25 (Sep 2025)", "explanation": "Correct! JDK 25 succeeded JDK 21 as the LTS baseline."},
+        {"text": "JDK 26 (Mar 2026)", "explanation": "JDK 26 is a 6-month feature release, not LTS."},
+        {"text": "JDK 27 (Sep 2026)", "explanation": "JDK 27 is a 6-month feature release, not LTS."},
+        {"text": "JDK 23", "explanation": "Non-LTS release."}
+      ],
+      "correct": "1",
+      "explanation": "LTS releases follow a 2-year cadence: JDK 17 -> 21 -> 25 -> 29."
+    }
+  ]
+}

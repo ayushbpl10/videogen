@@ -1,0 +1,72 @@
+{
+  "lecture_id": "s05-l02",
+  "title": "G1 GC Everywhere (JDK 27 JEP 523) & Reduced Synchronization (JEP 522)",
+  "subtitle": "Small containers no longer silently fall back to Serial GC — plus higher G1 throughput with less internal locking.",
+  "jdk": "27",
+  "feature_stage": "stable",
+  "jeps": [
+    "522",
+    "523"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s05-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "G1 GC Modernization (JEPs 522 & 523)",
+      "subtitle": "Consistent GC behavior from 1-vCPU containers up to multi-socket servers.",
+      "bullets": [
+        "JEP 522 (JDK 26): improves G1 throughput by cutting synchronization between mutator & GC threads",
+        "JEP 523 (JDK 27): G1 becomes the default GC across ALL environments (no silent Serial GC switch)",
+        "Explicit `-XX:+UseSerialGC` remains available if you truly want minimal RSS on tiny tools"
+      ],
+      "narration": "Historically, running a Java microservice inside a small 1-vCPU container quietly downgraded the default GC from G1 to Serial GC, causing surprising pause spikes under load. JDK 27 JEP 523 eliminates that trap by making G1 the default everywhere, while JDK 26 JEP 522 reduces G1's internal synchronization overhead."
+    },
+    {
+      "id": "g1-container-impact",
+      "kind": "comparison",
+      "title": "Container Ergonomics Before vs After JDK 27 (JEP 523)",
+      "columns": [
+        "Container Size",
+        "JDK 25 Default GC",
+        "JDK 27 Default GC"
+      ],
+      "rows": [
+        [
+          "1 vCPU, 1 GB RAM",
+          "Serial GC (stop-the-world pauses!)",
+          "G1 GC (predictable concurrent pauses)"
+        ],
+        [
+          "2+ vCPU, >= 2 GB RAM",
+          "G1 GC",
+          "G1 GC (+ JEP 522 throughput gains)"
+        ],
+        [
+          "Explicit opt-out",
+          "N/A",
+          "`-XX:+UseSerialGC` still available"
+        ]
+      ],
+      "callout": "Watch RSS overhead slightly on ultra-tiny CLI tools — opt back into Serial GC only if RAM-starved.",
+      "narration": "In Kubernetes clusters running hundreds of 1-vCPU pods, silent fallback to Serial GC caused unexplained latency spikes whenever traffic bursted. JEP 523 in JDK 27 makes behavior predictable across laptops, tiny pods, and beefy servers alike."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 522: G1 GC Improve Throughput by Reducing Synchronization (JDK 26)",
+          "url": "https://openjdk.org/jeps/522"
+        },
+        {
+          "label": "JEP 523: Make G1 the Default Garbage Collector in All Environments (JDK 27)",
+          "url": "https://openjdk.org/jeps/523"
+        }
+      ],
+      "callout": "Audit container memory limits when upgrading tiny 1-vCPU services to JDK 27.",
+      "narration": "Next up: comparing Generational Shenandoah, Generational ZGC, and G1 so you pick the right collector."
+    }
+  ]
+}

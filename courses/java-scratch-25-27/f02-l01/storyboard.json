@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f02-l01",
+  "title": "Classes, Constructors, Encapsulation & `this`",
+  "subtitle": "Protect object invariants by validating arguments upfront and hiding mutable state.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["513"],
+  "repo_path": "courses/java-scratch-25-27/f02-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Classes & Encapsulation",
+      "subtitle": "Never expose raw fields when an invariant matters — enforce rules at construction and mutation boundaries.",
+      "bullets": [
+        "Keep fields `private` and prefer `final` wherever possible",
+        "Validate constructor inputs immediately (fail fast!)",
+        "Later in Module m01, JEP 513 lets you validate even before `super(...)`"
+      ],
+      "narration": "Encapsulation is about protecting invariants. A bank account balance should never accidentally become negative because another class modified a public field. Keep state private, validate inputs in constructors, and expose intentional methods like deposit."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Safe BankAccount Class",
+      "subtitle": "BankAccountDemo.java — verified on OpenJDK 21+",
+      "code": "private final String owner;\nprivate long balanceCents;\n\nBankAccount(String owner, long initialCents) {\n    if (owner == null || owner.isBlank()) throw new IllegalArgumentException();\n    if (initialCents < 0) throw new IllegalArgumentException();\n    this.owner = owner.strip();\n    this.balanceCents = initialCents;\n}",
+      "highlight_lines": [1, 5, 6],
+      "callout": "Notice `balanceCents` uses integer cents instead of `double` to avoid floating-point rounding drift.",
+      "narration": "Storing money as integer cents or BigDecimal avoids the classic 0.1 plus 0.2 floating-point trap."
+    }
+  ]
+}

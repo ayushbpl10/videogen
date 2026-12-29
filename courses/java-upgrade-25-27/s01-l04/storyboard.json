@@ -1,0 +1,93 @@
+{
+  "lecture_id": "s01-l04",
+  "title": "Sequenced Collections & Collection Factory Upgrades",
+  "subtitle": "Replace `get(size() - 1)` and awkward reverse loops with SequencedCollection, SequencedSet & SequencedMap (JEP 431).",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "431"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s01-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Sequenced Collections (JEP 431)",
+      "subtitle": "Uniform `getFirst()`, `getLast()`, and `reversed()` views across Lists, Deques, LinkedHashSet, and LinkedHashMap.",
+      "bullets": [
+        "No more `list.get(list.size() - 1)` off-by-one clutter",
+        "Zero-copy `reversed()` view works with enhanced for-loops and Streams",
+        "`SequencedMap` adds `firstEntry()`, `lastEntry()`, `putFirst()`, `putLast()`"
+      ],
+      "narration": "For twenty-five years, Java collections had no uniform way to access the first or last element across lists, deques, and ordered maps. JEP 431 in JDK 21 fills that gap cleanly with SequencedCollection, SequencedSet, and SequencedMap."
+    },
+    {
+      "id": "diff",
+      "kind": "code_diff",
+      "title": "Java 8 Indexing vs Java 21 Sequenced API",
+      "label_left": "Java 8 Style",
+      "label_right": "JDK 21+ (JEP 431)",
+      "code_left": "var first = versions.get(0);\nvar last = versions.get(versions.size() - 1);\n// Reverse iteration required ListIterator\nfor (int i = versions.size() - 1; i >= 0; i--) {\n    process(versions.get(i));\n}",
+      "code_right": "var first = versions.getFirst();\nvar last = versions.getLast();\nfor (var v : versions.reversed()) {\n    process(v);\n}",
+      "highlight_lines": [
+        1,
+        2,
+        3
+      ],
+      "callout": "Watch out: `getFirst()`/`getLast()` throw `NoSuchElementException` on empty collections.",
+      "narration": "Notice how readable getFirst, getLast, and reversed are — and reversed returns a view without copying elements. Just watch out on Spring or custom List subclasses if upgrading from older libraries with colliding method signatures."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java SequencedCollectionsDemo.java",
+      "output": "first=8, last=25\nreversed=[25, 21, 17, 8]\nfirstEntry=JDK 21=2023, lastEntry=JDK 25=2025",
+      "exit_code": 0,
+      "callout": "Compiled and verified on local OpenJDK 21.",
+      "narration": "Uniform, expressive, and verified directly on OpenJDK 21."
+    },
+    {
+      "id": "seq-pitfall",
+      "kind": "comparison",
+      "title": "JDK 21 SequencedCollection Upgrade Pitfalls",
+      "columns": [
+        "Check",
+        "Impact",
+        "Fix"
+      ],
+      "rows": [
+        [
+          "Custom `List` with `getFirst()` returning different type",
+          "Compile clash after JDK 21",
+          "Rename custom helper or match return type"
+        ],
+        [
+          "Empty collection `getFirst()` / `getLast()`",
+          "Throws `NoSuchElementException`",
+          "Guard with `isEmpty()` first"
+        ],
+        [
+          "Mutating `reversed()` view",
+          "Reflects back in original collection",
+          "Copy if you need an isolated snapshot"
+        ]
+      ],
+      "callout": "Watch out for Spring/legacy libraries exposing custom `getFirst()` or `addFirst()` signatures when upgrading from Java 8/17.",
+      "narration": "Two quick upgrade notes for Sequenced Collections. First, older custom List implementations that already defined getFirst or removeLast with incompatible return types can clash on JDK 21 — check those during compile. Second, calling reversed returns a live backed view, not a copy, so mutating it mutates the original collection directly."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 431: Sequenced Collections",
+          "url": "https://openjdk.org/jeps/431"
+        }
+      ],
+      "callout": "Next up: Pattern matching for instanceof and switch (JEPs 394 & 441).",
+      "narration": "Next lecture: pattern matching for instanceof and switch — the baseline before record deconstruction and primitive patterns."
+    }
+  ]
+}

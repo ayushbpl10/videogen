@@ -1,0 +1,72 @@
+{
+  "lecture_id": "s00-l02",
+  "title": "Installing JDK 21, 25 (LTS) & 27 Side-by-Side (SDKMAN & Docker)",
+  "subtitle": "Switch JDK versions per terminal or CI job in seconds with zero conflicts.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-upgrade-25-27/s00-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Multi-JDK Setup: SDKMAN & Docker",
+      "subtitle": "Run JDK 21, JDK 25 LTS, and JDK 27 side by side without polluting your global PATH.",
+      "bullets": [
+        "Install Temurin JDK 21, 25, and 27 with SDKMAN on Linux/macOS/WSL",
+        "Use `.sdkmanrc` so every project switches JDKs automatically",
+        "Use pinned `eclipse-temurin:25-jdk` and `27-jdk` Docker images for reproducible CI"
+      ],
+      "narration": "Upgrading safely means comparing behavior across JDK versions side by side. Never overwrite your only system JDK. In this lecture, we configure SDKMAN for fast local switching and pinned Eclipse Temurin Docker images for reproducible CI builds."
+    },
+    {
+      "id": "sdkman",
+      "kind": "terminal",
+      "title": "Installing & Switching JDKs with SDKMAN",
+      "command": "sdk list java && sdk install java 25-tem && sdk install java 27-tem && sdk use java 25-tem",
+      "output": "Using java version 25-tem in this shell.\njava -version\nopenjdk version \"25\" ...",
+      "exit_code": 0,
+      "callout": "Commit a `.sdkmanrc` file at repo root and run `sdk env` when entering the project.",
+      "narration": "With SDKMAN, installing Eclipse Temurin 25 and 27 takes seconds. Use sdk use java for the current shell, or commit a dot sdkmanrc file so every developer on your team automatically picks up the exact same build."
+    },
+    {
+      "id": "docker",
+      "kind": "terminal",
+      "title": "Zero-Install Reproducible Runs with Docker",
+      "command": "docker run --rm --network=none -v \"$PWD:/work:ro\" -w /work eclipse-temurin:25-jdk java --version",
+      "output": "openjdk 25 ... Eclipse Temurin",
+      "exit_code": 0,
+      "callout": "Every companion lecture folder ships a `run.sh` that uses `--network=none` and read-only mounts.",
+      "narration": "If you cannot install multiple JDKs locally, Docker gives you exact parity with CI. Every companion folder in this course uses read-only mounts and network disabled for clean, safe execution."
+    },
+    {
+      "id": "sdkmanrc-tip",
+      "kind": "code_walkthrough",
+      "title": "Pinning Project JDKs with .sdkmanrc",
+      "subtitle": "Commit this 1-line file at repo root so every engineer matches CI",
+      "code": "# .sdkmanrc (place at repository root)\njava=25.0.0-tem\n# Run once in shell:\n# sdk env install\n# sdk env",
+      "highlight_lines": [
+        2
+      ],
+      "callout": "Enable `sdkman_auto_env=true` in `~/.sdkman/etc/config` to switch JDKs automatically on `cd`.",
+      "narration": "Do not depend on Slack messages telling teammates which JDK patch to install. Commit a tiny dot-sdkmanrc file at the root of each repository. With auto-env turned on, simply changing into the directory switches your shell between JDK 21, JDK 25, and JDK 27 automatically, keeping local runs consistent with Docker and CI."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "Eclipse Temurin (Adoptium)",
+          "url": "https://adoptium.net/"
+        },
+        {
+          "label": "SDKMAN! CLI Guide",
+          "url": "https://sdkman.io/usage/"
+        }
+      ],
+      "callout": "Next up: Maven & Gradle toolchains plus isolating `--enable-preview` flags.",
+      "narration": "Grab Eclipse Temurin from Adoptium or via SDKMAN. Next lecture, we lock down Maven and Gradle toolchains and isolate preview flags properly."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "lecture_id": "s02-l06",
+  "title": "Refactoring Lab: Java 8 Utility Service to Java 25 (LTS)",
+  "subtitle": "Combine JEP 512, JEP 513, JEP 485 Stream Gatherers, and `var` in one clean before/after migration.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["511", "512", "513", "485"],
+  "repo_path": "courses/java-upgrade-25-27/s02-l06/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Section 2 Refactoring Lab: Java 8 → JDK 25 LTS",
+      "subtitle": "Put every Java 25 language & ergonomics upgrade together on a realistic event-batching utility.",
+      "bullets": [
+        "Replace manual index-loop partitioning with Gatherers.windowFixed",
+        "Validate & normalize fields in a JEP 513 constructor prologue",
+        "Run standalone utility scripts with JEP 512 compact source + IO.println",
+        "Preserve 100% identical runtime behavior with half the code"
+      ],
+      "narration": "To close out Section 2, let us refactor a classic Java 8 event-batching utility step by step into idiomatic JDK 25 LTS. Every single upgrade earns its keep: clearer intent, safer construction, and zero manual index-loop bugs."
+    },
+    {
+      "id": "diff-lab",
+      "kind": "code_diff",
+      "title": "Before vs After: Full Refactor",
+      "label_left": "LegacyBatchService.java (Java 8)",
+      "label_right": "ModernBatchLab.java (JDK 25 LTS)",
+      "code_left": "import java.util.*;\n\npublic class LegacyBatchService {\n    private final int batchSize;\n    public LegacyBatchService(int b) {\n        if (b <= 0) throw new IllegalArgumentException();\n        this.batchSize = b;\n    }\n    public List<List<String>> partition(List<String> e) {\n        List<List<String>> out = new ArrayList<>();\n        for (int i = 0; i < e.size(); i += batchSize)\n            out.add(e.subList(i, Math.min(i + batchSize, e.size())));\n        return out;\n    }\n}",
+      "code_right": "static class ModernBatcher extends BaseBatcher {\n    final String name;\n    ModernBatcher(String name, int batchSize) {\n        if (batchSize <= 0) throw new IllegalArgumentException();\n        this.name = (name == null || name.isBlank())\n            ? \"default\" : name.strip();\n        super(batchSize);\n    }\n    List<List<String>> partition(List<String> e) {\n        return e.stream()\n            .gather(Gatherers.windowFixed(batchSize))\n            .toList();\n    }\n}",
+      "highlight_lines": [4, 5, 11],
+      "callout": "Gatherers.windowFixed returns unmodifiable lists — safer than subList views backed by mutable inputs!",
+      "narration": "Look at that subtle production win on the right. Legacy subList returns a mutable view tied to the original list, which can trigger ConcurrentModificationException later. Gatherers.windowFixed produces clean unmodifiable batches, while our JEP 513 prologue validates batchSize and normalizes name before calling super."
+    },
+    {
+      "id": "terminal-lab",
+      "kind": "terminal",
+      "title": "Verified Lab Execution",
+      "command": "java LegacyBatchService.java && java ModernBatchLab.java",
+      "output": "Legacy batches: [[E1, E2], [E3, E4], [E5]]\ningest batches: [[E1, E2], [E3, E4], [E5]]",
+      "exit_code": 0,
+      "callout": "Section 2 complete! Ready for Section 3: Data-Oriented Programming & Advanced Pattern Matching.",
+      "narration": "Both produce identical batch boundaries, and the JDK 25 version eliminates boilerplate, manual index arithmetic, and fragile subList aliasing. Next section, we dive into Data-Oriented Programming and Pattern Matching — including Primitive Types in Patterns."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Section 2 Summary References",
+      "references": [
+        {"label": "JEP 511: Module Import Declarations", "url": "https://openjdk.org/jeps/511"},
+        {"label": "JEP 512: Compact Source Files and Instance Main Methods", "url": "https://openjdk.org/jeps/512"},
+        {"label": "JEP 513: Flexible Constructor Bodies", "url": "https://openjdk.org/jeps/513"},
+        {"label": "JEP 485: Stream Gatherers", "url": "https://openjdk.org/jeps/485"}
+      ],
+      "callout": "Next up: Section 3 — Record Patterns, Guarded `when`, Unnamed `_`, and JEP 507/532 Primitive Patterns.",
+      "narration": "Save all four JEPs from Section 2 as your Java 25 LTS ergonomics checklist. In Section 3, we move into Data-Oriented Programming and advanced pattern matching."
+    }
+  ]
+}

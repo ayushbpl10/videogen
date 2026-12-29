@@ -1,0 +1,36 @@
+{
+  "lecture_id": "f03-l01",
+  "title": "List, Set, Map, Sequenced Collections & Generics",
+  "subtitle": "Pick the right container for ordering, uniqueness, and fast lookups — with compile-time generic safety.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["431"],
+  "repo_path": "courses/java-scratch-25-27/f03-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Collections & Generics Essentials",
+      "subtitle": "Use immutable factory methods (`List.of`, `Set.of`, `Map.of`) and Sequenced accessors by default.",
+      "bullets": [
+        "`List` = ordered sequence allowing duplicates (`ArrayList`, `List.of`)",
+        "`Set` = unique elements (`HashSet`, `LinkedHashSet`, `Set.of`)",
+        "`Map` = key → value lookup (`HashMap`, `LinkedHashMap`, `Map.of`)"
+      ],
+      "narration": "Almost every Java program spends most of its time transforming Lists, Sets, and Maps. Start with immutable factories like List.of, Set.of, and Map.of when data does not need to change, and use generics so type mismatches are caught at compile time."
+    },
+    {
+      "id": "table",
+      "kind": "comparison",
+      "title": "Quick Container Selection Guide",
+      "columns": ["Need", "Pick", "Notes"],
+      "rows": [
+        ["Ordered, duplicates OK", "`List` / `ArrayList`", "`getFirst()` / `getLast()` since JDK 21"],
+        ["Fast membership, unique", "`Set` / `HashSet`", "Requires proper `equals`/`hashCode`"],
+        ["Key → value lookup", "`Map` / `HashMap`", "Use Records as composite keys!"]
+      ],
+      "callout": "Remember: `List.of`/`Set.of`/`Map.of` reject `null` elements and are unmodifiable.",
+      "narration": "Next lecture covers handling errors safely with exceptions and try-with-resources."
+    }
+  ]
+}

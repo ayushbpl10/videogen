@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s04-l03",
+  "domain": "s04",
+  "questions": [
+    {
+      "question": "What happens when calling `SCOPED_VALUE.orElse(null)` in final JDK 25 (JEP 506)?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Throws NullPointerException",
+          "explanation": "Final JEP 506 rejects null fallbacks — check `isBound()` instead."
+        },
+        {
+          "text": "Returns null safely",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Final JEP 506 rejects null fallbacks — check `isBound()` instead."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s03-l02",
+  "domain": "s03",
+  "questions": [
+    {
+      "question": "Can you use `_` multiple times inside the same record pattern under JEP 456?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Yes — unnamed bindings never collide",
+          "explanation": "Each `_` explicitly discards an unused component."
+        },
+        {
+          "text": "No — compile error",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Each `_` explicitly discards an unused component."
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "lecture_id": "s06-l05",
+  "title": "Prepare to Make Final Mean Final (JDK 26 JEP 500) & Reflection Audit",
+  "subtitle": "Find and fix libraries mutating `final` fields via reflection before warnings turn into hard runtime errors.",
+  "jdk": "26",
+  "feature_stage": "stable",
+  "jeps": [
+    "500"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s06-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Final Means Final (JEP 500, JDK 26)",
+      "subtitle": "Deep reflection (`Field.setAccessible` + `Field.set`) mutating `final` fields now warns by default.",
+      "bullets": [
+        "Enables stronger JVM constant-folding and integrity guarantees",
+        "Audit older serialization, mocking, and DI libraries in your CI test suite",
+        "Flag: `--illegal-final-field-mutation=deny` to fail fast in staging!"
+      ],
+      "narration": "For years, libraries quietly mutated final fields via reflection, breaking JVM optimizations and immutability guarantees. Starting in JDK 26, JEP 500 warns on final field mutation by default — run CI with illegal-final-field-mutation equals deny to catch offenders early."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Auditing Dependencies in CI",
+      "command": "java --illegal-final-field-mutation=deny -jar app.jar",
+      "output": "Test suite fails immediately on any library mutating a final field.",
+      "exit_code": 0,
+      "callout": "Upgrade Jackson, Mockito, Spring, and Hibernate before flipping deny in production.",
+      "narration": "Test early in CI so you can upgrade offending libraries calmly instead of hitting surprises on a future JDK release."
+    },
+    {
+      "id": "jep500-remediation",
+      "kind": "comparison",
+      "title": "Remediating Final-Field Mutation Warnings (JEP 500)",
+      "columns": [
+        "Offending Pattern",
+        "Clean Fix"
+      ],
+      "rows": [
+        [
+          "Old Jackson / Gson / Hibernate mutating `final`",
+          "Upgrade to latest release supporting Records/ctors"
+        ],
+        [
+          "Mockito / reflection test helper mutating `final`",
+          "Pass values via constructor or use `--enable-final-field-mutation` narrowly"
+        ],
+        [
+          "Internal utility using `Field.setAccessible(true)`",
+          "Refactor to immutable copy or `with*` builder method"
+        ]
+      ],
+      "callout": "Never hide JEP 500 warnings globally with blanket flags — track and clear them during CI.",
+      "narration": "Whenever JEP 500 logs a warning during your test suite, capture the offending module stack trace and check for a newer library release first. Only apply narrow enable-final-field-mutation flags as a temporary bridge while upgrading."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 500: Prepare to Make Final Mean Final (JDK 26)",
+          "url": "https://openjdk.org/jeps/500"
+        }
+      ],
+      "callout": "Next up: Removed legacy ports & APIs (32-bit x86 JEP 503, Applet API JEP 504).",
+      "narration": "Next lecture closes Section 6 with removed legacy ports and APIs to check before upgrading."
+    }
+  ]
+}

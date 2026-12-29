@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f03-l03",
+  "title": "Maven, Gradle & Your First JUnit 5 Tests",
+  "subtitle": "Structure a real Java project, manage dependencies cleanly, and write fast automated unit tests.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f03-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Build Tools & JUnit 5 Testing",
+      "subtitle": "Move from single scripts to confident, testable multi-file applications.",
+      "bullets": [
+        "Standard layout: `src/main/java` and `src/test/java`",
+        "Write clear Arrange–Act–Assert tests with `@Test` and `assertEquals`",
+        "Run `mvn test` or `./gradlew test` on every commit in CI"
+      ],
+      "narration": "Tests are what turn a student project into professional software. With Maven or Gradle plus JUnit 5, every change runs in seconds and proves your code still satisfies its contract. From here, Modules m01 through m04 take you straight through Java 25 LTS, Pattern Matching, Project Loom, JVM internals, Security, and JDK 27!"
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "First JUnit 5 Test",
+      "subtitle": "ExpenseCalculatorTest.java",
+      "code": "class ExpenseCalculatorTest {\n    @Test\n    void computesTotalAndAverage() {\n        double[] items = { 12.50, 45.00, 18.25, 24.25 };\n        assertEquals(100.00, ExpenseCalculator.total(items), 0.001);\n        assertEquals(25.00, ExpenseCalculator.average(items), 0.001);\n    }\n}",
+      "highlight_lines": [2, 5, 6],
+      "callout": "Congratulations! Next modules (`m01`–`m04`) unlock the full modern JDK 25–27 professional stack.",
+      "narration": "Notice the crisp Arrange-Act-Assert rhythm and explicit delta tolerance for floating-point assertions. Now let us dive into Module m01!"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "lecture_id": "f00-l01",
+  "title": "Welcome! How Java, the JVM & Bytecode Work",
+  "subtitle": "Plain-English mental model of `.java` source code, `javac`, `.class` bytecode, and the JVM.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f00-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Welcome to Modern Java 25 (LTS) – 27",
+      "subtitle": "Learn Java the modern way — clean syntax, zero outdated boilerplate, real hands-on projects.",
+      "bullets": [
+        "Write human-readable `.java` source files",
+        "Compile to portable `.class` bytecode that runs anywhere with a JVM",
+        "Understand why HotSpot JIT makes Java fast for long-running backends",
+        "Progress from zero experience straight through Loom, JVM tuning & JDK 27"
+      ],
+      "narration": "Welcome to Modern Java from Scratch. Unlike older tutorials that teach outdated Java 8 boilerplate first, this course starts directly on clean JDK 25 LTS syntax. First, let us build a simple mental model of what happens when your code runs: you write a dot-java file, javac compiles it into portable bytecode, and the Java Virtual Machine executes and optimizes it for your CPU."
+    },
+    {
+      "id": "jvm-flow",
+      "kind": "diagram",
+      "title": "From Code to Running Application",
+      "diagram_steps": [
+        "Hello.java\n(Your source code)",
+        "javac\n(Type & syntax check)",
+        "Hello.class\n(JVM bytecode)",
+        "JVM + JIT\n(Runs on Linux/Mac/Win)"
+      ],
+      "bullets": [
+        "JDK = Developer Kit (`javac` + `java` + tools) — install the JDK, not just a JRE",
+        "Write once, run anywhere: the same bytecode runs on Linux x86, Apple Silicon, and Windows"
+      ],
+      "callout": "On JDK 25, `java Hello.java` compiles in memory automatically so beginners can run code in one step!",
+      "narration": "Think of bytecode as a universal instruction format. Instead of rewriting your program separately for Windows, Mac, and Linux, javac produces one clean bytecode format and each platform's JVM translates hot paths into native machine instructions automatically."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {"label": "dev.java — Official Java Learning Portal", "url": "https://dev.java/learn/"},
+        {"label": "OpenJDK JDK 25 Documentation", "url": "https://openjdk.org/projects/jdk/25/"}
+      ],
+      "callout": "Next up: installing JDK 25 LTS and writing your very first 3-line Java program!",
+      "narration": "Bookmark dev.java as a great companion reference. Next lecture: installing JDK 25 and running Hello World in three clean lines."
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "lecture_id": "s04-l05",
+  "title": "Migrating CompletableFuture Fan-Out to Virtual Threads & Scopes",
+  "subtitle": "Compare readability, cancellation semantics, and stack-trace debuggability side by side.",
+  "jdk": "25",
+  "feature_stage": "preview",
+  "jeps": [
+    "505",
+    "506"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s04-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "CompletableFuture → Virtual Threads & Scopes",
+      "subtitle": "Trade nested callback chains for straight-line code with real stack traces.",
+      "bullets": [
+        "`CompletableFuture` remains great for async event pipelines & callbacks",
+        "Structured scopes beat `allOf()` for request fan-out requiring cancellation & timeouts",
+        "Full readable parent-child stack traces in debuggers & JFR"
+      ],
+      "narration": "Do not rip out working CompletableFuture pipelines blindly — for event-driven composition it still shines. For classic request fan-out where one failure should cancel siblings, Virtual Threads plus StructuredTaskScope drastically simplify debugging and error handling."
+    },
+    {
+      "id": "diff",
+      "kind": "code_diff",
+      "title": "Fan-Out Comparison",
+      "label_left": "CompletableFuture.allOf",
+      "label_right": "StructuredTaskScope.open()",
+      "code_left": "var f1 = CompletableFuture.supplyAsync(() -> fetchA(), pool);\nvar f2 = CompletableFuture.supplyAsync(() -> fetchB(), pool);\nCompletableFuture.allOf(f1, f2)\n    .orTimeout(2, TimeUnit.SECONDS)\n    .join(); // does NOT cancel losing task automatically!",
+      "code_right": "try (var scope = StructuredTaskScope.open(\n        Joiner.allSuccessfulOrThrow(),\n        cfg -> cfg.withTimeout(Duration.ofSeconds(2)))) {\n    var a = scope.fork(() -> fetchA());\n    var b = scope.fork(() -> fetchB());\n    scope.join(); // cancels siblings on error/timeout!\n}",
+      "highlight_lines": [
+        1,
+        2,
+        6
+      ],
+      "callout": "Check JEP 505 / 533 status before adopting preview code in production libraries.",
+      "narration": "The killer difference is automatic cancellation: exiting the scope guarantees no orphan HTTP calls keep burning downstream capacity."
+    },
+    {
+      "id": "migration-heuristic",
+      "kind": "comparison",
+      "title": "When to Keep CompletableFuture vs Move to Scopes",
+      "columns": [
+        "Workload",
+        "Best Choice",
+        "Reason"
+      ],
+      "rows": [
+        [
+          "Request fan-out (2–10 I/O calls)",
+          "Virtual Threads + Scope",
+          "Auto-cancel, readable stack traces"
+        ],
+        [
+          "Push-based event stream / callbacks",
+          "CompletableFuture / Flow",
+          "Non-blocking stage chaining"
+        ],
+        [
+          "Long CPU-bound matrix pipeline",
+          "ForkJoinPool / Parallel Stream",
+          "Matches physical CPU cores"
+        ],
+        [
+          "Legacy async library boundary",
+          "Wrap cleanly at boundary",
+          "Keep internal code linear"
+        ]
+      ],
+      "callout": "Keep CompletableFuture at async driver edges; write business orchestration linearly on virtual threads.",
+      "narration": "Think pragmatically about migration. Keep CompletableFuture where APIs already return reactive stages or event callbacks, and migrate imperative fan-out orchestration where cancellation bugs and unreadable async stack traces hurt your team most."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {"label": "JEP 505: Structured Concurrency (5th Preview, JDK 25)", "url": "https://openjdk.org/jeps/505"},
+        {"label": "JEP 533: Structured Concurrency (7th Preview, JDK 27)", "url": "https://openjdk.org/jeps/533"},
+        {"label": "JEP 506: Scoped Values (Final, JDK 25)", "url": "https://openjdk.org/jeps/506"}
+      ],
+      "callout": "Next up: Debugging & observing virtual threads under load.",
+      "narration": "Bookmark JEPs 505, 533, and 506 before refactoring production fan-out code."
+    }
+  ]
+}

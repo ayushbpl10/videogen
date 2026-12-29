@@ -1,0 +1,80 @@
+{
+  "lecture_id": "s05-l03",
+  "title": "Generational Shenandoah (JEP 521) vs ZGC vs G1",
+  "subtitle": "Pick the right production collector by workload latency, CPU budget, and heap footprint.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "521"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s05-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Generational Shenandoah (JEP 521, JDK 25 LTS)",
+      "subtitle": "Separating young and old generations dramatically reduces CPU & memory overhead on ultra-low-pause Shenandoah.",
+      "bullets": [
+        "Enable on JDK 25 via `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational`",
+        "Generational ZGC excels at multi-GB low-latency heaps with sub-ms pauses",
+        "G1 remains the balanced default across nearly all enterprise microservices"
+      ],
+      "narration": "JEP 521 promotes Generational Shenandoah from experimental to a full product feature in JDK 25 LTS. Now all three major modern collectors — G1, ZGC, and Shenandoah — exploit the weak generational hypothesis."
+    },
+    {
+      "id": "table",
+      "kind": "comparison",
+      "title": "Production GC Decision Matrix",
+      "columns": [
+        "Collector",
+        "Best For",
+        "Pause Profile"
+      ],
+      "rows": [
+        [
+          "G1 (default)",
+          "General APIs, batch + services, balanced throughput",
+          "Tens of ms (tunable)"
+        ],
+        [
+          "Generational ZGC",
+          "Large heaps & strict p99/p99.9 latency SLAs",
+          "Sub-millisecond"
+        ],
+        [
+          "Generational Shenandoah",
+          "Low-pause workloads needing lower heap overhead",
+          "Low single-digit ms"
+        ]
+      ],
+      "callout": "Measure p99 latency, allocation rate, and CPU% — never swap collectors on guesswork.",
+      "narration": "Start with G1, benchmark under realistic traffic, and move to Generational ZGC or Shenandoah when GC pauses actually dominate your p99 budget."
+    },
+    {
+      "id": "shenandoah-flags",
+      "kind": "code_walkthrough",
+      "title": "Benchmarking Collectors Side by Side",
+      "subtitle": "Compare G1 vs Generational ZGC vs Generational Shenandoah cleanly",
+      "code": "# 1. Default G1 (baseline)\njava -Xlog:gc*:file=g1.log -jar app.jar\n# 2. Generational ZGC (JDK 23+ default ZGC mode)\njava -XX:+UseZGC -Xlog:gc*:file=zgc.log -jar app.jar\n# 3. Generational Shenandoah (JDK 25 JEP 521)\njava -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational \\\n     -Xlog:gc*:file=shen.log -jar app.jar",
+      "highlight_lines": [
+        4,
+        6
+      ],
+      "callout": "Enable `-Xlog:gc*` in staging load tests and compare p99 + CPU% + RSS, never average latency alone.",
+      "narration": "Always capture unified GC logs during identical load runs. Comparing p99.9 latency, CPU overhead, and peak RSS side by side tells you immediately whether G1 is already sufficient or whether Generational ZGC or Shenandoah earns its keep."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 521: Generational Shenandoah (JDK 25)",
+          "url": "https://openjdk.org/jeps/521"
+        }
+      ],
+      "callout": "Next up: Ahead-of-Time (AOT) cache ergonomics & method profiling (JEPs 514, 515, 516).",
+      "narration": "Next lecture shows how to slash JVM startup and warmup latency using AOT caches."
+    }
+  ]
+}

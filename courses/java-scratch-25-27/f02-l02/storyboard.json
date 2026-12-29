@@ -1,0 +1,35 @@
+{
+  "lecture_id": "f02-l02",
+  "title": "Interfaces, Inheritance vs Composition & Polymorphism",
+  "subtitle": "Decouple components using clean interfaces and prefer composition over brittle class hierarchies.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f02-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Interfaces & Composition Over Inheritance",
+      "subtitle": "Program to contracts, swap implementations effortlessly, and keep unit tests dead simple.",
+      "bullets": [
+        "Define contracts with `interface` (`Notifier`, `PaymentGateway`, `Repository`)",
+        "Inject dependencies through constructors instead of subclassing everything",
+        "Next lecture jumps into Records, Enums, and Sealed types!"
+      ],
+      "narration": "Deep inheritance trees become rigid quickly. Prefer small focused interfaces paired with composition — pass collaborators through the constructor so you can swap real HTTP clients for fast fake implementations inside unit tests."
+    },
+    {
+      "id": "table",
+      "kind": "comparison",
+      "title": "Inheritance vs Composition",
+      "columns": ["Approach", "Strength", "Risk"],
+      "rows": [
+        ["`class Dog extends Animal`", "True is-a hierarchy", "Fragile base-class coupling if overused"],
+        ["`class OrderService(PaymentGateway gw)`", "Loose coupling & easy testing", "Slightly more explicit wiring (worth it!)"]
+      ],
+      "callout": "Rule of thumb: use inheritance sparingly (or sealed hierarchies for data); use composition for services.",
+      "narration": "Next lecture reuses our deep Records lesson directly from the Java 25 modern core!"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s07-l03",
+  "domain": "s07",
+  "questions": [
+    {
+      "question": "Why separate the JDK 25 runtime bump PR from code modernization PRs?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Cleaner rollback & easier root-cause isolation if metrics shift",
+          "explanation": "Standard low-risk enterprise migration hygiene."
+        },
+        {
+          "text": "Because javac forbids mixing versions",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Standard low-risk enterprise migration hygiene."
+    }
+  ]
+}

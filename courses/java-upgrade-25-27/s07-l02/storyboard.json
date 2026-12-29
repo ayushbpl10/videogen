@@ -1,0 +1,58 @@
+{
+  "lecture_id": "s07-l02",
+  "title": "Vector API (JEP 508 / 537 Incubator): Portable SIMD in Java",
+  "subtitle": "Accelerate numeric loops using AVX/NEON hardware vector instructions via `jdk.incubator.vector`.",
+  "jdk": "27",
+  "feature_stage": "incubator",
+  "jeps": [
+    "508",
+    "537"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s07-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Vector API (INCUBATOR — JEPs 508 & 537)",
+      "subtitle": "Explicit data-parallel SIMD math for embeddings, ML scoring, audio/image filters, and analytics.",
+      "bullets": [
+        "10th Incubator (JDK 25 JEP 508) → 12th Incubator (JDK 27 JEP 537)",
+        "Enable explicitly via `--add-modules jdk.incubator.vector`",
+        "Reliably compiles to AVX-512 / AVX2 / ARM NEON instructions at runtime"
+      ],
+      "narration": "When auto-vectorization falls short on complex numeric loops like cosine similarity or signal processing, the Vector API expresses SIMD operations portably in pure Java — compiling down to AVX or ARM NEON instructions at runtime."
+    },
+    {
+      "id": "vector-example",
+      "kind": "code_walkthrough",
+      "title": "Conceptual Vector Addition Loop (`jdk.incubator.vector`)",
+      "subtitle": "Enable with: --add-modules jdk.incubator.vector",
+      "code": "static final VectorSpecies<Float> SPECIES = FloatVector.SPECIES_PREFERRED;\n\nvoid addArrays(float[] a, float[] b, float[] out) {\n    int i = 0;\n    int upper = SPECIES.loopBound(a.length);\n    for (; i < upper; i += SPECIES.length()) {\n        var va = FloatVector.fromArray(SPECIES, a, i);\n        var vb = FloatVector.fromArray(SPECIES, b, i);\n        va.add(vb).intoArray(out, i);\n    }\n    for (; i < a.length; i++) out[i] = a[i] + b[i];\n}",
+      "highlight_lines": [
+        1,
+        7,
+        8,
+        9
+      ],
+      "callout": "Always benchmark against scalar Java code first — HotSpot auto-vectorizes simple loops remarkably well.",
+      "narration": "Notice the classic SIMD shape: process full hardware-width vector lanes up to loopBound, then clean up the remaining tail elements with a scalar loop. Always run JMH benchmarks before adopting incubator APIs."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 508: Vector API (10th Incubator, JDK 25)",
+          "url": "https://openjdk.org/jeps/508"
+        },
+        {
+          "label": "JEP 537: Vector API (12th Incubator, JDK 27)",
+          "url": "https://openjdk.org/jeps/537"
+        }
+      ],
+      "callout": "INCUBATOR API: do not expose in public library signatures; wait for Valhalla integration.",
+      "narration": "Keep Vector API isolated behind benchmarked internal adapters. Now let us launch our 3-part Live Migration Capstone!"
+    }
+  ]
+}

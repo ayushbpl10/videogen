@@ -1,0 +1,72 @@
+{
+  "lecture_id": "s02-l05",
+  "title": "Markdown Javadoc (JEP 467) & Multi-File Source Launcher (JEP 458)",
+  "subtitle": "Write readable CommonMark API docs with `///` and run multi-file Java tools with zero manual `javac`.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["458", "467"],
+  "repo_path": "courses/java-upgrade-25-27/s02-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Markdown Javadoc & Multi-File Launchers",
+      "subtitle": "Two quality-of-life upgrades finalized in JDK 22/23 that ship out of the box in JDK 25 LTS.",
+      "bullets": [
+        "Replace verbose HTML `/** <p><code>` blocks with `///` CommonMark comments (JEP 467)",
+        "Keep standard `@param`, `@return`, and `{@link}` tags alongside Markdown",
+        "Run multi-file Java utilities directly via `java Main.java` (JEP 458)",
+        "Avoid the #1 Markdown Javadoc trap: blank lines without `///`"
+      ],
+      "narration": "Developer ergonomics are not just about syntax inside method bodies. JEP 467 brings clean CommonMark Markdown documentation comments using triple slashes, and JEP 458 extends java Main.java so multi-file tools compile and run in memory automatically without a build tool."
+    },
+    {
+      "id": "diff-javadoc",
+      "kind": "code_diff",
+      "title": "Traditional HTML Javadoc vs JEP 467 Markdown (`///`)",
+      "label_left": "Legacy Javadoc (Java 8–21)",
+      "label_right": "JEP 467 Markdown (JDK 23+ / 25 LTS)",
+      "code_left": "/**\n * <p>Formats a greeting message using\n * <b>legacy HTML</b> tags.</p>\n * <pre>{@code\n * var msg = Greeter.greet(\"Java 25\");\n * }</pre>\n * @param name target recipient\n * @return formatted greeting\n */",
+      "code_right": "/// Formats a greeting message using\n/// **CommonMark** syntax.\n///\n/// ```java\n/// var msg = Greeter.greet(\"Java 25\");\n/// ```\n///\n/// @param name target recipient\n/// @return formatted greeting",
+      "highlight_lines": [1, 4, 8],
+      "callout": "Keep blank lines as `///` — a truly empty line breaks the contiguous doc comment block.",
+      "narration": "Compare those two doc comments. No angle brackets, no escaping, real fenced code blocks, and full compatibility with @param, @return, and @link tags. Just remember: blank lines inside a Markdown comment must still carry triple slashes, or the compiler splits the block."
+    },
+    {
+      "id": "multifile",
+      "kind": "terminal",
+      "title": "Multi-File Source Execution (JEP 458)",
+      "command": "java Main.java",
+      "output": "Hello from multi-file source launcher, JDK 25 LTS!",
+      "exit_code": 0,
+      "callout": "Main.java references Greeter.java; the launcher compiles both in memory matching package-to-directory paths.",
+      "narration": "With JEP 458, executing java Main.java discovers Greeter.java automatically, compiles both in memory, and runs Main with zero leftover class files on disk. Package-to-directory mapping still applies, so packaged helpers live in matching folders."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {"label": "JEP 458: Launch Multi-File Source-Code Programs", "url": "https://openjdk.org/jeps/458"},
+        {"label": "JEP 467: Markdown Documentation Comments", "url": "https://openjdk.org/jeps/467"}
+      ],
+      "callout": "Next lecture: Section 2 Refactoring Lab combining JEPs 511, 512, 513, and 485.",
+      "narration": "Review JEP 458 and JEP 467 for edge cases around classpath precedence and margin stripping. Next, we wrap up Section 2 with a complete before-and-after refactoring lab."
+    },
+    {
+      "id": "quiz",
+      "kind": "quiz",
+      "title": "Quick Check: Markdown Blank Lines",
+      "subtitle": "How do you keep a blank line inside a continuous JEP 467 `///` comment block?",
+      "options": [
+        "Leave a completely empty line",
+        "Write a line containing `///`",
+        "Insert `<p>`",
+        "Mix `/**` and `///` together"
+      ],
+      "answer_index": 1,
+      "explanation": "Answer: B — Every line in the contiguous Markdown block must start with `///`.",
+      "narration": "Quick check: how do you keep a blank line inside a Markdown doc block? Answer B: write triple slashes on that line."
+    }
+  ]
+}

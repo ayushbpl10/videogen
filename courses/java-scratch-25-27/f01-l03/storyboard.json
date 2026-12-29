@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f01-l03",
+  "title": "Methods, Arrays & Mini-Project: CLI Expense Calculator",
+  "subtitle": "Decompose programs into focused, testable methods and crunch arrays of expenses.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f01-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Methods, Arrays & Your First Mini-Project",
+      "subtitle": "Turn repeated logic into crisp named building blocks.",
+      "bullets": [
+        "Method signatures: return type, name, parameters",
+        "Guard edge cases (like empty arrays before dividing!)",
+        "Combine into a working CLI Expense Calculator"
+      ],
+      "narration": "Good programmers break big problems into small methods with one clear job each. Notice how average guards against dividing by zero on an empty array — small defensive habits prevent huge production outages later."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "ExpenseCalculator.java",
+      "subtitle": "Clean single-purpose helpers — verified on OpenJDK 21+",
+      "code": "static double total(double[] amounts) {\n    double sum = 0.0;\n    for (double a : amounts) sum += a;\n    return sum;\n}\nstatic double average(double[] amounts) {\n    return amounts.length == 0 ? 0.0 : total(amounts) / amounts.length;\n}",
+      "highlight_lines": [1, 7],
+      "callout": "Output on `{12.50, 45.00, 18.25, 24.25}` → `Total: 100.00 | Average: 25.00`.",
+      "narration": "Next section introduces classes, constructors, encapsulation, interfaces, and Records so you can model rich real-world domains."
+    }
+  ]
+}

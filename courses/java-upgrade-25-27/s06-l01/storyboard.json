@@ -1,0 +1,87 @@
+{
+  "lecture_id": "s06-l01",
+  "title": "Key Derivation Function (KDF) API (JEP 510, Final)",
+  "subtitle": "Derive strong AES/HMAC keys with built-in `javax.crypto.KDF` and HKDF-SHA256 — no third-party crypto boilerplate.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "510"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s06-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Key Derivation Function API (JEP 510 — Final)",
+      "subtitle": "Standard RFC 5869 HKDF Extract-and-Expand built right into JDK 25 LTS.",
+      "bullets": [
+        "Replaces fragile hand-rolled SHA-256 hashing or extra BouncyCastle deps",
+        "Fluent `HKDFParameterSpec.ofExtract().addIKM().addSalt().thenExpand()` builder",
+        "Derive `SecretKey` objects directly (`deriveKey`) or raw bytes (`deriveData`)"
+      ],
+      "narration": "Never derive encryption keys by just calling MessageDigest SHA-256 on a shared secret. JEP 510 finalizes the standard Key Derivation Function API in JDK 25 LTS, giving you RFC 5869 HKDF directly inside javax.crypto."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "HKDF-SHA256 Extract-then-Expand",
+      "subtitle": "KdfHkdfDemo.java — JDK 25 LTS final API",
+      "code": "KDF hkdf = KDF.getInstance(\"HKDF-SHA256\");\nvar params = HKDFParameterSpec.ofExtract()\n    .addIKM(ikm)\n    .addSalt(salt)\n    .thenExpand(info, 32);\nSecretKey aesKey = hkdf.deriveKey(\"AES\", params);",
+      "highlight_lines": [
+        1,
+        2,
+        5,
+        6
+      ],
+      "callout": "Also supports `extractOnly()` and `expandOnly(prk, info, length)` for TLS 1.3 and HPKE flows.",
+      "narration": "Four lines derive a clean 256-bit AES key bound to your exact domain-separation info label. Zero hand-rolled HMAC loops and zero preview flags."
+    },
+    {
+      "id": "kdf-best-practices",
+      "kind": "comparison",
+      "title": "HKDF Usage Checklist (JEP 510 Final)",
+      "columns": [
+        "Parameter",
+        "Role",
+        "Best Practice"
+      ],
+      "rows": [
+        [
+          "`IKM`",
+          "Initial Key Material",
+          "High-entropy secret (e.g. ECDH shared secret)"
+        ],
+        [
+          "`salt`",
+          "Optional randomizer",
+          "Fresh random salt or session nonce when available"
+        ],
+        [
+          "`info`",
+          "Domain separation label",
+          "Unique purpose string (e.g. `\"jwt-aes-256-v1\"`)"
+        ],
+        [
+          "Output length",
+          "Derived byte length",
+          "32 bytes for AES-256 / HMAC-SHA256"
+        ]
+      ],
+      "callout": "Note: For human passwords, use slow KDFs like Argon2/PBKDF2 — HKDF is for high-entropy key material!",
+      "narration": "One critical crypto distinction: HKDF is fast by design, so use it on high-entropy secrets like key-exchange outputs or master keys to derive distinct subkeys for encryption and MACing. For user passwords, stick to slow memory-hard functions like Argon2, scrypt, or PBKDF2."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 510: Key Derivation Function API (Final, JDK 25)",
+          "url": "https://openjdk.org/jeps/510"
+        }
+      ],
+      "callout": "Next up: PEM Encodings (`JEP 470` / `JEP 538`, PREVIEW).",
+      "narration": "Next lecture tackles loading PEM keys and certificates without external libraries."
+    }
+  ]
+}

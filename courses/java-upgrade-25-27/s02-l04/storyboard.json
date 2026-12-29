@@ -1,0 +1,103 @@
+{
+  "lecture_id": "s02-l04",
+  "title": "Stream Gatherers: Custom Intermediate Stream Operations",
+  "subtitle": "Solve batching, sliding windows, running totals, and stateful dedup cleanly inside Stream pipelines (JEP 485).",
+  "jdk": "24",
+  "feature_stage": "stable",
+  "jeps": ["485"],
+  "repo_path": "courses/java-upgrade-25-27/s02-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Stream Gatherers (JEP 485)",
+      "subtitle": "Finally: custom stateful intermediate operations in Java Streams — finalized in JDK 24, standard in JDK 25 LTS.",
+      "bullets": [
+        "Batch elements with Gatherers.windowFixed(n) (unmodifiable lists)",
+        "Compute rolling windows with Gatherers.windowSliding(n)",
+        "Build running totals with scan vs single-result fold",
+        "Write custom Gatherer.ofSequential pipelines with zero mutable hacks"
+      ],
+      "narration": "Java 8 gave us Streams, and for ten years developers hit the same wall: you could write custom terminal Collectors, but you could not write custom intermediate operations like fixed batching, sliding windows, or consecutive deduplication. JEP 485 fixes that permanently with Stream.gather and java.util.stream.Gatherers."
+    },
+    {
+      "id": "architecture",
+      "kind": "diagram",
+      "title": "Anatomy of a Gatherer<T, A, R>",
+      "diagram_steps": [
+        "Initializer\n() -> state",
+        "Integrator\n(state, elem, out)",
+        "Combiner\n(parallel merge)",
+        "Finisher\n(flush tail)"
+      ],
+      "bullets": [
+        "Integrators return boolean: false signals short-circuit upstream",
+        "Use Gatherer.ofSequential(...) when parallel combining is unneeded",
+        "All built-ins live in java.util.stream.Gatherers"
+      ],
+      "callout": "Stream.gather() is an intermediate operation — lazy, composable, and short-circuiting.",
+      "narration": "A Gatherer has four optional building blocks: an initializer to create mutable state, an integrator that processes each element and pushes zero, one, or many outputs downstream, an optional combiner for parallel streams, and an optional finisher to flush remaining state when the stream ends. For sequential stateful logic, Gatherer.ofSequential lets you skip the combiner entirely."
+    },
+    {
+      "id": "builtins",
+      "kind": "comparison",
+      "title": "Built-In Gatherers in java.util.stream.Gatherers",
+      "columns": ["Factory Method", "Behavior", "Typical Use Case"],
+      "rows": [
+        ["windowFixed(n)", "Non-overlapping batches (final may be partial)", "Bulk DB inserts / API paging"],
+        ["windowSliding(n)", "Overlapping windows advancing by 1", "Moving averages / trend checks"],
+        ["fold(init, fn)", "Emits 1 final accumulated result", "Intermediate reduce step"],
+        ["scan(init, fn)", "Emits every intermediate result", "Running balance / cumulative metrics"],
+        ["mapConcurrent(max, fn)", "Concurrent mapping bounded by maxConcurrency", "Virtual-thread I/O fan-out"]
+      ],
+      "callout": "Note: windowFixed/windowSliding emit unmodifiable Lists.",
+      "narration": "Out of the box, Gatherers ships five battle-tested helpers: windowFixed for batching, windowSliding for rolling windows, fold for single intermediate reductions, scan for running totals, and mapConcurrent for bounded concurrent mapping."
+    },
+    {
+      "id": "custom-code",
+      "kind": "code_walkthrough",
+      "title": "Custom Gatherer: Deduplicating Consecutive Events",
+      "subtitle": "StreamGatherersDemo.java — Gatherer.ofSequential",
+      "code": "static <T> Gatherer<T, ?, T> distinctConsecutive() {\n    class State { T prev; boolean hasPrev; }\n    return Gatherer.ofSequential(\n        State::new,\n        (state, element, downstream) -> {\n            if (!state.hasPrev || !Objects.equals(state.prev, element)) {\n                state.prev = element;\n                state.hasPrev = true;\n                return downstream.push(element);\n            }\n            return true;\n        }\n    );\n}",
+      "highlight_lines": [3, 6, 9],
+      "callout": "Returning downstream.push(element) respects downstream short-circuiting like .limit(3).",
+      "narration": "Here is a clean custom gatherer that collapses consecutive duplicate log statuses — keeping OK, ERR, OK while collapsing repeated OKs. Notice how returning downstream.push propagates short-circuiting automatically, so chaining limit still stops upstream processing immediately."
+    },
+    {
+      "id": "terminal-output",
+      "kind": "terminal",
+      "title": "Verified Output (JDK 24 / 25 LTS)",
+      "command": "java StreamGatherersDemo.java",
+      "output": "windowFixed: [[1, 2, 3], [4, 5, 6], [7]]\nwindowSliding: [[10, 20], [20, 30], [30, 40]]\nscan: [1, 3, 6, 10]\ndistinctConsecutive: [OK, ERR, OK]",
+      "exit_code": 0,
+      "callout": "Zero AtomicReference hacks, zero Spliterator boilerplate.",
+      "narration": "All four operations run cleanly inside standard lazy stream pipelines. windowFixed returns sizes 3, 3, and 1; windowSliding advances one step at a time; scan emits each running sum; and our custom gatherer collapses adjacent duplicates cleanly."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {"label": "JEP 485: Stream Gatherers (Final, JDK 24)", "url": "https://openjdk.org/jeps/485"},
+        {"label": "java.util.stream.Gatherers Javadoc", "url": "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Gatherers.html"}
+      ],
+      "callout": "Companion source: courses/java-upgrade-25-27/s02-l04/code/",
+      "narration": "Check JEP 485 and the Gatherers Javadoc for performance notes on large windows. Next up: Markdown Javadoc and multi-file source-code launching."
+    },
+    {
+      "id": "quiz",
+      "kind": "quiz",
+      "title": "Quick Check: fold vs scan",
+      "subtitle": "How does `Gatherers.scan` differ from `Gatherers.fold`?",
+      "options": [
+        "scan emits only the final result",
+        "scan emits every intermediate accumulated value downstream",
+        "scan is a terminal operation",
+        "fold only accepts Strings"
+      ],
+      "answer_index": 1,
+      "explanation": "Answer: B — scan emits every running step downstream while fold emits once at completion.",
+      "narration": "Quick check: how does scan differ from fold? Answer B: scan emits every intermediate step downstream."
+    }
+  ]
+}

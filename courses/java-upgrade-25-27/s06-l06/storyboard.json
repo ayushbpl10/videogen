@@ -1,0 +1,87 @@
+{
+  "lecture_id": "s06-l06",
+  "title": "Removed Legacy Ports & APIs (32-bit x86 JEP 503, Applet JEP 504)",
+  "subtitle": "Run `jdeprscan` on your JARs to eliminate removed APIs and obsolete platform assumptions cleanly.",
+  "jdk": "26",
+  "feature_stage": "stable",
+  "jeps": [
+    "503",
+    "504"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s06-l06/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Legacy Removals (JEPs 503 & 504)",
+      "subtitle": "What vanished between JDK 25 and JDK 26 — and how to scan your repo in 10 seconds.",
+      "bullets": [
+        "JEP 503 (JDK 25): removed the obsolete 32-bit x86 port",
+        "JEP 504 (JDK 26): formally removed `java.applet` Applet API",
+        "Note: Security Manager was permanently disabled in JDK 24 (JEP 486)"
+      ],
+      "narration": "Every major upgrade drops obsolete dead weight. JDK 25 removes the 32-bit x86 port, JDK 26 deletes the legacy Applet API, and Security Manager is already disabled permanently since JDK 24. Run jdeprscan across your fat JARs before every upgrade."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Fast Removal Audit with jdeprscan",
+      "command": "jdeprscan --release 25 --for-removal target/app.jar",
+      "output": "Scanning target/app.jar for APIs deprecated for removal in JDK 25...",
+      "exit_code": 0,
+      "callout": "Section 6 complete! Next & final section: Preview Radar & Live Migration Capstone.",
+      "narration": "One jdeprscan command flags every dependency still clinging to removed APIs. Now let us finish strong with Section 7: Preview Radar and our Live Migration Capstone."
+    },
+    {
+      "id": "removal-timeline",
+      "kind": "comparison",
+      "title": "Major Removals & Disables Checklist (JDK 21 → 27)",
+      "columns": [
+        "Feature / Port",
+        "Status",
+        "Action"
+      ],
+      "rows": [
+        [
+          "Security Manager",
+          "Permanently disabled (JDK 24 JEP 486)",
+          "Migrate to container/OS/IAM policies"
+        ],
+        [
+          "32-bit x86 port",
+          "Removed (JDK 25 JEP 503)",
+          "Target 64-bit x86_64 or ARM64"
+        ],
+        [
+          "Applet API (`java.applet`)",
+          "Removed (JDK 26 JEP 504)",
+          "Remove unused legacy UI references"
+        ],
+        [
+          "Internal `sun.misc.Unsafe`",
+          "Terminal deprecation in progress",
+          "Move to `VarHandle` / FFM API"
+        ]
+      ],
+      "callout": "Tip: also scan dependencies with `jdeps --jdk-internals` to catch private JDK class usage.",
+      "narration": "Combine jdeprscan with jdeps --jdk-internals in every upgrade sprint. Together they uncover removed APIs, sunset ports, and unsupported internal classes long before you reach staging."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 503: Remove the 32-bit x86 Port (JDK 25)",
+          "url": "https://openjdk.org/jeps/503"
+        },
+        {
+          "label": "JEP 504: Remove the Applet API (JDK 26)",
+          "url": "https://openjdk.org/jeps/504"
+        }
+      ],
+      "callout": "Next section: Lazy Constants, Vector API, and the 3-part Capstone Migration!",
+      "narration": "See you in Section 7 for our final preview radar and end-to-end migration capstone."
+    }
+  ]
+}

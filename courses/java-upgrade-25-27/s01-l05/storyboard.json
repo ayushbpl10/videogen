@@ -1,0 +1,81 @@
+{
+  "lecture_id": "s01-l05",
+  "title": "Pattern Matching for instanceof and switch (Java 17/21 Baseline)",
+  "subtitle": "Eliminate redundant casts, handle `null` explicitly, and guard cases cleanly with `when` (JEPs 394, 441).",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "394",
+    "441"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s01-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Pattern Matching Baseline (JEPs 394 & 441)",
+      "subtitle": "The bridge from Java 8 instanceof+cast chains to modern data-oriented Java.",
+      "bullets": [
+        "Type patterns in `instanceof` remove manual casts",
+        "Pattern matching for `switch` handles `null` directly (`case null ->`)",
+        "Guarded patterns use `when` clauses for readable conditions",
+        "Dominance checks catch unreachable broad cases at compile time"
+      ],
+      "narration": "Before we touch record deconstruction and primitive patterns in Section 3, make sure the JDK 21 baseline is second nature: type patterns in instanceof, null-safe switch cases, guarded when clauses, and compile-time dominance checking."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Null-Safe & Guarded switch Expression",
+      "subtitle": "PatternMatchingDemo.java — verified on JDK 21",
+      "code": "static String format(Object value) {\n    return switch (value) {\n        case null -> \"null-value\";\n        case String s when s.isBlank() -> \"blank-string\";\n        case String s -> \"str(\" + s.length() + \"): \" + s;\n        case Integer i -> \"int: \" + i;\n        default -> \"other: \" + value.getClass().getSimpleName();\n    };\n}",
+      "highlight_lines": [
+        3,
+        4,
+        5
+      ],
+      "callout": "Swapping lines 4 and 5 fails compilation: unguarded `String s` dominates the guarded pattern.",
+      "narration": "Notice line three handles null explicitly with no NullPointerException, and line four refines String s with a when guard. Putting the unguarded String case before the guarded one is caught immediately by javac's dominance check."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java PatternMatchingDemo.java",
+      "output": "null-value\nblank-string\nstr(7): Java 25\nint: 27\nother: Double",
+      "exit_code": 0,
+      "callout": "Compiled and verified on local OpenJDK 21.",
+      "narration": "Every branch matches cleanly with zero manual casting."
+    },
+    {
+      "id": "dominance-pitfall",
+      "kind": "code_walkthrough",
+      "title": "Compile-Time Dominance & Exhaustiveness Checks",
+      "subtitle": "Order specific guarded cases BEFORE general cases",
+      "code": "return switch (value) {\n    case null -> \"null-value\";\n    case String s when s.isBlank() -> \"blank\"; // specific first\n    case String s -> \"text: \" + s;            // general second\n    // Putting `case String s` above `when` FAILS to compile!\n    default -> \"other\";\n};",
+      "highlight_lines": [
+        3,
+        4
+      ],
+      "callout": "Without `case null ->`, passing null to a pattern switch still throws NullPointerException.",
+      "narration": "One subtle habit to build right away: null still throws NullPointerException unless you include case null explicitly. Combining case null with default — written case null, default — handles both cleanly when you do not need distinct behavior for null."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 394: Pattern Matching for instanceof",
+          "url": "https://openjdk.org/jeps/394"
+        },
+        {
+          "label": "JEP 441: Pattern Matching for switch",
+          "url": "https://openjdk.org/jeps/441"
+        }
+      ],
+      "callout": "Next up: modern `java.net.http.HttpClient` (JEP 321).",
+      "narration": "Next lecture wraps up Section 1 by replacing HttpURLConnection with the modern HttpClient API."
+    }
+  ]
+}

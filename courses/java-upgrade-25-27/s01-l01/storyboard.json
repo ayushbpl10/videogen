@@ -1,0 +1,99 @@
+{
+  "lecture_id": "s01-l01",
+  "title": "Local var, Text Blocks & Switch Expressions (Before vs After)",
+  "subtitle": "Fast catch-up for Java 8 developers adopting concise, safe syntax (JEPs 286, 361, 378).",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "286",
+    "361",
+    "378"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s01-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Java 8 → 21 Syntax Essentials",
+      "subtitle": "Three everyday features that immediately shrink verbosity and eliminate fall-through bugs.",
+      "bullets": [
+        "Local variable type inference with `var` (JEP 286) — readability rules",
+        "Text blocks `\"\"\"` (JEP 378) for JSON, SQL, and templates",
+        "Arrow `switch` expressions with `yield` and exhaustiveness (JEP 361)"
+      ],
+      "narration": "If you are jumping directly from Java 8, three syntax upgrades pay off immediately on day one: local var inference, text blocks for embedded SQL and JSON, and exhaustive arrow switch expressions that eliminate accidental fall-through bugs."
+    },
+    {
+      "id": "diff",
+      "kind": "code_diff",
+      "title": "Java 8 Switch vs Java 17/21 Switch Expression + Text Block",
+      "label_left": "Java 8 Style",
+      "label_right": "Java 17 / 21 Style",
+      "code_left": "int limit;\nswitch (tier) {\n    case FREE: limit = 100; break;\n    case PRO: limit = 10_000; break;\n    default: limit = 1_000_000;\n}\nString json = \"{\\\"tier\\\":\\\"\" + tier + \"\\\"}\";",
+      "code_right": "var limit = switch (tier) {\n    case FREE -> 100;\n    case PRO -> 10_000;\n    case ENTERPRISE -> 1_000_000;\n};\nvar json = \"\"\"\n    {\"tier\":\"%s\",\"limit\":%d}\n    \"\"\".formatted(tier, limit);",
+      "highlight_lines": [
+        1,
+        4,
+        6
+      ],
+      "callout": "Avoid `default` on enums when possible so adding a new enum constant becomes a compile error.",
+      "narration": "Look at the right side. Arrow switch expressions return a value, never fall through, and check exhaustiveness on enums. Combined with text blocks and formatted, escaping JSON quotes becomes a thing of the past."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java SyntaxCatchupDemo.java",
+      "output": "{\"tier\":\"FREE\",\"limit\":100}\n{\"tier\":\"PRO\",\"limit\":10000}\n{\"tier\":\"ENTERPRISE\",\"limit\":1000000}",
+      "exit_code": 0,
+      "callout": "Compiled and verified on local OpenJDK 21.",
+      "narration": "Executing SyntaxCatchupDemo directly prints three clean JSON payloads with zero escaping noise."
+    },
+    {
+      "id": "var-rules",
+      "kind": "comparison",
+      "title": "`var` Readability Rules for Code Reviews",
+      "columns": [
+        "Good `var` Usage",
+        "Avoid `var`"
+      ],
+      "rows": [
+        [
+          "`var map = new LinkedHashMap<String, List<Order>>();`",
+          "`var data = process();` (hides return type)"
+        ],
+        [
+          "`for (var entry : map.entrySet())`",
+          "Fields, method params, or return types (illegal)"
+        ],
+        [
+          "`try (var client = HttpClient.newHttpClient())`",
+          "Diamond `var list = new ArrayList<>();` (infers Object!)"
+        ]
+      ],
+      "callout": "Remember: `var` is strictly compile-time static typing — Java does NOT become dynamically typed.",
+      "narration": "Use var when the right-hand side already names the type clearly, or when iterating map entries and try-with-resources streams. Avoid var when the reader would have to jump to another file just to guess what a method returns, and watch out for combining var with an empty diamond constructor, which infers ArrayList of Object."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 286: Local-Variable Type Inference",
+          "url": "https://openjdk.org/jeps/286"
+        },
+        {
+          "label": "JEP 361: Switch Expressions",
+          "url": "https://openjdk.org/jeps/361"
+        },
+        {
+          "label": "JEP 378: Text Blocks",
+          "url": "https://openjdk.org/jeps/378"
+        }
+      ],
+      "callout": "Next up: Records & compact constructors (JEP 395).",
+      "narration": "Keep those three JEPs handy. Next lecture: replacing POJO boilerplate with Records."
+    }
+  ]
+}

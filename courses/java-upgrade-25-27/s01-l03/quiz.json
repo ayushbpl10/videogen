@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s01-l03",
+  "domain": "s01",
+  "questions": [
+    {
+      "question": "Which modifiers are legal on a permitted subtype of a sealed interface?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "final, sealed, or non-sealed",
+          "explanation": "Every permitted subtype must explicitly close, restrict, or re-open inheritance."
+        },
+        {
+          "text": "static or abstract only",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Every permitted subtype must explicitly close, restrict, or re-open inheritance."
+    }
+  ]
+}

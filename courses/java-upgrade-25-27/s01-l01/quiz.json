@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s01-l01",
+  "domain": "s01",
+  "questions": [
+    {
+      "question": "Why should you avoid `var list = new ArrayList<>();`?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "It infers ArrayList<Object> instead of a specific element type",
+          "explanation": "Without type arguments or diamond info, inference widens to Object."
+        },
+        {
+          "text": "var is illegal inside main()",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Without type arguments or diamond info, inference widens to Object."
+    }
+  ]
+}

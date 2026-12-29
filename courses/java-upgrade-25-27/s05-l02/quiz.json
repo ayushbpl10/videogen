@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s05-l02",
+  "domain": "s05",
+  "questions": [
+    {
+      "question": "What changed in JDK 27 JEP 523 for small 1-vCPU containers?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "G1 becomes default everywhere instead of falling back to Serial GC",
+          "explanation": "Eliminates unexpected pause spikes in small pods."
+        },
+        {
+          "text": "Serial GC became mandatory",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Eliminates unexpected pause spikes in small pods."
+    }
+  ]
+}

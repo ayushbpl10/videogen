@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f00-l03",
+  "title": "Exploring Java Interactively with JShell & Your IDE",
+  "subtitle": "Test expressions instantly in JShell and step through code line by line with the debugger.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f00-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "JShell & Modern IDE Debugging",
+      "subtitle": "Stop learning by guessing — inspect every variable live!",
+      "bullets": [
+        "Launch `jshell` from your terminal to experiment with math, Strings, and Lists",
+        "Set breakpoints in IntelliJ IDEA Community or VS Code (Extension Pack for Java)",
+        "Use `Step Over` and `Step Into` to build bulletproof mental models"
+      ],
+      "narration": "Every great Java developer relies on two superpowers: JShell for quick two-second experiments, and the IDE debugger for watching real program state change line by line instead of scattering println statements everywhere."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Quick JShell Session",
+      "command": "jshell",
+      "output": "jshell> var greeting = \"Hi, \" + \"Java 25\";\ngreeting ==> \"Hi, Java 25\"\njshell> greeting.toUpperCase()\n$2 ==> \"HI, JAVA 25\"",
+      "exit_code": 0,
+      "callout": "Type `/exit` to leave JShell, or `/help` to explore shortcuts.",
+      "narration": "JShell evaluates every expression immediately so you can verify how String, List, and Math methods behave in seconds."
+    }
+  ]
+}

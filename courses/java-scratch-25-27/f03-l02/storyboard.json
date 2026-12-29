@@ -1,0 +1,33 @@
+{
+  "lecture_id": "f03-l02",
+  "title": "Exceptions, Try-With-Resources & Modern File I/O",
+  "subtitle": "Handle failures honestly, close resources automatically, and read/write files with `java.nio.file.Files`.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [],
+  "repo_path": "courses/java-scratch-25-27/f03-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Exceptions & Modern File I/O",
+      "subtitle": "Never swallow exceptions silently and never forget to close a stream or socket.",
+      "bullets": [
+        "Use `Path.of(...)` and `Files.readString()` / `Files.writeString()`",
+        "Always wrap closeable resources in `try-with-resources`",
+        "Preserve root causes when rethrowing (`new AppException(msg, cause)`)"
+      ],
+      "narration": "Legacy Java I/O forced nested finally blocks and verbose BufferedReader loops. Modern java.nio.file.Files handles text files in one line, and try-with-resources guarantees streams close cleanly even when an exception fires."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Clean File Read + Try-With-Resources",
+      "subtitle": "Always specify UTF-8 (default since JDK 18!)",
+      "code": "var path = Path.of(\"notes.txt\");\nFiles.writeString(path, \"Hello JDK 25!\");\nString content = Files.readString(path);\n\ntry (var lines = Files.lines(path)) {\n    lines.forEach(System.out::println);\n}",
+      "highlight_lines": [2, 3, 5],
+      "callout": "Always close `Files.lines(path)` in try-with-resources — it holds an open OS file handle!",
+      "narration": "Notice line five: Files.lines opens an underlying OS file descriptor, so always consume it inside try-with-resources."
+    }
+  ]
+}

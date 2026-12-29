@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s04-l01",
+  "domain": "s04",
+  "questions": [
+    {
+      "question": "What major virtual-thread limitation did JEP 491 resolve in JDK 24+ (included in JDK 25 LTS)?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Pinning caused by blocking inside `synchronized` blocks",
+          "explanation": "Virtual threads now unmount cleanly inside synchronized monitors."
+        },
+        {
+          "text": "Removal of Thread.sleep",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Virtual threads now unmount cleanly inside synchronized monitors."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s06-l06",
+  "domain": "s06",
+  "questions": [
+    {
+      "question": "Which tool scans a JAR for APIs deprecated for removal in JDK 25?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "jdeprscan --release 25 --for-removal app.jar",
+          "explanation": "Pinpoints obsolete API calls across dependencies."
+        },
+        {
+          "text": "javadoc -lint",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Pinpoints obsolete API calls across dependencies."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s04-l02",
+  "domain": "s04",
+  "questions": [
+    {
+      "question": "How should you limit concurrent database calls when using virtual threads?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Wrap the DB call with a `Semaphore` instead of pooling virtual threads",
+          "explanation": "Never pool virtual threads; bound scarce downstream resources."
+        },
+        {
+          "text": "Use a fixed pool of 10 virtual threads",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Never pool virtual threads; bound scarce downstream resources."
+    }
+  ]
+}

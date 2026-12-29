@@ -1,0 +1,104 @@
+{
+  "lecture_id": "s03-l04",
+  "title": "Data-Oriented Programming: Replacing Visitor & Heavy Inheritance",
+  "subtitle": "Model ASTs, commands, and billing rules with immutable records, sealed types, and exhaustive switches.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "409",
+    "440",
+    "441"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s03-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Data-Oriented Programming (DOP) in Java",
+      "subtitle": "When adding new operations happens more often than adding new data shapes, DOP beats Visitor every time.",
+      "bullets": [
+        "Model data transparently with `sealed` interfaces + `record` variants",
+        "Keep operations separate in exhaustive `switch` expressions",
+        "Zero double-dispatch `accept(Visitor)` ceremony"
+      ],
+      "narration": "Classic OOP puts data and behavior inside the same class hierarchy, which forces the awkward Visitor pattern whenever you want to add a new operation. Data-Oriented Programming flips that cleanly for domain models, ASTs, events, and API responses."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "AST Evaluator in 10 Lines (No Visitor Needed)",
+      "subtitle": "DopAstDemo.java — verified on OpenJDK 21+",
+      "code": "sealed interface Expr permits Num, Add, Mul {}\nrecord Num(double value) implements Expr {}\nrecord Add(Expr left, Expr right) implements Expr {}\nrecord Mul(Expr left, Expr right) implements Expr {}\n\nstatic double eval(Expr expr) {\n    return switch (expr) {\n        case Num(double v) -> v;\n        case Add(Expr l, Expr r) -> eval(l) + eval(r);\n        case Mul(Expr l, Expr r) -> eval(l) * eval(r);\n    };\n}",
+      "highlight_lines": [
+        1,
+        7,
+        8,
+        9,
+        10
+      ],
+      "callout": "Need pretty-printing or optimization later? Just add another exhaustive switch function — zero changes to Expr.",
+      "narration": "Adding a second operation like prettyPrint or simplify does not touch Num, Add, or Mul at all. And if you add Sub later, the compiler points directly to every switch function that needs updating."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java DopAstDemo.java",
+      "output": "Result = 20.0",
+      "exit_code": 0,
+      "callout": "Pure immutable data + exhaustive switches = trivial unit testing.",
+      "narration": "Evaluates cleanly to twenty point zero with zero mutable state."
+    },
+    {
+      "id": "dop-vs-oop",
+      "kind": "comparison",
+      "title": "Classic OOP vs Data-Oriented Programming",
+      "columns": [
+        "Dimension",
+        "Classic OOP",
+        "DOP (Records + Sealed + Switch)"
+      ],
+      "rows": [
+        [
+          "Adding a new data subtype",
+          "Easy (new subclass)",
+          "Touches every exhaustive switch (compiler guides you!)"
+        ],
+        [
+          "Adding a new operation",
+          "Hard (edit every class or Visitor)",
+          "Easy (add 1 function with switch)"
+        ],
+        [
+          "State mutability",
+          "Often encapsulated & mutable",
+          "Immutable transparent value carriers"
+        ],
+        [
+          "Best fit",
+          "Stateful components, frameworks, IO",
+          "DTOs, ASTs, domain events, API results"
+        ]
+      ],
+      "callout": "Use OOP at system boundaries (services, repositories) and DOP in the data flowing through them.",
+      "narration": "Modern Java is not anti-OOP — it lets you pick the right paradigm for each layer. Keep services, repositories, and IO adapters classic OOP with interfaces and encapsulation. Model the messages, commands, events, and results passing between them as immutable DOP algebraic types."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "Data-Oriented Programming in Java (Brian Goetz)",
+          "url": "https://www.infoq.com/articles/data-oriented-programming-java/"
+        },
+        {
+          "label": "JEP 409 / 440 / 441",
+          "url": "https://openjdk.org/jeps/440"
+        }
+      ],
+      "callout": "Next up: Exhaustiveness guarantees & API evolution pitfalls.",
+      "narration": "Read Brian Goetz's classic essay for the four DOP principles. Next lecture wraps Section 3 with exhaustiveness pitfalls."
+    }
+  ]
+}

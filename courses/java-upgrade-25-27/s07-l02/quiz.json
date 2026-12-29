@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s07-l02",
+  "domain": "s07",
+  "questions": [
+    {
+      "question": "Which flag enables the Vector API incubator module?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "--add-modules jdk.incubator.vector",
+          "explanation": "Required for compile and runtime on incubator APIs."
+        },
+        {
+          "text": "--enable-simd",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Required for compile and runtime on incubator APIs."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s06-l05",
+  "domain": "s06",
+  "questions": [
+    {
+      "question": "Which flag turns JEP 500 final-field mutation warnings into hard failures in CI?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "--illegal-final-field-mutation=deny",
+          "explanation": "Lets teams catch reflective mutations early."
+        },
+        {
+          "text": "--no-final-checks",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Lets teams catch reflective mutations early."
+    }
+  ]
+}

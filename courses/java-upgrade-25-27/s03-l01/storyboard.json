@@ -1,0 +1,84 @@
+{
+  "lecture_id": "s03-l01",
+  "title": "Record Patterns & Nested Deconstruction",
+  "subtitle": "Destructure nested immutable records cleanly inside `instanceof` and `switch` (JEP 440).",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "440"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s03-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Record Patterns (JEP 440)",
+      "subtitle": "Unpack nested data structures directly in the pattern — zero chained getter calls.",
+      "bullets": [
+        "Match and extract record components in one readable line",
+        "Compose arbitrarily nested patterns safely",
+        "Let the compiler verify component types and counts"
+      ],
+      "narration": "Record patterns let you destructure records directly inside instanceof and switch expressions. Instead of chaining r.topLeft().x() everywhere, you match the exact shape of the data right in the case label."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Nested Deconstruction in switch",
+      "subtitle": "RecordPatternsDemo.java",
+      "code": "record Point(int x, int y) {}\nrecord Rect(Point topLeft, Point bottomRight) {}\n\nstatic int area(Object shape) {\n    return switch (shape) {\n        case Rect(Point(int x1, int y1), Point(int x2, int y2)) ->\n            Math.abs((x2 - x1) * (y2 - y1));\n        case Point _ -> 0;\n        default -> throw new IllegalArgumentException();\n    };\n}",
+      "highlight_lines": [
+        6,
+        7
+      ],
+      "callout": "Note: Nested record patterns safely return false instead of throwing NPE when `topLeft` or `bottomRight` is null.",
+      "narration": "Look at line six: one pattern unpacks both Point records inside Rect into x1, y1, x2, and y2. Even better, if either nested Point happens to be null, the pattern simply fails to match rather than throwing a NullPointerException."
+    },
+    {
+      "id": "null-safety-nested",
+      "kind": "comparison",
+      "title": "Nested Record Pattern Null & Type Behavior",
+      "columns": [
+        "Input Value",
+        "Matches `Rect(Point(x1,y1), Point(x2,y2))`?",
+        "Result"
+      ],
+      "rows": [
+        [
+          "`Rect(Point(0,0), Point(5,8))`",
+          "YES",
+          "Binds `x1=0, y1=0, x2=5, y2=8`"
+        ],
+        [
+          "`Rect(null, Point(5,8))`",
+          "NO (safe!)",
+          "Falls through to next case without NPE"
+        ],
+        [
+          "`null` (outer value)",
+          "Requires `case null`",
+          "Throws NPE unless `case null` is present"
+        ]
+      ],
+      "callout": "Nested null components silently fail to match; only a null *top-level* switch selector throws NPE.",
+      "narration": "Record patterns save you from pyramids of null checks. If topLeft inside Rect is null, the nested Point pattern simply does not match instead of crashing with NullPointerException. You only need case null when the outer selector passed to switch can itself be null."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 440: Record Patterns",
+          "url": "https://openjdk.org/jeps/440"
+        },
+        {
+          "label": "JEP 456: Unnamed Variables & Patterns",
+          "url": "https://openjdk.org/jeps/456"
+        }
+      ],
+      "callout": "Next up: Guarded patterns (`when`) and unnamed variables (`_`).",
+      "narration": "Note that using underscore in line eight requires JDK 22 or newer (JEP 456), which we cover in the next lecture."
+    }
+  ]
+}

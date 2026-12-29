@@ -1,0 +1,94 @@
+{
+  "lecture_id": "s03-l03",
+  "title": "Primitive Types in Patterns, instanceof & switch (JEP 507 / 532 Preview)",
+  "subtitle": "Match primitive types safely with exact range/precision checks using `--enable-preview`.",
+  "jdk": "27",
+  "feature_stage": "preview",
+  "jeps": [
+    "507",
+    "532"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s03-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Primitive Types in Patterns (PREVIEW)",
+      "subtitle": "JEP 507 (3rd Preview, JDK 25) → JEP 532 (5th Preview, JDK 27). Requires `--enable-preview`.",
+      "bullets": [
+        "Use `int`, `long`, `double`, `boolean`, `byte` directly in `instanceof` and `switch`",
+        "`value instanceof byte b` succeeds ONLY when conversion is exact (no silent truncation!)",
+        "Switch now handles `long`, `float`, `double`, and `boolean` seamlessly"
+      ],
+      "narration": "Previously, pattern matching worked only on reference types, and instanceof byte was illegal. JEP 507 in JDK 25 and JEP 532 in JDK 27 extend pattern matching uniformly to all primitive types — with exact value-preservation checks built right in."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Safe Exact Conversion with `instanceof byte b`",
+      "subtitle": "Run with: java --enable-preview PrimitivePatternsDemo.java",
+      "code": "static String checkSafeByte(int value) {\n    if (value instanceof byte b) {\n        return \"Fits safely in byte: \" + b;\n    }\n    return \"Would truncate byte: \" + value;\n}",
+      "highlight_lines": [
+        2
+      ],
+      "callout": "PREVIEW feature: requires `--enable-preview` on BOTH compile and run; never ship preview bytecode in libraries.",
+      "narration": "Line two replaces fragile manual range checks like value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE. The compiler checks exactness automatically, even catching subtle float-to-int precision loss."
+    },
+    {
+      "id": "exactness-table",
+      "kind": "comparison",
+      "title": "Exact Primitive Matching Examples (JEP 507 / 532 Preview)",
+      "columns": [
+        "Check",
+        "Result",
+        "Reason"
+      ],
+      "rows": [
+        [
+          "`42 instanceof byte b`",
+          "true (`b = 42`)",
+          "Exact lossless representation"
+        ],
+        [
+          "`1000 instanceof byte b`",
+          "false",
+          "Exceeds byte range (-128..127)"
+        ],
+        [
+          "`16_777_217 instanceof float f`",
+          "false",
+          "Float cannot represent 2^24+1 exactly!"
+        ],
+        [
+          "`1.0 instanceof int i`",
+          "true (`i = 1`)",
+          "No fractional part lost"
+        ],
+        [
+          "`1.5 instanceof int i`",
+          "false",
+          "Fractional precision would be lost"
+        ]
+      ],
+      "callout": "Look at line 3: primitive patterns catch subtle IEEE-754 float precision bugs automatically!",
+      "narration": "The best reason to care about primitive patterns is not syntactic sugar — it is mathematical exactness. Casting 16,777,217 to float silently rounds to 16,777,216. With primitive instanceof, Java refuses to match whenever any range or precision bit would be lost."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 507 (JDK 25 — 3rd Preview)",
+          "url": "https://openjdk.org/jeps/507"
+        },
+        {
+          "label": "JEP 532 (JDK 27 — 5th Preview)",
+          "url": "https://openjdk.org/jeps/532"
+        }
+      ],
+      "callout": "Next up: Data-Oriented Programming replacing Visitor & deep inheritance.",
+      "narration": "Keep preview flags isolated in lab modules until finalized. Next lecture brings everything together into Data-Oriented Programming."
+    }
+  ]
+}

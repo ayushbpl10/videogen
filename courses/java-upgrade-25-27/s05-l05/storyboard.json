@@ -1,0 +1,61 @@
+{
+  "lecture_id": "s05-l05",
+  "title": "JFR Upgrades: CPU-Time Profiling, Cooperative Sampling & Method Tracing",
+  "subtitle": "Lower-overhead, higher-accuracy production profiling built right into JDK 25 LTS (JEPs 509, 518, 520).",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "509",
+    "518",
+    "520"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s05-l05/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Modern JDK Flight Recorder (JEPs 509, 518, 520)",
+      "subtitle": "Replace noisy safepoint-biased sampling and external agents with built-in JFR diagnostics.",
+      "bullets": [
+        "JEP 509 (Experimental, Linux): true CPU-time profiling via POSIX timers",
+        "JEP 518: cooperative sampling reduces safepoint bias & JVM instability",
+        "JEP 520: dynamic method timing & tracing without code changes or agents"
+      ],
+      "narration": "JDK 25 delivers the biggest Flight Recorder upgrade in years. Cooperative sampling eliminates fragile signal-handler stack walks, dynamic method timing traces hot endpoints on demand, and experimental Linux CPU-time profiling reveals exact compute hotspots."
+    },
+    {
+      "id": "jfr-commands",
+      "kind": "code_walkthrough",
+      "title": "Practical JFR Commands for Production Diagnostics",
+      "subtitle": "JDK 25 JEPs 509, 518, and 520 in action",
+      "code": "# Start continuous low-overhead flight recording\njava -XX:StartFlightRecording=duration=60s,filename=prod.jfr -jar app.jar\n\n# Trace timing of a specific method without editing code (JEP 520)\njava -XX:StartFlightRecording:method-timing=com.acme.OrderService::create,filename=trace.jfr -jar app.jar",
+      "highlight_lines": [
+        2,
+        5
+      ],
+      "callout": "Open `.jfr` files in JDK Mission Control (JMC) or parse programmatically with `jdk.jfr.consumer`.",
+      "narration": "Dynamic method timing via JEP 520 is a game-changer during live latency incidents: you capture exact invocation counts and durations for any target method without recompiling, redeploying, or attaching a risky bytecode agent."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 509: JFR CPU-Time Profiling (Experimental, JDK 25)",
+          "url": "https://openjdk.org/jeps/509"
+        },
+        {
+          "label": "JEP 518: JFR Cooperative Sampling (JDK 25)",
+          "url": "https://openjdk.org/jeps/518"
+        },
+        {
+          "label": "JEP 520: JFR Method Timing & Tracing (JDK 25)",
+          "url": "https://openjdk.org/jeps/520"
+        }
+      ],
+      "callout": "Next up: JFR In-Process Data Redaction (JDK 27 JEP 536) — stop leaking secrets in `.jfr` files!",
+      "narration": "Next lecture closes Section 5 with one of JDK 27's best security-meets-observability wins: JEP 536."
+    }
+  ]
+}

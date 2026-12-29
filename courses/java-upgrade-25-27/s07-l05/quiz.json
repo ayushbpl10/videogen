@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s07-l05",
+  "domain": "s07",
+  "questions": [
+    {
+      "question": "Which JDK 27 JEP scrubs secret-like env vars inside JFR recordings?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "JEP 536",
+          "explanation": "In-process redaction before data hits disk."
+        },
+        {
+          "text": "JEP 523",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "In-process redaction before data hits disk."
+    }
+  ]
+}

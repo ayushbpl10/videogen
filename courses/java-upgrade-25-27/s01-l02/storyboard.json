@@ -1,0 +1,86 @@
+{
+  "lecture_id": "s01-l02",
+  "title": "Records & Compact Constructors: Replacing POJO Boilerplate",
+  "subtitle": "Model immutable data cleanly with validation, equals/hashCode/toString, and DTO clarity (JEP 395).",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "395"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s01-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Records & Compact Constructors (JEP 395)",
+      "subtitle": "Turn 60-line immutable DTOs into 5 clear, self-documenting lines.",
+      "bullets": [
+        "Transparent carriers for immutable data (generated equals, hashCode, toString)",
+        "Validate & normalize cleanly inside compact constructors",
+        "Know where Records do NOT fit (JPA entities needing no-arg constructors & mutation)"
+      ],
+      "narration": "Records are one of the highest-impact features since Java 8. Instead of maintaining sixty lines of getters, equals, hashCode, and toString boilerplate, you declare the data components once and validate invariants in a compact constructor."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Compact Constructor Normalization & Validation",
+      "subtitle": "RecordsDemo.java — verified on JDK 21",
+      "code": "public record Money(BigDecimal amount, String currency) {\n    public Money {\n        Objects.requireNonNull(amount, \"amount\");\n        if (currency == null || currency.isBlank()) {\n            throw new IllegalArgumentException(\"currency required\");\n        }\n        currency = currency.strip().toUpperCase();\n    }\n}",
+      "highlight_lines": [
+        2,
+        7
+      ],
+      "callout": "Reassigning parameter `currency` automatically sets the final field at the end of the compact constructor.",
+      "narration": "Notice line seven: you normalize the parameter currency directly without writing this.currency equals. The compiler assigns every record component from the parameters right after the compact constructor finishes."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java RecordsDemo.java",
+      "output": "Money[amount=49.99, currency=USD]\nequal? true",
+      "exit_code": 0,
+      "callout": "Use Records for DTOs, events, map keys, and value objects — avoid them for mutable ORM entities.",
+      "narration": "Both instances normalize to USD and compare equal automatically. Remember: avoid using Records as mutable JPA entities, because records are implicitly final and immutable."
+    },
+    {
+      "id": "record-pitfalls",
+      "kind": "comparison",
+      "title": "Records: Sweet Spots vs Gotchas",
+      "columns": [
+        "Great For",
+        "Watch Out For"
+      ],
+      "rows": [
+        [
+          "API DTOs, events, commands, config snapshots",
+          "JPA/Hibernate entities (require non-final & mutable setters)"
+        ],
+        [
+          "Composite Map/Set keys (auto equals/hashCode)",
+          "Mutable components like `List`/`Date` (defensive copy!)"
+        ],
+        [
+          "Multi-value return types from helper methods",
+          "Default `toString()` logging sensitive fields (override!)"
+        ]
+      ],
+      "callout": "Records are shallowly immutable: copy mutable Lists with `List.copyOf(items)` inside the compact constructor.",
+      "narration": "One production mistake catches almost every team adopting Records: shallow immutability. If a record holds a List field and the caller passes a mutable ArrayList, mutating that list later silently corrupts the record's hashCode. Fix it in one line inside the compact constructor using List.copyOf. Also override toString on records holding tokens, passwords, or PII so logs never leak sensitive values."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 395: Records",
+          "url": "https://openjdk.org/jeps/395"
+        }
+      ],
+      "callout": "Next up: Sealed classes & interfaces (JEP 409).",
+      "narration": "See JEP 395 for serialization guarantees of Records — they serialize by canonical constructor instead of raw fields. Next: Sealed hierarchies."
+    }
+  ]
+}

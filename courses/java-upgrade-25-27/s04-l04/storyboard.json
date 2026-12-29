@@ -1,0 +1,92 @@
+{
+  "lecture_id": "s04-l04",
+  "title": "Structured Concurrency (JEP 505 / 533 Preview): Scopes & Cancellation",
+  "subtitle": "Treat forked subtasks as one unit of work with `StructuredTaskScope.open()` and `Joiner` policies.",
+  "jdk": "27",
+  "feature_stage": "preview",
+  "jeps": [
+    "505",
+    "533"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s04-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Structured Concurrency (PREVIEW)",
+      "subtitle": "JEP 505 (5th Preview, JDK 25) → JEP 533 (7th Preview, JDK 27). Major shift: `open()` + `Joiner` composition!",
+      "bullets": [
+        "No more subclassing `StructuredTaskScope` — use `StructuredTaskScope.open(joiner, cfg)`",
+        "Sibling failure or timeout automatically cancels all remaining subtasks",
+        "Zero leaked orphan background threads; clean parent-child thread dumps"
+      ],
+      "narration": "If you saw older Structured Concurrency previews with public constructors or ShutdownOnFailure subclasses, forget them. Starting with JEP 505 in JDK 25 and continuing in JEP 533 on JDK 27, the API favors static factories and composable Joiner policies."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Modern `open(Joiner, config)` API",
+      "subtitle": "Run with: java --enable-preview StructuredConcurrencyDemo.java",
+      "code": "try (var scope = StructuredTaskScope.open(\n        Joiner.allSuccessfulOrThrow(),\n        cfg -> cfg.withTimeout(Duration.ofSeconds(2)))) {\n    var user = scope.fork(StructuredConcurrencyDemo::fetchUser);\n    var order = scope.fork(StructuredConcurrencyDemo::fetchOrder);\n    scope.join();\n    System.out.println(user.get() + \" -> \" + order.get());\n}",
+      "highlight_lines": [
+        1,
+        2,
+        3,
+        6
+      ],
+      "callout": "PREVIEW feature: requires `--enable-preview` on compile and run.",
+      "narration": "Both subtasks inherit active ScopedValue bindings automatically, share a two-second deadline, and cancel cleanly if either fails."
+    },
+    {
+      "id": "joiners-table",
+      "kind": "comparison",
+      "title": "Built-In StructuredTaskScope Joiner Policies",
+      "columns": [
+        "Factory Method",
+        "Policy",
+        "Use Case"
+      ],
+      "rows": [
+        [
+          "`Joiner.allSuccessfulOrThrow()`",
+          "Wait for all; cancel siblings on first failure",
+          "Assemble user + order + profile"
+        ],
+        [
+          "`Joiner.anySuccessfulResultOrThrow()`",
+          "Return first success; cancel slower replicas",
+          "Hedged reads across mirrors"
+        ],
+        [
+          "`Joiner.awaitAllSuccessfulOrThrow()`",
+          "Void/side-effect tasks; fail fast on error",
+          "Parallel cache warm-up"
+        ],
+        [
+          "`Joiner.allUntil(predicate)`",
+          "Custom short-circuit policy",
+          "Quorum / majority vote reads"
+        ]
+      ],
+      "callout": "Always open scopes in `try-with-resources` — skipping `close()` violates structural lifetime guarantees.",
+      "narration": "Instead of writing brittle subclass overrides, just pick the Joiner matching your concurrency pattern: all-successful for fan-out aggregation, any-successful for hedged mirror reads, or a custom predicate for quorum reads."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 505: Structured Concurrency (5th Preview, JDK 25)",
+          "url": "https://openjdk.org/jeps/505"
+        },
+        {
+          "label": "JEP 533: Structured Concurrency (7th Preview, JDK 27)",
+          "url": "https://openjdk.org/jeps/533"
+        }
+      ],
+      "callout": "Next up: Migrating CompletableFuture fan-out to structured scopes.",
+      "narration": "Next lecture compares CompletableFuture fan-out side by side against Virtual Threads and StructuredTaskScope."
+    }
+  ]
+}

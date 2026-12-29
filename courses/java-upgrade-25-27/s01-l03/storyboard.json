@@ -1,0 +1,93 @@
+{
+  "lecture_id": "s01-l03",
+  "title": "Sealed Classes & Interfaces for Domain Modeling",
+  "subtitle": "Restrict inheritance to a closed set of known subtypes that the compiler verifies exhaustively (JEP 409).",
+  "jdk": "21",
+  "feature_stage": "stable",
+  "jeps": [
+    "409"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s01-l03/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Sealed Hierarchies (JEP 409)",
+      "subtitle": "Encode closed business states directly in Java's type system — no fragile `default` branches.",
+      "bullets": [
+        "Declare allowed subtypes explicitly with `sealed ... permits`",
+        "Every permitted subtype must be `final`, `sealed`, or `non-sealed` (records are implicitly final)",
+        "Pairs naturally with exhaustive `switch` expressions"
+      ],
+      "narration": "Enums model fixed constants, but real domain results carry different payloads: an approved payment carries an auth code, a declined payment carries a reason, and a pending payment carries a retry delay. Sealed interfaces combined with Records model algebraic data types cleanly right in Java."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Closed Result Hierarchy + Exhaustive Switch",
+      "subtitle": "SealedDemo.java — zero `default` branch needed",
+      "code": "sealed interface PaymentResult permits Approved, Declined, Pending {}\nrecord Approved(String authCode) implements PaymentResult {}\nrecord Declined(String reason) implements PaymentResult {}\nrecord Pending(long retryAfterSec) implements PaymentResult {}\n\nstatic String describe(PaymentResult result) {\n    return switch (result) {\n        case Approved a -> \"APPROVED (\" + a.authCode() + \")\";\n        case Declined d -> \"DECLINED: \" + d.reason();\n        case Pending p -> \"PENDING (retry in \" + p.retryAfterSec() + \"s)\";\n    };\n}",
+      "highlight_lines": [
+        1,
+        7,
+        8,
+        9,
+        10
+      ],
+      "callout": "Add a fourth subtype later and every unhandled `switch` fails loudly at compile time.",
+      "narration": "Because PaymentResult is sealed and permits only Approved, Declined, and Pending, the switch expression needs no default branch. If someone adds TimedOut next sprint, javac flags every missing switch site immediately."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Verified Output (OpenJDK 21)",
+      "command": "java SealedDemo.java",
+      "output": "APPROVED (A1B2)\nDECLINED: insufficient_funds\nPENDING (retry in 30s)",
+      "exit_code": 0,
+      "callout": "Compiled and verified on local OpenJDK 21.",
+      "narration": "Clean, exhaustive, and zero runtime surprises."
+    },
+    {
+      "id": "sealed-rules",
+      "kind": "comparison",
+      "title": "Sealed Modifier Rules (Every Subtype Must Choose One)",
+      "columns": [
+        "Subtype Modifier",
+        "Meaning",
+        "Typical Use"
+      ],
+      "rows": [
+        [
+          "`final`",
+          "Stops further subclassing",
+          "Concrete leaf classes & all `record` types"
+        ],
+        [
+          "`sealed`",
+          "Continues restricted hierarchy",
+          "Nested sub-hierarchies (e.g. `CardPayment`)"
+        ],
+        [
+          "`non-sealed`",
+          "Re-opens extension openly",
+          "Plugin/SPI escape hatch inside sealed base"
+        ]
+      ],
+      "callout": "Permitted subtypes must live in the same package (unnamed module) or same module (JPMS).",
+      "narration": "Think of sealed as making inheritance an explicit design decision rather than an accident. Every permitted subtype declares final to close the branch, sealed to narrow it further, or non-sealed to deliberately open an extension point. In practice, pairing sealed interfaces with records covers ninety percent of domain modeling cleanly."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 409: Sealed Classes",
+          "url": "https://openjdk.org/jeps/409"
+        }
+      ],
+      "callout": "Next up: Sequenced Collections (JEP 431).",
+      "narration": "Next lecture: replacing fragile get(0) and get(size - 1) code with Sequenced Collections."
+    }
+  ]
+}

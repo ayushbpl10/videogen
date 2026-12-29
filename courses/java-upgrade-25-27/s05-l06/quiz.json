@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s05-l06",
+  "domain": "s05",
+  "questions": [
+    {
+      "question": "How do you add a custom secret key pattern to JEP 536 JFR redaction?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "-XX:FlightRecorderOptions:redact-key=+*confidential*",
+          "explanation": "Appends glob pattern to default redaction rules."
+        },
+        {
+          "text": "-Djfr.hide=all",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Appends glob pattern to default redaction rules."
+    }
+  ]
+}

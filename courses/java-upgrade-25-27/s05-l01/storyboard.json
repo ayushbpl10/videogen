@@ -1,0 +1,99 @@
+{
+  "lecture_id": "s05-l01",
+  "title": "Compact Object Headers (JEP 519 to JDK 27 Default JEP 534)",
+  "subtitle": "Shrink HotSpot object headers from 96–128 bits down to 64 bits to cut heap footprint and improve cache locality.",
+  "jdk": "27",
+  "feature_stage": "stable",
+  "jeps": [
+    "519",
+    "534"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s05-l01/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Compact Object Headers (JEPs 519 & 534)",
+      "subtitle": "Free heap savings and denser CPU cache lines — opt-in on JDK 25 LTS, ON by default in JDK 27!",
+      "bullets": [
+        "JDK 25 (JEP 519): enable via `-XX:+UseCompactObjectHeaders`",
+        "JDK 27 (JEP 534): enabled by default with zero flags",
+        "Zero source code changes — measure your own workload for real RSS/heap wins"
+      ],
+      "narration": "Every Java object on the heap carries a header for locking, identity hash codes, GC age, and class metadata pointer. JEP 519 in JDK 25 makes compact 64-bit object headers production-ready via a flag, and JEP 534 in JDK 27 turns them on by default everywhere."
+    },
+    {
+      "id": "table",
+      "kind": "comparison",
+      "title": "JDK 25 vs JDK 27 Flag Behavior",
+      "columns": [
+        "Release",
+        "JEP",
+        "Default",
+        "How to Toggle"
+      ],
+      "rows": [
+        [
+          "JDK 25 (LTS)",
+          "JEP 519",
+          "OFF (opt-in)",
+          "`-XX:+UseCompactObjectHeaders`"
+        ],
+        [
+          "JDK 27",
+          "JEP 534",
+          "ON (default)",
+          "`-XX:-UseCompactObjectHeaders` to revert"
+        ]
+      ],
+      "callout": "Always benchmark allocation-heavy microservices (JSON, Kafka, caches) — smaller headers often drop heap 10–20%.",
+      "narration": "Flipping this single flag on JDK 25 lets you preview JDK 27's default memory layout right now while staying on LTS."
+    },
+    {
+      "id": "header-bits",
+      "kind": "comparison",
+      "title": "Why 64-Bit Object Headers Matter at Scale",
+      "columns": [
+        "Metric",
+        "Legacy 96–128 Bit Header",
+        "Compact 64-Bit Header"
+      ],
+      "rows": [
+        [
+          "Small `new Object()` / `Integer`",
+          "16–24 bytes",
+          "8–16 bytes (noticeably denser!)"
+        ],
+        [
+          "CPU L1/L2 cache efficiency",
+          "Fewer objects per 64-byte line",
+          "More live objects fit in cache"
+        ],
+        [
+          "GC pause & copy bandwidth",
+          "Higher memory traffic",
+          "Lower scan/copy overhead"
+        ]
+      ],
+      "callout": "Test `-XX:+UseCompactObjectHeaders` on JDK 25 with realistic load before bumping to JDK 27 default.",
+      "narration": "Tiny objects dominate real Java workloads: boxed integers, Strings, Optional wrappers, HashMap nodes, and DTOs. Cutting 4 to 8 bytes from every object header shrinks live heap, reduces GC frequency, and packs more hot data into CPU L1 and L2 caches — with zero application code changes."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {
+          "label": "JEP 519: Compact Object Headers (JDK 25)",
+          "url": "https://openjdk.org/jeps/519"
+        },
+        {
+          "label": "JEP 534: Compact Object Headers by Default (JDK 27)",
+          "url": "https://openjdk.org/jeps/534"
+        }
+      ],
+      "callout": "Next up: G1 GC default everywhere (JDK 27 JEP 523) & throughput gains (JEP 522).",
+      "narration": "Next lecture covers the big garbage collector default shift arriving in JDK 27."
+    }
+  ]
+}

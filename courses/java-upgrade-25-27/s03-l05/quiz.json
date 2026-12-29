@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s03-l05",
+  "domain": "s03",
+  "questions": [
+    {
+      "question": "Why omit `default` on a switch over your own sealed hierarchy?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "So adding a new subtype triggers compile errors at every unhandled switch",
+          "explanation": "Turns forgotten cases into immediate compile-time failures."
+        },
+        {
+          "text": "To improve garbage collection",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Turns forgotten cases into immediate compile-time failures."
+    }
+  ]
+}

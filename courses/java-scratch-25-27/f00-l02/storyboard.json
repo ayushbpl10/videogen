@@ -1,0 +1,43 @@
+{
+  "lecture_id": "f00-l02",
+  "title": "Installing JDK 25 LTS & Running Your First Java Program",
+  "subtitle": "Write Hello World in 3 clean lines with JDK 25 compact source files and `IO.println` (JEP 512).",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["512"],
+  "repo_path": "courses/java-scratch-25-27/f00-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Your First Modern Java 25 Program",
+      "subtitle": "No confusing `public static void main(String[] args)` ceremony on day one!",
+      "bullets": [
+        "Install Eclipse Temurin JDK 25 LTS (adoptium.net or SDKMAN)",
+        "Verify with `java --version`",
+        "Write and run `Hello.java` in one command: `java Hello.java`"
+      ],
+      "narration": "Years ago, day one of Java meant memorizing public static void main String array args before printing a single word. In JDK 25 LTS, JEP 512 lets you start cleanly with void main and IO.println — real Java, just without the intimidating ceremony."
+    },
+    {
+      "id": "walkthrough",
+      "kind": "code_walkthrough",
+      "title": "Hello.java (Complete Program in JDK 25)",
+      "subtitle": "Run with: java Hello.java",
+      "code": "void main() {\n    IO.println(\"Hello, modern Java 25!\");\n}",
+      "highlight_lines": [1, 2],
+      "callout": "`IO` lives in `java.lang` — available automatically in every Java 25 file with zero imports.",
+      "narration": "Three lines total. void main defines where execution starts, and IO.println prints text followed by a newline. Once you are comfortable with variables, loops, and methods, we will show you how classes wrap these same pieces cleanly in Section f02."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Running Hello.java",
+      "command": "java Hello.java",
+      "output": "Hello, modern Java 25!",
+      "exit_code": 0,
+      "callout": "You just ran your first Java 25 LTS program!",
+      "narration": "One command, instant feedback. You are officially writing modern Java."
+    }
+  ]
+}

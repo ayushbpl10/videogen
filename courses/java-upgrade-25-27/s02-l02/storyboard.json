@@ -1,0 +1,115 @@
+{
+  "lecture_id": "s02-l02",
+  "title": "Module Import Declarations (JEP 511) & Ambiguity Resolution",
+  "subtitle": "Import all exported public types of a module in one line — and resolve collisions cleanly.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": ["511"],
+  "repo_path": "courses/java-upgrade-25-27/s02-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Module Import Declarations (JEP 511)",
+      "subtitle": "Replace 15 lines of java.util/java.io/java.nio imports with one clean line — even without module-info.java.",
+      "bullets": [
+        "Use `import module M;` to import exported public types & transitive deps",
+        "Works in regular classes on the classpath — no JPMS migration required",
+        "Understand real collisions like java.util.Date vs java.sql.Date",
+        "Resolve ambiguities cleanly with single-type shadowing or FQN",
+        "Know team style rules for readable pull requests"
+      ],
+      "narration": "Open almost any mature Java class and the first twenty lines are a wall of imports from java.util, java.io, java.nio, java.net, and java.util.stream. In JDK 25 LTS, JEP 511 finalizes module import declarations so you can write import module java.base once. Even better, your project does not need a module-info.java file. In this lesson, we will see how module imports resolve, trigger a classic Date collision, and apply exact shadowing rules."
+    },
+    {
+      "id": "mental-model",
+      "kind": "diagram",
+      "title": "Import Precedence & Shadowing Hierarchy",
+      "diagram_steps": [
+        "import module java.base;\n(lowest precedence)",
+        "package wildcard\nimport java.util.*;",
+        "single-type import\nimport java.util.Date;",
+        "Fully qualified name\njava.sql.Date"
+      ],
+      "bullets": [
+        "Pulls exported public top-level types from module M + `requires transitive` modules",
+        "Does NOT import internal non-exported packages or static methods",
+        "Multiple module imports exporting the same simple name cause a compile-time ambiguity"
+      ],
+      "callout": "Shadowing beats ordering: the order of two `import module` lines never breaks a tie.",
+      "narration": "Think of JEP 511 as a clean precedence stack. Module imports bring in every public top-level type exported by the target module and its transitive dependencies. If two module imports export the same simple name, ordering never breaks the tie — the compiler reports an ambiguity. You fix it higher up the stack with an explicit single-type import, which shadows both module imports, or with a fully qualified name when you need both types in the same file."
+    },
+    {
+      "id": "diff-imports",
+      "kind": "code_diff",
+      "title": "Before vs After: Cutting Import Boilerplate",
+      "label_left": "Legacy Imports (Java 8 / 17 / 21)",
+      "label_right": "JEP 511 (JDK 25 LTS)",
+      "code_left": "import java.io.IOException;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.List;\nimport java.util.Map;\nimport java.util.stream.Collectors;\n\npublic class Report {\n    Map<String, List<String>> load() ...\n}",
+      "code_right": "import module java.base;\n\npublic class Report {\n    Map<String, List<String>> load() ...\n}",
+      "highlight_lines": [1],
+      "callout": "Works on the standard classpath (unnamed module) — zero module-info.java required.",
+      "narration": "Look at how dramatic the difference is in everyday utility and service classes. Six separate package imports shrink down to a single import module java.base line, while keeping every type-safety guarantee and keeping strong encapsulation intact."
+    },
+    {
+      "id": "collision-fix",
+      "kind": "code_walkthrough",
+      "title": "Resolving Ambiguities: java.util.Date vs java.sql.Date",
+      "subtitle": "ModuleImportsDemo.java — single-type shadowing + FQN",
+      "code": "import module java.base;\nimport module java.sql;\nimport java.util.Date; // shadows BOTH module imports!\n\npublic class ModuleImportsDemo {\n    public static void main(String[] args) {\n        Date utilDate = new Date();\n        java.sql.Date sqlDate = new java.sql.Date(0L);\n        List<String> items = List.of(\"java.base\", \"java.sql\");\n        System.out.println(\"Loaded: \" + items);\n    }\n}",
+      "highlight_lines": [1, 2, 3, 8],
+      "callout": "Better long-term fix: migrate legacy Date code to java.time.Instant and LocalDate.",
+      "narration": "Here is the classic ambiguity demo. Both java.base and java.sql export a class named Date. Adding import java.util.Date on line three shadows both module imports cleanly, so plain Date resolves to java.util.Date. Whenever you genuinely need the second type, write java.sql.Date explicitly. Of course, in modern codebases, moving to java.time avoids the collision entirely."
+    },
+    {
+      "id": "pitfall-terminal",
+      "kind": "terminal",
+      "title": "Pitfall: Unresolved Ambiguous Type",
+      "command": "java PitfallAmbiguousDate.java",
+      "output": "PitfallAmbiguousDate.java:7: error: reference to Date is ambiguous\n        Date d = new Date();\n        ^\n  both class java.sql.Date in java.sql and class java.util.Date in java.util match\n1 error",
+      "exit_code": 1,
+      "callout": "Always catch collisions at compile time — never guess which module import wins.",
+      "narration": "Running PitfallAmbiguousDate fails loudly at compile time with reference to Date is ambiguous, naming both java.sql.Date and java.util.Date. There is zero silent shadowing between two module imports."
+    },
+    {
+      "id": "when-to-use",
+      "kind": "comparison",
+      "title": "Team Style Guide for JEP 511",
+      "columns": ["Good Fit", "Be Cautious"],
+      "rows": [
+        ["import module java.base; in concise classes", "Stacking 5+ broad third-party module imports"],
+        ["Demos, benchmarks, scripts & tests", "Strict Checkstyle/Spotless repos banning wildcards"],
+        ["Clean transitive APIs (e.g. java.sql)", "Codebases heavy on legacy Date / List collisions"]
+      ],
+      "callout": "Update your IDE & Checkstyle rules before enabling module imports repository-wide.",
+      "narration": "For production teams, module imports are cleanest when used intentionally — typically import module java.base in tests, utilities, and small services. Avoid stacking half a dozen broad module imports in one file, and align Checkstyle or Spotless rules first so code reviews stay consistent."
+    },
+    {
+      "id": "references",
+      "kind": "reference",
+      "title": "Official References",
+      "references": [
+        {"label": "JEP 511: Module Import Declarations (Final, JDK 25)", "url": "https://openjdk.org/jeps/511"},
+        {"label": "JEP 512: Compact Source Files (implicit java.base)", "url": "https://openjdk.org/jeps/512"},
+        {"label": "JLS Chapter 7: Import Declarations (Java SE 25)", "url": "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html"}
+      ],
+      "callout": "Companion source: courses/java-upgrade-25-27/s02-l02/code/",
+      "narration": "Bookmark JEP 511 and JLS Chapter 7 for the exact shadowing rules. Next up: JEP 513 flexible constructor bodies — finally validating arguments before calling super."
+    },
+    {
+      "id": "quiz",
+      "kind": "quiz",
+      "title": "Quick Check: Ambiguity Resolution",
+      "subtitle": "With both `import module java.base;` and `import module java.sql;`, how do you resolve `Date`?",
+      "options": [
+        "Place `import module java.base;` last",
+        "Add `import java.util.Date;` or use fully qualified names",
+        "Pass --prefer-base to javac",
+        "Delete java.sql from the JDK"
+      ],
+      "answer_index": 1,
+      "explanation": "Answer: B — Explicit single-type imports shadow module imports. Next lecture: JEP 513 Flexible Constructor Bodies!",
+      "narration": "Quick check: with both module imports present, how do you resolve Date? The answer is B: add a single-type import like java.util.Date or use a fully qualified name. Next lecture: JEP 513 flexible constructor bodies."
+    }
+  ]
+}

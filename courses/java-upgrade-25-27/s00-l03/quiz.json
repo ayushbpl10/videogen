@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s00-l03",
+  "domain": "s00",
+  "questions": [
+    {
+      "question": "Which Maven configuration prevents calling APIs newer than JDK 25?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "<release>25</release>",
+          "explanation": "--release checks both bytecode target and standard library API surface."
+        },
+        {
+          "text": "<source>25</source> only",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "--release checks both bytecode target and standard library API surface."
+    }
+  ]
+}

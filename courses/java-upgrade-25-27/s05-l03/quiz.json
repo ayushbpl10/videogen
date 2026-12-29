@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s05-l03",
+  "domain": "s05",
+  "questions": [
+    {
+      "question": "Which flag enables Generational Shenandoah on JDK 25 (JEP 521)?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational",
+          "explanation": "Promoted to full product feature in JDK 25 LTS."
+        },
+        {
+          "text": "-XX:+UseG1Gen",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Promoted to full product feature in JDK 25 LTS."
+    }
+  ]
+}

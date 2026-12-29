@@ -1,0 +1,26 @@
+{
+  "lecture_id": "s02-l05",
+  "domain": "s02",
+  "questions": [
+    {
+      "question": "How must a blank line inside a JEP 467 Markdown documentation comment be written so the block stays continuous?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "A completely empty line (no slashes)", "explanation": "A completely empty line terminates the comment block."},
+        {"text": "A line containing `///` (optional leading whitespace + three slashes)", "explanation": "Correct! Every line of a Markdown doc comment block must start with `///`."}
+      ],
+      "correct": "2",
+      "explanation": "If a truly blank line appears, only the last contiguous `///` block before the element is attached as its doc comment."
+    },
+    {
+      "question": "Under JEP 458, how does `java Main.java` find referenced source files in packages?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "It ignores directory layout completely", "explanation": "Standard package-to-directory mapping is required."},
+        {"text": "It resolves `.java` files along relative paths matching their package declarations", "explanation": "Correct! For example, `com.foo.Bar` must live at `com/foo/Bar.java` relative to the root."}
+      ],
+      "correct": "2",
+      "explanation": "Standard package-to-directory conventions govern automatic in-memory compilation."
+    }
+  ]
+}

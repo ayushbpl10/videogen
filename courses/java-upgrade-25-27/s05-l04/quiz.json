@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s05-l04",
+  "domain": "s05",
+  "questions": [
+    {
+      "question": "What did JEP 516 (JDK 26) unlock for AOT object caching?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Compatibility with any GC instead of only G1",
+          "explanation": "Decouples AOT object caches from G1 GC."
+        },
+        {
+          "text": "Automatic conversion of Python scripts",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Decouples AOT object caches from G1 GC."
+    }
+  ]
+}

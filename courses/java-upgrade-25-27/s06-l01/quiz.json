@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s06-l01",
+  "domain": "s06",
+  "questions": [
+    {
+      "question": "Should you use HKDF (JEP 510) directly to hash user passwords?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "No — HKDF is fast and designed for high-entropy secrets; use Argon2/PBKDF2 for passwords",
+          "explanation": "Fast KDFs offer weak brute-force resistance against human passwords."
+        },
+        {
+          "text": "Yes — HKDF replaces Argon2",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Fast KDFs offer weak brute-force resistance against human passwords."
+    }
+  ]
+}

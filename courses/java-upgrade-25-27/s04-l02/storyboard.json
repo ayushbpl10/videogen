@@ -1,0 +1,73 @@
+{
+  "lecture_id": "s04-l02",
+  "title": "Virtual Thread Anti-Patterns: Pooling, CPU-Bound Work & Leaks",
+  "subtitle": "Never pool virtual threads — bound scarce downstream resources with Semaphores instead.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "444"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s04-l02/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Virtual Thread Anti-Patterns",
+      "subtitle": "Three mistakes that quietly destroy latency or overwhelm databases under Loom.",
+      "bullets": [
+        "Anti-pattern 1: Wrapping virtual threads in a fixed-size pool",
+        "Anti-pattern 2: Using virtual threads for pure CPU-bound math/encoding",
+        "Anti-pattern 3: Unbounded fan-out crashing downstream DBs (use `Semaphore`!)"
+      ],
+      "narration": "Virtual threads are cheap to create and throw away — never pool them like OS threads. If you need to protect a database connection pool or rate-limited API, guard access with a Semaphore while keeping one virtual thread per task."
+    },
+    {
+      "id": "table",
+      "kind": "comparison",
+      "title": "Correct Pattern vs Anti-Pattern",
+      "columns": [
+        "Scenario",
+        "Avoid",
+        "Do Instead"
+      ],
+      "rows": [
+        [
+          "Task execution",
+          "Fixed pool of virtual threads",
+          "`newVirtualThreadPerTaskExecutor()`"
+        ],
+        [
+          "Limit DB/API concurrency",
+          "Shrink thread pool size",
+          "`Semaphore(maxPermits)` around the call"
+        ],
+        [
+          "Heavy CPU computation",
+          "Virtual threads",
+          "Platform threads / ForkJoinPool"
+        ],
+        [
+          "Per-request context",
+          "Heavy mutable `ThreadLocal`",
+          "`ScopedValue` (JEP 506, Final!)"
+        ]
+      ],
+      "callout": "Next up: Scoped Values (`JEP 506`) — finalized in JDK 25 LTS!",
+      "narration": "Think of concurrency limits as resource permits, not thread-pool sizes. Next lecture dives into Scoped Values, finalized in JDK 25."
+    },
+    {
+      "id": "semaphore-pattern",
+      "kind": "code_walkthrough",
+      "title": "Correct Backpressure: Semaphore Instead of Thread Pool",
+      "subtitle": "Limit concurrent DB/API calls without pooling virtual threads",
+      "code": "private static final Semaphore DB_LIMIT = new Semaphore(20);\n\nString querySafely(String sql) throws InterruptedException {\n    DB_LIMIT.acquire();\n    try {\n        return runQuery(sql); // runs on virtual thread\n    } finally {\n        DB_LIMIT.release();\n    }\n}",
+      "highlight_lines": [
+        1,
+        4,
+        8
+      ],
+      "callout": "Rule of thumb: 1 virtual thread per request + `Semaphore` per scarce downstream resource.",
+      "narration": "If your Postgres instance safely handles twenty concurrent queries, do not create a fixed pool of twenty virtual threads — that defeats Loom. Spawn a virtual thread per incoming request and guard only the database call with a Semaphore of twenty permits. Non-database work keeps flowing freely."
+    }
+  ]
+}

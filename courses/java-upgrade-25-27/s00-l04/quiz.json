@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s00-l04",
+  "domain": "s00",
+  "questions": [
+    {
+      "question": "Where should Java 8 developers start in this course?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Section 0 -> Section 1 (Records, Sealed, Patterns unlock later sections)",
+          "explanation": "Section 1 bridges every essential Java 8->21 concept."
+        },
+        {
+          "text": "Skip directly to Section 7",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Section 1 bridges every essential Java 8->21 concept."
+    }
+  ]
+}

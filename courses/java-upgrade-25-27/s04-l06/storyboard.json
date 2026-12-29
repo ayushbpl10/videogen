@@ -1,0 +1,65 @@
+{
+  "lecture_id": "s04-l06",
+  "title": "Debugging & Observing Virtual Threads Under Load",
+  "subtitle": "Inspect hierarchical thread dumps via `jcmd`, verify zero pinning, and monitor Semaphore backpressure.",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "444",
+    "491"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s04-l06/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Observing Virtual Threads in Production",
+      "subtitle": "Traditional `jstack` overwhelms at 100k threads — use `jcmd Thread.dump_to_file` JSON dumps and JFR.",
+      "bullets": [
+        "Export structured JSON thread dumps grouping tasks under their scope/executor",
+        "Record JFR `jdk.VirtualThreadPinned` events (rare after JEP 491 — usually native calls)",
+        "Track `Semaphore.getQueueLength()` to spot downstream saturation early"
+      ],
+      "narration": "When you move from 200 platform threads to 50,000 virtual threads, traditional thread dumps become unreadable. Switch to jcmd Thread.dump_to_file with JSON format to inspect task hierarchies cleanly, and monitor jdk.VirtualThreadPinned in JFR to confirm zero native pinning hotspots."
+    },
+    {
+      "id": "terminal",
+      "kind": "terminal",
+      "title": "Capturing a Structured JSON Thread Dump",
+      "command": "jcmd <pid> Thread.dump_to_file -format=json dump.json",
+      "output": "Created dump.json",
+      "exit_code": 0,
+      "callout": "Section 4 complete! Next section: JVM Performance, Memory, AOT & Observability (JDK 25–27).",
+      "narration": "Use jcmd JSON thread dumps in incident runbooks instead of plain text dumps. Next section: JVM internals, Compact Object Headers, G1 defaults, AOT caching, and JFR upgrades across JDK 25 through 27."
+    },
+    {
+      "id": "jfr-events",
+      "kind": "comparison",
+      "title": "Key Virtual Thread Observability Signals",
+      "columns": [
+        "Tool / Event",
+        "What It Tells You"
+      ],
+      "rows": [
+        [
+          "`jcmd <pid> Thread.dump_to_file -format=json`",
+          "Full virtual thread hierarchy grouped by scope/executor"
+        ],
+        [
+          "JFR `jdk.VirtualThreadPinned`",
+          "Remaining native-call/class-init pinning hotspots"
+        ],
+        [
+          "JFR `jdk.VirtualThreadSubmitFailed`",
+          "Pool rejection / shutdown timing issues"
+        ],
+        [
+          "Micrometer / `Semaphore.getQueueLength()`",
+          "Downstream backpressure & queue buildup"
+        ]
+      ],
+      "callout": "Remember: `jstack` truncates or overwhelms with thousands of threads — always use JSON thread dumps.",
+      "narration": "Add JSON thread dump capture and jdk.VirtualThreadPinned monitoring straight into your production incident playbook. After JEP 491, any pinning event you see is usually a native JNI call or slow static class initializer — far easier to isolate and fix."
+    }
+  ]
+}

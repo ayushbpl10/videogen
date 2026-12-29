@@ -1,0 +1,324 @@
+course:
+  id: java-scratch-25-27
+  title: "Complete Modern Java 25 (LTS) to 27: From Scratch to Production"
+  subtitle: "Learn modern Java from your very first line of code through OOP, Collections, Virtual Threads, JVM tuning, and JDK 27."
+  description: |
+    Start from zero Java experience and master modern Java 25 (LTS), Java 26, and Java 27 using clean contemporary syntax from day one — no outdated Java 8 boilerplate.
+
+    Covers fundamentals, OOP, Collections, Streams, Exceptions, Testing, Pattern Matching, Project Loom concurrency, JVM performance, Security, and JDK 27 features.
+  language: en
+  audience: beginner
+  jdk_baseline: "25"
+  jdk_latest: "27"
+  ai_assisted: true
+  ai_disclosure: "This course contains the use of artificial intelligence"
+  repo_url: "https://github.com/OWNER/java-scratch-25-27"
+  voice:
+    mode: tts_with_human_override
+    draft_provider: kokoro
+    production_provider: gemini_tts
+    fallback_provider: elevenlabs
+  requirements:
+    - "No prior Java experience required"
+    - "A computer capable of running Temurin JDK 25 / 27 or Docker"
+  learning_objectives:
+    - "Write and run clean modern Java 25 programs from scratch using compact source files and IO.println"
+    - "Master variables, types, control flow, methods, arrays, and strings"
+    - "Design maintainable software using OOP, interfaces, Records, and Sealed types"
+    - "Process data confidently with Collections, Generics, Lambdas, Streams, and Gatherers"
+    - "Write reliable tested Java with exceptions, try-with-resources, Maven/Gradle, and JUnit 5"
+    - "Level up into modern Virtual Threads, Scoped Values, Pattern Matching, JVM tuning, and JDK 27"
+  targets:
+    - udemy_bundle
+    - youtube
+    - teachable
+    - gumroad
+    - vimeo
+    - thinkific
+    - moodle
+
+sections:
+  - id: f00
+    title: "Getting Started with Modern Java 25"
+    lectures:
+      - id: f00-l01
+        slug: welcome-and-how-java-works
+        title: "Welcome! How Java, the JVM & Bytecode Work"
+        jdk: "25"
+        feature_stage: stable
+        preview_free: true
+        duration_target_sec: 480
+        summary: "Plain-English mental model of source code, javac, bytecode, and the JVM."
+      - id: f00-l02
+        slug: install-jdk-and-first-program
+        title: "Installing JDK 25 LTS & Running Your First Java Program"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["512"]
+        preview_free: true
+        duration_target_sec: 540
+        summary: "Write Hello World in 3 clean lines with JDK 25 compact source files and IO.println."
+      - id: f00-l03
+        slug: jshell-and-ide-workflow
+        title: "Exploring Java Interactively with JShell & Your IDE"
+        jdk: "25"
+        feature_stage: stable
+        preview_free: false
+        duration_target_sec: 480
+        summary: "Test expressions instantly in JShell and debug line by line in IntelliJ or VS Code."
+
+  - id: f01
+    title: "Core Syntax: Data, Decisions & Loops"
+    lectures:
+      - id: f01-l01
+        slug: variables-types-and-var
+        title: "Variables, Primitive Types, Strings & `var`"
+        jdk: "25"
+        feature_stage: stable
+        duration_target_sec: 600
+        summary: "Store numbers, booleans, text blocks, and use static type inference cleanly."
+      - id: f01-l02
+        slug: conditions-loops-and-switch
+        title: "Decisions, Loops & Modern Switch Expressions"
+        jdk: "25"
+        feature_stage: stable
+        duration_target_sec: 600
+        summary: "Master if/else, arrow switch expressions, for, while, and enhanced for-loops."
+      - id: f01-l03
+        slug: methods-arrays-and-cli-calculator
+        title: "Methods, Arrays & Mini-Project: CLI Expense Calculator"
+        jdk: "25"
+        feature_stage: stable
+        duration_target_sec: 660
+        summary: "Break logic into clean reusable methods and build your first complete CLI app."
+
+  - id: f02
+    title: "Object-Oriented Java & Modern Class Design"
+    lectures:
+      - id: f02-l01
+        slug: classes-objects-and-encapsulation
+        title: "Classes, Constructors, Encapsulation & `this`"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["513"]
+        duration_target_sec: 660
+        summary: "Design safe immutable-first classes with validation right in the constructor."
+      - id: f02-l02
+        slug: interfaces-composition-inheritance
+        title: "Interfaces, Inheritance vs Composition & Polymorphism"
+        jdk: "25"
+        feature_stage: stable
+        duration_target_sec: 660
+        summary: "Decouple behavior using interfaces and prefer composition over brittle hierarchies."
+      - id: f02-l03
+        slug: records-enums-sealed-overview
+        title: "Records, Enums & Sealed Types (Modern Domain Modeling)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["395", "409"]
+        source_course: java-upgrade-25-27
+        source_lecture: s01-l02
+        duration_target_sec: 660
+        summary: "Model immutable data cleanly with Records and compact constructors."
+
+  - id: f03
+    title: "Collections, Generics, Exceptions & Testing"
+    lectures:
+      - id: f03-l01
+        slug: collections-and-generics-essentials
+        title: "List, Set, Map, Sequenced Collections & Generics"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["431"]
+        duration_target_sec: 660
+        summary: "Choose the right collection and write type-safe generic code confidently."
+      - id: f03-l02
+        slug: exceptions-files-and-try-with-resources
+        title: "Exceptions, Try-With-Resources & Modern File I/O"
+        jdk: "25"
+        feature_stage: stable
+        duration_target_sec: 600
+        summary: "Handle errors cleanly without swallowing bugs or leaking open files."
+      - id: f03-l03
+        slug: testing-and-build-tools
+        title: "Maven, Gradle & Your First JUnit 5 Tests"
+        jdk: "25"
+        feature_stage: stable
+        duration_target_sec: 660
+        summary: "Organize multi-file Java projects and verify behavior automatically with unit tests."
+
+  - id: m01
+    title: "Java 25 (LTS) Language & Ergonomics (Shared Module)"
+    lectures:
+      - id: m01-l01
+        slug: compact-source-files-jep-512
+        title: "Compact Source Files & Instance Main Methods (JEP 512)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["512"]
+        source_course: java-upgrade-25-27
+        source_lecture: s02-l01
+      - id: m01-l02
+        slug: module-import-declarations-jep-511
+        title: "Module Import Declarations (JEP 511)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["511"]
+        source_course: java-upgrade-25-27
+        source_lecture: s02-l02
+      - id: m01-l03
+        slug: flexible-constructor-bodies-jep-513
+        title: "Flexible Constructor Bodies (JEP 513)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["513"]
+        source_course: java-upgrade-25-27
+        source_lecture: s02-l03
+      - id: m01-l04
+        slug: stream-gatherers-deep-dive
+        title: "Stream Gatherers: Custom Intermediate Operations (JEP 485)"
+        jdk: "24"
+        feature_stage: stable
+        jeps: ["485"]
+        source_course: java-upgrade-25-27
+        source_lecture: s02-l04
+      - id: m01-l05
+        slug: markdown-javadoc-and-source-launcher
+        title: "Markdown Javadoc (JEP 467) & Multi-File Source Launcher (JEP 458)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["458", "467"]
+        source_course: java-upgrade-25-27
+        source_lecture: s02-l05
+
+  - id: m02
+    title: "Pattern Matching & Data-Oriented Java (Shared Module)"
+    lectures:
+      - id: m02-l01
+        slug: record-patterns-deconstruction
+        title: "Record Patterns & Nested Deconstruction (JEP 440)"
+        jdk: "21"
+        feature_stage: stable
+        jeps: ["440"]
+        source_course: java-upgrade-25-27
+        source_lecture: s03-l01
+      - id: m02-l02
+        slug: guarded-patterns-and-unnamed-variables
+        title: "Guarded Patterns & Unnamed Variables (JEP 456)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["456", "441"]
+        source_course: java-upgrade-25-27
+        source_lecture: s03-l02
+      - id: m02-l03
+        slug: dop-replacing-visitor-pattern
+        title: "Data-Oriented Programming in Practice"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["409", "440", "441"]
+        source_course: java-upgrade-25-27
+        source_lecture: s03-l04
+      - id: m02-l04
+        slug: primitive-types-in-patterns-preview
+        title: "Primitive Types in Patterns (JEP 507 / 532 Preview)"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["507", "532"]
+        source_course: java-upgrade-25-27
+        source_lecture: s03-l03
+
+  - id: m03
+    title: "Modern Concurrency: Project Loom (Shared Module)"
+    lectures:
+      - id: m03-l01
+        slug: virtual-threads-architecture
+        title: "Virtual Threads Mental Model (JEPs 444 & 491)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["444", "491"]
+        source_course: java-upgrade-25-27
+        source_lecture: s04-l01
+      - id: m03-l02
+        slug: virtual-threads-antipatterns
+        title: "Virtual Thread Anti-Patterns & Semaphore Backpressure"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["444"]
+        source_course: java-upgrade-25-27
+        source_lecture: s04-l02
+      - id: m03-l03
+        slug: scoped-values-jep-506
+        title: "Scoped Values (JEP 506, Final)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["506"]
+        source_course: java-upgrade-25-27
+        source_lecture: s04-l03
+      - id: m03-l04
+        slug: structured-concurrency-preview
+        title: "Structured Concurrency (JEP 505 / 533 Preview)"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["505", "533"]
+        source_course: java-upgrade-25-27
+        source_lecture: s04-l04
+
+  - id: m04
+    title: "JVM Internals, Security & JDK 27 Highlights (Shared Module)"
+    lectures:
+      - id: m04-l01
+        slug: compact-object-headers
+        title: "Compact Object Headers (JEPs 519 & 534)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["519", "534"]
+        source_course: java-upgrade-25-27
+        source_lecture: s05-l01
+      - id: m04-l02
+        slug: g1-default-and-throughput
+        title: "G1 Default Everywhere & Throughput (JEPs 522 & 523)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["522", "523"]
+        source_course: java-upgrade-25-27
+        source_lecture: s05-l02
+      - id: m04-l03
+        slug: aot-cache-and-profiling
+        title: "AOT Caching & Method Profiling (JEPs 514–516)"
+        jdk: "26"
+        feature_stage: stable
+        jeps: ["514", "515", "516"]
+        source_course: java-upgrade-25-27
+        source_lecture: s05-l04
+      - id: m04-l04
+        slug: jfr-redaction-jep-536
+        title: "JFR In-Process Data Redaction (JDK 27 JEP 536)"
+        jdk: "27"
+        feature_stage: stable
+        jeps: ["536"]
+        source_course: java-upgrade-25-27
+        source_lecture: s05-l06
+      - id: m04-l05
+        slug: kdf-api-jep-510
+        title: "Key Derivation Function API (JEP 510)"
+        jdk: "25"
+        feature_stage: stable
+        jeps: ["510"]
+        source_course: java-upgrade-25-27
+        source_lecture: s06-l01
+      - id: m04-l06
+        slug: http3-client-jep-517
+        title: "HTTP/3 Client Support (JDK 26 JEP 517)"
+        jdk: "26"
+        feature_stage: stable
+        jeps: ["517"]
+        source_course: java-upgrade-25-27
+        source_lecture: s06-l03
+      - id: m04-l07
+        slug: lazy-constants-preview
+        title: "Lazy Constants (JEP 502 / 531 Preview)"
+        jdk: "27"
+        feature_stage: preview
+        jeps: ["502", "531"]
+        source_course: java-upgrade-25-27
+        source_lecture: s07-l01

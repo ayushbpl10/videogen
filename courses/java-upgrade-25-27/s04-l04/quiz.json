@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s04-l04",
+  "domain": "s04",
+  "questions": [
+    {
+      "question": "How are scopes created in JEP 505 / 533 Structured Concurrency?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "`StructuredTaskScope.open(Joiner, config)`",
+          "explanation": "Static factory + composable Joiner replaced inheritance."
+        },
+        {
+          "text": "Subclassing `ShutdownOnFailure`",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Static factory + composable Joiner replaced inheritance."
+    }
+  ]
+}

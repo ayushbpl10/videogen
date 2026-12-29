@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s01-l06",
+  "domain": "s01",
+  "questions": [
+    {
+      "question": "Which new interface did `HttpClient` implement starting in JDK 21?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "AutoCloseable (try-with-resources ready)",
+          "explanation": "Allows clean deterministic resource shutdown."
+        },
+        {
+          "text": "Runnable",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Allows clean deterministic resource shutdown."
+    }
+  ]
+}

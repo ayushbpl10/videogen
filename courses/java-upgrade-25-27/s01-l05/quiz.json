@@ -1,0 +1,22 @@
+{
+  "lecture_id": "s01-l05",
+  "domain": "s01",
+  "questions": [
+    {
+      "question": "What happens if a pattern `switch` omits `case null` and receives `null`?",
+      "type": "multiple-choice",
+      "options": [
+        {
+          "text": "Throws NullPointerException",
+          "explanation": "Null requires explicit `case null` handling."
+        },
+        {
+          "text": "Matches default silently",
+          "explanation": ""
+        }
+      ],
+      "correct": "1",
+      "explanation": "Null requires explicit `case null` handling."
+    }
+  ]
+}

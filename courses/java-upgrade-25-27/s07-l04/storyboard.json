@@ -1,0 +1,81 @@
+{
+  "lecture_id": "s07-l04",
+  "title": "Capstone Part 2: Modernizing Domain, Concurrency & Security to JDK 25 LTS",
+  "subtitle": "Apply Records, Sealed Types, JEP 513 prologues, Virtual Threads + `ScopedValue` (JEP 506), and `KDF` (JEP 510).",
+  "jdk": "25",
+  "feature_stage": "stable",
+  "jeps": [
+    "506",
+    "510",
+    "511",
+    "513"
+  ],
+  "repo_path": "courses/java-upgrade-25-27/s07-l04/code/",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "title_hook",
+      "title": "Capstone Part 2: JDK 25 LTS Modernization",
+      "subtitle": "High-leverage refactors only — skip cosmetic churn that risks regressions.",
+      "bullets": [
+        "DTOs & domain events → `record` + `sealed interface` + exhaustive `switch`",
+        "Constructor validators → JEP 513 prologues before `super()`",
+        "Request context `ThreadLocal` → immutable `ScopedValue` (JEP 506)",
+        "Custom key hashing → `KDF.getInstance(\"HKDF-SHA256\")` (JEP 510)"
+      ],
+      "narration": "In Part 2 of our capstone, we apply only high-signal refactors: replacing boilerplate DTOs with records, domain result states with sealed types, static constructor helpers with JEP 513 prologues, ThreadLocal with ScopedValue, and custom hashing with standard HKDF via JEP 510."
+    },
+    {
+      "id": "table",
+      "kind": "comparison",
+      "title": "Before → After Modernization Summary",
+      "columns": [
+        "Layer",
+        "Legacy Java 8/17",
+        "Modern JDK 25 LTS"
+      ],
+      "rows": [
+        [
+          "Domain / DTOs",
+          "Mutable POJOs + Visitor",
+          "Records + sealed types + switch"
+        ],
+        [
+          "Validation",
+          "Private static helpers before super()",
+          "JEP 513 constructor prologue"
+        ],
+        [
+          "Concurrency",
+          "Fixed OS pools + ThreadLocal",
+          "Virtual threads + ScopedValue + Semaphore"
+        ],
+        [
+          "Batch pipelines",
+          "Manual index subList loops",
+          "Gatherers.windowFixed(n)"
+        ],
+        [
+          "Key derivation",
+          "Ad-hoc MessageDigest / BouncyCastle",
+          "javax.crypto.KDF (HKDF-SHA256)"
+        ]
+      ],
+      "callout": "Final step: Capstone Part 3 — AOT Cache, JFR profiling & JDK 27 defaults benchmark!",
+      "narration": "Every single change improves safety, readability, or operability without touching unrelated code."
+    },
+    {
+      "id": "refactor-order",
+      "kind": "diagram",
+      "title": "Safe Multi-PR Modernization Sequence",
+      "diagram_steps": [
+        "PR 1: Bump JDK 25\n(zero code churn)",
+        "PR 2: Records &\nSealed DOP",
+        "PR 3: Virtual Threads\n+ ScopedValue",
+        "PR 4: KDF & AOT\nCache in CI"
+      ],
+      "callout": "Small, reversible PRs keep production safe and make code reviews fast.",
+      "narration": "Never bundle a runtime upgrade, a Spring bump, and a concurrency rewrite into one giant pull request. Ship each layer independently so any regression points straight to one clean diff."
+    }
+  ]
+}
