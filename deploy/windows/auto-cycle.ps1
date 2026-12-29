@@ -136,7 +136,7 @@ function Build-Feedback($State, [int]$Cycle, [string]$CycleLog, [bool]$SshOk, [s
     $msg = "$($f.error_type) $($f.error_message)"
     if ($msg -match "ProcessingFailedError") { $hasProcessingFailed = $true }
     if ($msg -match "quota|429|PerDay|404|safety reviewer unavailable") { $hasQuotaError = $true }
-    if ($f.error_type -and $f.error_type -notin @("RuntimeError", "TimeoutError", "ConnectionError") -and $f.kind -ne "verification_failed" -and $f.kind -ne "provider_exhausted") {
+    if ($f.error_type -and $f.error_type -notin @("RuntimeError", "TimeoutError", "ConnectionError") -and $f.kind -ne "verification_failed" -and $f.kind -ne "provider_exhausted" -and -not ($f.kind -eq "workflow_failed" -and $f.stage -match "^verify_")) {
       $hasCodeError = $true
     }
   }
@@ -165,7 +165,7 @@ function Build-Feedback($State, [int]$Cycle, [string]$CycleLog, [bool]$SshOk, [s
     $autoActions += "pause_refresh_until_$($State.last_refresh_skip_until)"
   }
   if ($hasProcessingFailed -and $igIssues -gt 0) {
-    $State.compress_level = [math]::Min([int]$State.compress_level + 1, 2)
+    $State.compress_level = [math]::Min([int]$State.compress_level + 1, 3)
     $autoActions += "progressive_compress_level_$($State.compress_level)"
   } elseif ($igIssues -eq 0) {
     $State.compress_level = 0
@@ -251,7 +251,12 @@ while ($true) {
   }
   if (-not $skipRefresh) { $redeployParams["RunRefresh"] = $true }
 
-  if ([int]$state.compress_level -ge 2) {
+  if ([int]$state.compress_level -ge 3) {
+    $redeployParams["CompressLarge"] = $true
+    $redeployParams["MaxMb"] = 3
+    $redeployParams["RecompressCrf"] = 35
+    $redeployParams["MaxRateKbps"] = 700
+  } elseif ([int]$state.compress_level -eq 2) {
     $redeployParams["CompressLarge"] = $true
     $redeployParams["MaxMb"] = 4
     $redeployParams["RecompressCrf"] = 33
