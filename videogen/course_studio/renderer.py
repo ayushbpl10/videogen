@@ -12,6 +12,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .captions import render_srt_cues, render_transcript, render_vtt_cues
 from .storyboard import TOKEN_COLORS, Scene, Storyboard, highlight_java_html, tokenize_java_line
 from .tts import AudioSegment, build_tts_script
 
@@ -264,19 +265,13 @@ def render_thumbnail_svg(sb: Storyboard) -> str:
 
 
 def render_srt(sb: Storyboard, segments: list[AudioSegment]) -> str:
-    """Build exact technical SRT subtitles timed to audio segments (or draft estimates)."""
-    blocks: list[str] = []
-    t = 0.0
-    durations = (
-        [seg.duration_sec for seg in segments]
-        if len(segments) == len(sb.scenes)
-        else [s.estimated_duration_sec() for s in sb.scenes]
-    )
-    for idx, (scene, dur) in enumerate(zip(sb.scenes, durations), start=1):
-        end = max(t + 0.5, t + dur - 0.08)
-        blocks.append(f"{idx}\n{_fmt_srt_ts(t)} --> {_fmt_srt_ts(end)}\n{scene.narration}\n")
-        t += dur
-    return "\n".join(blocks)
+    """Build broadcast-grade 2-line SRT subtitles timed to audio segments (or draft estimates)."""
+    return render_srt_cues(sb, segments)
+
+
+def render_vtt(sb: Storyboard, segments: list[AudioSegment]) -> str:
+    """Build Udemy/HTML5 WebVTT (.vtt) subtitles timed to audio segments."""
+    return render_vtt_cues(sb, segments)
 
 
 def render_lesson_notes(sb: Storyboard) -> str:
@@ -498,6 +493,12 @@ def build_lecture_package(
 
     srt_path = output_dir / "captions_en.srt"
     srt_path.write_text(render_srt(sb, segs), encoding="utf-8")
+
+    vtt_path = output_dir / "captions_en.vtt"
+    vtt_path.write_text(render_vtt(sb, segs), encoding="utf-8")
+
+    transcript_path = output_dir / "transcript_en.txt"
+    transcript_path.write_text(render_transcript(sb, segs), encoding="utf-8")
 
     notes_path = output_dir / "lesson_notes.md"
     notes_path.write_text(render_lesson_notes(sb), encoding="utf-8")

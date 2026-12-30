@@ -951,6 +951,29 @@ class TestCourseStudio(unittest.TestCase):
                 text_nodes = [el for el in root.iter() if el.tag.endswith("text")]
                 self.assertEqual(text_nodes, [], f"Udemy cover {cid} must contain zero <text> nodes")
 
+    def test_broadcast_captions_srt_vtt_and_transcript(self) -> None:
+        from videogen.course_studio.captions import build_caption_cues, render_srt_cues, render_transcript, render_vtt_cues
+        from videogen.course_studio.tts import AudioSegment
+
+        sb = load_storyboard(PILOT_DIR / "storyboard.json")
+        segs = [AudioSegment(scene_id=s.id, path=None, duration_sec=max(6.0, len(s.narration.split()) * 0.4), source="edge_tts") for s in sb.scenes]
+        cues = build_caption_cues(sb, segs)
+        self.assertGreater(len(cues), len(sb.scenes), "Long narration should split into multiple short readable cues")
+        prev_end = 0.0
+        for c in cues:
+            self.assertLessEqual(len(c.lines), 2)
+            for ln in c.lines:
+                self.assertLessEqual(len(ln), 42, f"Line exceeds 42 chars: {ln}")
+            self.assertGreaterEqual(c.start_sec + 0.001, prev_end)
+            self.assertGreater(c.end_sec, c.start_sec)
+            prev_end = c.end_sec
+        srt_text = render_srt_cues(sb, segs)
+        vtt_text = render_vtt_cues(sb, segs)
+        txt_text = render_transcript(sb, segs)
+        self.assertIn("-->", srt_text)
+        self.assertTrue(vtt_text.startswith("WEBVTT\n\n"))
+        self.assertIn("[00:00]", txt_text)
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment

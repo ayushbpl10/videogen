@@ -196,6 +196,11 @@ class UdemyBundlePublisher:
         shutil.copy2(artifact.captions_srt, dst_srt)
         checksums[f"videos/{dst_video.name}"] = file_sha256(dst_video)
         checksums[f"captions/{dst_srt.name}"] = file_sha256(dst_srt)
+        src_vtt = artifact.directory / "captions_en.vtt"
+        if src_vtt.is_file():
+            dst_vtt = out_dir / "captions" / f"{stem}.en.vtt"
+            shutil.copy2(src_vtt, dst_vtt)
+            checksums[f"captions/{dst_vtt.name}"] = file_sha256(dst_vtt)
 
         if artifact.thumbnail:
             dst_thumb = out_dir / "thumbnails" / f"{stem}{artifact.thumbnail.suffix}"

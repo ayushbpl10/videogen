@@ -141,6 +141,10 @@ def collect_status(
                 has_preview = (art.directory / "preview.html").is_file()
                 has_video = bool(art.video and art.video.is_file())
                 has_srt = bool(art.captions_srt and art.captions_srt.is_file())
+                vtt_file = art.directory / "captions_en.vtt"
+                has_vtt = vtt_file.is_file()
+                transcript_file = art.directory / "transcript_en.txt"
+                has_transcript = transcript_file.is_file()
                 has_notes = bool(art.notes_md and art.notes_md.is_file())
                 has_code = bool(art.code_zip and art.code_zip.is_file())
                 has_quiz = bool(art.quiz_json and art.quiz_json.is_file())
@@ -248,6 +252,8 @@ def collect_status(
                     "est_duration_sec": round(est_sec, 1),
                     "has_video": has_video,
                     "has_srt": has_srt,
+                    "has_vtt": has_vtt,
+                    "has_transcript": has_transcript,
                     "has_notes": has_notes,
                     "has_code": has_code,
                     "has_quiz": has_quiz,
@@ -259,6 +265,8 @@ def collect_status(
                         "code": _rel_link(art.code_zip, base) if has_code and art.code_zip else "",
                         "quiz": _rel_link(art.quiz_json, base) if has_quiz and art.quiz_json else "",
                         "srt": _rel_link(art.captions_srt, base) if has_srt and art.captions_srt else "",
+                        "vtt": _rel_link(vtt_file, base) if has_vtt else "",
+                        "transcript": _rel_link(transcript_file, base) if has_transcript else "",
                         "video": _rel_link(art.video, base) if has_video and art.video else "",
                     },
                     "publishes": pub_entries,
@@ -983,6 +991,9 @@ function renderLectures() {{
       if (l.links.notes) links.push(`<a href="${{esc(l.links.notes)}}">Notes</a>`);
       if (l.links.code) links.push(`<a href="${{esc(l.links.code)}}">Code</a>`);
       if (l.links.quiz) links.push(`<a href="${{esc(l.links.quiz)}}">Quiz</a>`);
+      if (l.links.srt) links.push(`<a href="${{esc(l.links.srt)}}">SRT</a>`);
+      if (l.links.vtt) links.push(`<a href="${{esc(l.links.vtt)}}">VTT</a>`);
+      if (l.links.transcript) links.push(`<a href="${{esc(l.links.transcript)}}">TXT</a>`);
       if (l.links.video) links.push(`<a href="${{esc(l.links.video)}}">MP4</a>`);
       if (l.publishes) {{
         for (const [pname, pe] of Object.entries(l.publishes)) {{
@@ -1027,7 +1038,8 @@ function openReviewModal(courseId, lectureId) {{
   document.getElementById("rg-title").textContent = `Review Gate — ${{lec.id}}: ${{lec.title}}`;
   const vw = document.getElementById("rg-video-wrap");
   if (lec.links && lec.links.video) {{
-    vw.innerHTML = `<video controls preload="metadata" style="width:100%;max-height:280px;border-radius:8px;background:#000;" src="${{esc(lec.links.video)}}"></video>`;
+    const track = lec.links.vtt ? `<track kind="captions" srclang="en" label="English" src="${{esc(lec.links.vtt)}}" default/>` : "";
+    vw.innerHTML = `<video controls preload="metadata" style="width:100%;max-height:280px;border-radius:8px;background:#000;" src="${{esc(lec.links.video)}}">${{track}}</video>`;
   }} else {{
     vw.innerHTML = `<div class="muted">No MP4 rendered yet.</div>`;
   }}
@@ -1252,7 +1264,7 @@ def serve_dashboard(
                 target = _safe_resolve(path, allowed)
             if target is None:
                 return self._send(404, b"Not found", "text/plain; charset=utf-8")
-            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            ctype = "text/vtt; charset=utf-8" if target.suffix.lower() == ".vtt" else (mimetypes.guess_type(target.name)[0] or "application/octet-stream")
             data = target.read_bytes()
             rng = self.headers.get("Range")
             if rng and rng.startswith("bytes=") and ctype.startswith("video/"):
