@@ -604,7 +604,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
   <section class="panel" style="margin-top:22px;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <h2 style="margin:0;">Configuring &amp; Publishing Guide</h2>
-      <span class="muted">Live status from <code>C:\videogen\.env</code> (secret values are never shown)</span>
+      <span class="muted">Live status from <code>C:\\videogen\\.env</code> (secret values are never shown)</span>
     </div>
     <div id="config-guide"></div>
   </section>
@@ -687,7 +687,7 @@ function renderConfigGuide() {{
   const c = DATA.courses.find(x => x.id === activeCourseId);
   const cid = c ? c.id : "java-upgrade-25-27";
   const manifestName = cid.replace(/-/g, "_") + ".yaml";
-  const baseEnv = `$env:ENV_FILE="C:\\videogen\\.env"; $env:PYTHONPATH="C:\\videogen\\app"; C:\\videogen\\venv\\Scripts\\python.exe -m videogen course`;
+  const baseEnv = `$env:ENV_FILE="C:\\\\videogen\\\\.env"; $env:PYTHONPATH="C:\\\\videogen\\\\app"; C:\\\\videogen\\\\venv\\\\Scripts\\\\python.exe -m videogen course`;
 
   const guides = [
     {{
@@ -698,13 +698,13 @@ function renderConfigGuide() {{
       body: `
         <ol>
           <li>Open Udemy Instructor Dashboard &rarr; <strong>New Course</strong>.</li>
-          <li>Paste title, subtitle, objectives, and description from <code>C:\\videogen\\data\\bundles\\${{esc(cid)}}\\udemy\\UDEMY_UPLOAD_GUIDE.md</code>. Keep <code>This course contains the use of artificial intelligence</code> as line 1.</li>
-          <li>Go to <strong>Curriculum &rarr; Bulk Uploader</strong> and drag all MP4s from <code>udemy\\videos\\</code>.</li>
-          <li>Attach matching SRT captions from <code>udemy\\captions\\</code> and extras from <code>udemy\\resources\\</code>.</li>
-          <li>Import quiz CSVs from <code>udemy\\quizzes\\</code> via <strong>Practice Test / Quiz &rarr; Bulk Upload</strong>.</li>
+          <li>Paste title, subtitle, objectives, and description from <code>C:\\\\videogen\\\\data\\\\bundles\\\\${{esc(cid)}}\\\\udemy\\\\UDEMY_UPLOAD_GUIDE.md</code>. Keep <code>This course contains the use of artificial intelligence</code> as line 1.</li>
+          <li>Go to <strong>Curriculum &rarr; Bulk Uploader</strong> and drag all MP4s from <code>udemy\\\\videos\\\\</code>.</li>
+          <li>Attach matching SRT captions from <code>udemy\\\\captions\\\\</code> and extras from <code>udemy\\\\resources\\\\</code>.</li>
+          <li>Import quiz CSVs from <code>udemy\\\\quizzes\\\\</code> via <strong>Practice Test / Quiz &rarr; Bulk Upload</strong>.</li>
           <li>Verify Udemy shows &ge; 5 lectures and &ge; 30 min video, then click <strong>Submit for Review</strong> and update status above in Portal Progress Tracker.</li>
         </ol>
-        ${{cmdBox(`scp -r -i C:\\Users\\Administrator\\.ssh\\id_ed25519 vgdeploy@New-Ayush-ANOD.cec.delllabs.net:C:/videogen/data/bundles/${{cid}}/udemy .\\udemy-${{cid}}`)}}
+        ${{cmdBox(`scp -r -i C:\\\\Users\\\\Administrator\\\\.ssh\\\\id_ed25519 vgdeploy@New-Ayush-ANOD.cec.delllabs.net:C:/videogen/data/bundles/${{cid}}/udemy .\\\\udemy-${{cid}}`)}}
       `,
     }},
     {{
@@ -713,7 +713,7 @@ function renderConfigGuide() {{
       tier: "api_full",
       open: false,
       body: `
-        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>YOUTUBE_CLIENT_ID</code>, <code>YOUTUBE_CLIENT_SECRET</code>, <code>YOUTUBE_REFRESH_TOKEN</code></p>
+        <p><strong>Required <code>C:\\\\videogen\\\\.env</code> keys:</strong> <code>YOUTUBE_CLIENT_ID</code>, <code>YOUTUBE_CLIENT_SECRET</code>, <code>YOUTUBE_REFRESH_TOKEN</code></p>
         <ul>
           <li>Uses the channel linked to your VM token (currently <code>@graphicdesigner-pl8ld</code>).</li>
           <li>Verify phone number at <code>https://www.youtube.com/verify</code> (after switching to the channel in YouTube Studio) to unlock custom thumbnails and raise daily upload caps.</li>
@@ -728,12 +728,12 @@ function renderConfigGuide() {{
       tier: "api_full",
       open: false,
       body: `
-        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>TEACHABLE_API_KEY</code>, <code>TEACHABLE_COURSE_ID</code></p>
+        <p><strong>Required <code>C:\\\\videogen\\\\.env</code> keys:</strong> <code>TEACHABLE_API_KEY</code>, <code>TEACHABLE_COURSE_ID</code></p>
         <ul>
           <li>Get API key from Teachable Admin &rarr; <strong>Settings &rarr; API</strong>. Create a course shell first and copy its ID from the admin URL.</li>
           <li>Test with <code>--dry-run</code> first, then remove <code>--dry-run</code> to upload.</li>
         </ul>
-        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target teachable --dry-run`)}}
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\\\videogen\\\\app\\\\config\\\\courses\\\\${{manifestName}} --library-dir C:\\\\videogen\\\\data\\\\courses\\\\${{cid}} --target teachable --dry-run`)}}
       `,
     }},
     {{
@@ -742,11 +742,11 @@ function renderConfigGuide() {{
       tier: "api_full",
       open: false,
       body: `
-        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>GUMROAD_ACCESS_TOKEN</code>, <code>GUMROAD_PRODUCT_ID</code></p>
+        <p><strong>Required <code>C:\\\\videogen\\\\.env</code> keys:</strong> <code>GUMROAD_ACCESS_TOKEN</code>, <code>GUMROAD_PRODUCT_ID</code></p>
         <ul>
           <li>Create an application token in Gumroad &rarr; <strong>Settings &rarr; Advanced &rarr; Applications</strong>. Create the product shell first and copy its ID.</li>
         </ul>
-        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target gumroad --dry-run`)}}
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\\\videogen\\\\app\\\\config\\\\courses\\\\${{manifestName}} --library-dir C:\\\\videogen\\\\data\\\\courses\\\\${{cid}} --target gumroad --dry-run`)}}
       `,
     }},
     {{
@@ -755,11 +755,11 @@ function renderConfigGuide() {{
       tier: "api_hybrid",
       open: false,
       body: `
-        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>VIMEO_ACCESS_TOKEN</code> (scopes: <code>upload</code>, <code>create</code>, <code>edit</code>, <code>private</code>) plus <code>THINKIFIC_API_KEY</code>, <code>THINKIFIC_SUBDOMAIN</code>, <code>THINKIFIC_COURSE_ID</code></p>
+        <p><strong>Required <code>C:\\\\videogen\\\\.env</code> keys:</strong> <code>VIMEO_ACCESS_TOKEN</code> (scopes: <code>upload</code>, <code>create</code>, <code>edit</code>, <code>private</code>) plus <code>THINKIFIC_API_KEY</code>, <code>THINKIFIC_SUBDOMAIN</code>, <code>THINKIFIC_COURSE_ID</code></p>
         <ul>
           <li>Publish <strong>vimeo first</strong> so <code>publish_ledger.json</code> records each Vimeo video ID; <code>thinkific</code> embeds those URLs automatically.</li>
         </ul>
-        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target vimeo,thinkific --dry-run`)}}
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\\\videogen\\\\app\\\\config\\\\courses\\\\${{manifestName}} --library-dir C:\\\\videogen\\\\data\\\\courses\\\\${{cid}} --target vimeo,thinkific --dry-run`)}}
       `,
     }},
     {{
@@ -768,11 +768,11 @@ function renderConfigGuide() {{
       tier: "api_full",
       open: false,
       body: `
-        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>MOODLE_BASE_URL</code>, <code>MOODLE_WS_TOKEN</code></p>
+        <p><strong>Required <code>C:\\\\videogen\\\\.env</code> keys:</strong> <code>MOODLE_BASE_URL</code>, <code>MOODLE_WS_TOKEN</code></p>
         <ul>
           <li>Enable REST protocol in Moodle Admin &rarr; <strong>Server &rarr; Web services &rarr; Manage tokens</strong> with course creation and upload permissions.</li>
         </ul>
-        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target moodle --dry-run`)}}
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\\\videogen\\\\app\\\\config\\\\courses\\\\${{manifestName}} --library-dir C:\\\\videogen\\\\data\\\\courses\\\\${{cid}} --target moodle --dry-run`)}}
       `,
     }},
     {{
@@ -781,12 +781,12 @@ function renderConfigGuide() {{
       tier: "system",
       open: false,
       body: `
-        <p>Verify configured platforms after editing <code>C:\\videogen\\.env</code>:</p>
+        <p>Verify configured platforms after editing <code>C:\\\\videogen\\\\.env</code>:</p>
         ${{cmdBox(`${{baseEnv}} platforms`)}}
         <p>Re-run deep Audio / Video / Education Review Gate across all 76 videos:</p>
-        ${{cmdBox(`${{baseEnv}} review run --all-courses --manifests-dir C:\\videogen\\app\\config\\courses --courses-dir C:\\videogen\\app\\courses --library-dir C:\\videogen\\data\\courses --bundles-dir C:\\videogen\\data\\bundles`)}}
+        ${{cmdBox(`${{baseEnv}} review run --all-courses --manifests-dir C:\\\\videogen\\\\app\\\\config\\\\courses --courses-dir C:\\\\videogen\\\\app\\\\courses --library-dir C:\\\\videogen\\\\data\\\\courses --bundles-dir C:\\\\videogen\\\\data\\\\bundles`)}}
         <p>Add newly configured platforms to the daily 09:00 scheduled publisher:</p>
-        ${{cmdBox(`powershell -ExecutionPolicy Bypass -File C:\\videogen-src\\repo\\deploy\\windows\\install-course-scheduler.ps1 -Publish "udemy_bundle,youtube,teachable,gumroad"`)}}
+        ${{cmdBox(`powershell -ExecutionPolicy Bypass -File C:\\\\videogen-src\\\\repo\\\\deploy\\\\windows\\\\install-course-scheduler.ps1 -Publish "udemy_bundle,youtube,teachable,gumroad"`)}}
       `,
     }},
   ];
