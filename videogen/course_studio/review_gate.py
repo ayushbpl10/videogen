@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,8 +57,21 @@ def _now() -> str:
 def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    payload = json.dumps(data, indent=2, ensure_ascii=False)
+    tmp.write_text(payload, encoding="utf-8")
+    for attempt in range(6):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt < 5:
+                time.sleep(0.15 * (attempt + 1))
+    # Final fallback for Windows transient file locks while a reader holds the handle
+    path.write_text(payload, encoding="utf-8")
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def _hms_to_sec(h: str, m: str, s: str, ms: str) -> float:
@@ -469,10 +483,15 @@ def review_lecture(
                         err("audio", f"Audio has {ch} channel(s); stereo (2ch) required", 35)
                     if sr < 44100:
                         warn("audio", f"Audio sample rate {sr} Hz below 44100 Hz", 15)
-                    if v and abs(float(v.get("duration_sec") or 0) - float(a.get("duration_sec") or 0)) > 1.5:
-                        err("audio", f"A/V duration drift > 1.5s (video={v.get('duration_sec')}s, audio={a.get('duration_sec')}s)", 35)
-                    elif v and abs(float(v.get("duration_sec") or 0) - float(a.get("duration_sec") or 0)) > 0.5:
-                        warn("audio", f"Minor A/V duration drift (video={v.get('duration_sec')}s, audio={a.get('duration_sec')}s)", 8)
+                    if v:
+                        v_dur = float(v.get("duration_sec") or 0)
+                        a_dur = float(a.get("duration_sec") or 0)
+                        if a_dur - v_dur > 0.5:
+                            err("audio", f"Audio may be cut off at end (audio={a_dur}s > video={v_dur}s)", 40)
+                        elif v_dur - a_dur > 5.0:
+                            err("audio", f"Trailing silence/hold too long (video={v_dur}s, audio={a_dur}s)", 35)
+                        elif v_dur - a_dur > 1.5:
+                            warn("audio", f"Final slide holds {v_dur - a_dur:.1f}s after narration ends (video={v_dur}s, audio={a_dur}s)", 8)
 
                 # Caption sync vs actual video duration
                 if srt_metrics.get("end_sec") and dur > 0:
@@ -691,7 +710,6 @@ def run_course_review_gate(
 
         audit = review_lecture(lec, sb, art, sb_path=sb_path if sb_path.is_file() else None, code_dir=code_dir, run_signals=run_signals)
         entry = store.set_audit(lec.id, audit)
-        store.save()
 
         verdict_counts[audit["verdict"]] = verdict_counts.get(audit["verdict"], 0) + 1
         h_st = str((entry.get("human") or {}).get("status") or "pending")
