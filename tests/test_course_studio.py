@@ -998,6 +998,98 @@ class TestCourseStudio(unittest.TestCase):
         own_scale = calculate_economics(list_price_inr=2000.0, discount_pct=0.0, monthly_sales=200, fx_usd_inr=84.0, country="IN", audience_mode="own_audience")
         self.assertEqual(own_scale["best_overall"], "moodle")
 
+    def test_gumroad_four_step_multipart_upload_and_per_course_ids(self) -> None:
+        from videogen.course_studio.manifest import CourseManifest, Lecture, LectureArtifact, Section, VoiceConfig
+        from videogen.course_studio.publishers.base import CourseRemoteRef
+        from videogen.course_studio.publishers.gumroad import GumroadPublisher
+
+        with mock.patch.dict(
+            "os.environ",
+            {
+                "GUMROAD_ACCESS_TOKEN": "tok_secret",
+                "GUMROAD_PRODUCT_ID": "DEFAULT_PID",
+                "GUMROAD_PRODUCT_ID_JAVA_UPGRADE_25_27": "UPGRADE_PID",
+            },
+            clear=False,
+        ):
+            pub = GumroadPublisher()
+            self.assertTrue(pub.configured())
+            self.assertEqual(pub.resolve_product_id("java-upgrade-25-27"), "UPGRADE_PID")
+            self.assertEqual(pub.resolve_product_id("java-scratch-25-27"), "DEFAULT_PID")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                t = Path(tmp)
+                video = t / "video_1080p.mp4"
+                video.write_bytes(b"FAKE_MP4_DATA")
+                srt = t / "captions_en.srt"
+                srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nHi\n", encoding="utf-8")
+                lec = Lecture(id="f00-l01", slug="intro", title="Intro", section_id="f00", section_index=0, lecture_index=1)
+                course = CourseManifest(
+                    id="java-scratch-25-27",
+                    title="Scratch",
+                    subtitle="",
+                    description="",
+                    language="en",
+                    audience="beginner",
+                    jdk_baseline="25",
+                    jdk_latest="27",
+                    ai_assisted=True,
+                    ai_disclosure="",
+                    repo_url="",
+                    voice=VoiceConfig(),
+                    requirements=(),
+                    learning_objectives=(),
+                    targets=(),
+                    sections=(Section(id="f00", title="Start", index=0, lectures=(lec,)),),
+                )
+                art = LectureArtifact(lecture=lec, directory=t, video=video, captions_srt=srt)
+                ref = CourseRemoteRef(platform="gumroad", course_id=course.id, remote_course_id="SCRATCH_PID")
+
+                calls: list[tuple[str, str]] = []
+
+                def fake_post(url, **kw):
+                    calls.append(("POST", url))
+                    resp = mock.MagicMock(ok=True, status_code=200)
+                    if url.endswith("/files/presign"):
+                        resp.json.return_value = {
+                            "upload_id": "UID1",
+                            "key": "attachments/k/test.mp4",
+                            "file_url": "https://s3.example/test.mp4",
+                            "parts": [{"part_number": 1, "presigned_url": "https://s3.upload/p1"}],
+                        }
+                    else:
+                        resp.json.return_value = {"success": True, "file_url": "https://s3.example/final.mp4"}
+                    return resp
+
+                def fake_put(url, **kw):
+                    calls.append(("PUT", url))
+                    resp = mock.MagicMock(ok=True, status_code=200, headers={"ETag": '"etag1"'})
+                    return resp
+
+                def fake_get(url, **kw):
+                    calls.append(("GET", url))
+                    resp = mock.MagicMock(ok=True, status_code=200)
+                    resp.json.return_value = {"product": {"files": [{"url": "https://s3.example/old.mp4", "name": "old.mp4"}]}}
+                    return resp
+
+                with mock.patch("videogen.course_studio.publishers.gumroad.requests.post", side_effect=fake_post), \
+                     mock.patch("videogen.course_studio.publishers.gumroad.requests.put", side_effect=fake_put), \
+                     mock.patch("videogen.course_studio.publishers.gumroad.requests.get", side_effect=fake_get):
+                    res = pub.publish_lecture(course, art, ref, dry_run=False)
+
+                self.assertEqual(res.status, "published")
+                self.assertEqual(res.remote_url, "https://s3.example/final.mp4")
+                self.assertEqual(
+                    calls,
+                    [
+                        ("POST", "https://api.gumroad.com/v2/files/presign"),
+                        ("PUT", "https://s3.upload/p1"),
+                        ("POST", "https://api.gumroad.com/v2/files/complete"),
+                        ("GET", "https://api.gumroad.com/v2/products/SCRATCH_PID"),
+                        ("PUT", "https://api.gumroad.com/v2/products/SCRATCH_PID"),
+                    ],
+                )
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment
