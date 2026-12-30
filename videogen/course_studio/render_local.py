@@ -20,22 +20,30 @@ BROWSER_CANDIDATES = (
     "chromium",
     "chromium-browser",
     "google-chrome",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
     "msedge",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
 )
 
 
-def _find_browser() -> str | None:
+def _find_browsers() -> list[str]:
+    found_list: list[str] = []
     for cand in BROWSER_CANDIDATES:
         found = shutil.which(cand)
-        if found:
-            return found
+        if found and found not in found_list:
+            found_list.append(found)
+            continue
         p = Path(cand)
-        if p.is_file():
-            return str(p)
-    return None
+        if p.is_file() and str(p) not in found_list:
+            found_list.append(str(p))
+    return found_list
+
+
+def _find_browser() -> str | None:
+    browsers = _find_browsers()
+    return browsers[0] if browsers else None
 
 
 def find_rasterizer() -> str | None:
@@ -83,27 +91,39 @@ def rasterize_svg(svg_path: Path, png_path: Path, width: int, height: int, raste
             check=True,
         )
     elif backend == "browser":
-        browser = _find_browser()
-        assert browser is not None
-        with tempfile.TemporaryDirectory(prefix="vg_svg_", ignore_cleanup_errors=True) as tmp_profile:
-            subprocess.run(
-                [
-                    browser,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-sandbox",
-                    "--no-first-run",
-                    "--disable-crash-reporter",
-                    "--disable-extensions",
-                    f"--user-data-dir={tmp_profile}",
-                    f"--window-size={width},{height}",
-                    f"--screenshot={png_path.resolve()}",
-                    svg_path.resolve().as_uri(),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=60,
-            )
+        browsers = _find_browsers()
+        if not browsers:
+            raise RuntimeError("No Chromium/Chrome/Edge browser found for SVG rasterization")
+        last_exc: Exception | None = None
+        for browser in browsers:
+            try:
+                with tempfile.TemporaryDirectory(prefix="vg_svg_", ignore_cleanup_errors=True) as tmp_profile:
+                    subprocess.run(
+                        [
+                            browser,
+                            "--headless=new",
+                            "--disable-gpu",
+                            "--no-sandbox",
+                            "--no-first-run",
+                            "--disable-crash-reporter",
+                            "--disable-extensions",
+                            f"--user-data-dir={tmp_profile}",
+                            f"--window-size={width},{height}",
+                            f"--screenshot={png_path.resolve()}",
+                            svg_path.resolve().as_uri(),
+                        ],
+                        check=True,
+                        capture_output=True,
+                        timeout=60,
+                    )
+                if png_path.is_file() and png_path.stat().st_size > 0:
+                    last_exc = None
+                    break
+            except Exception as exc:
+                last_exc = exc
+                log.warning("Browser SVG rasterization failed with %s (%s); trying next browser", browser, exc)
+        if last_exc is not None:
+            raise last_exc
     else:
         raise ValueError(f"Unknown rasterizer: {backend}")
     return png_path

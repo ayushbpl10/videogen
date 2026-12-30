@@ -491,13 +491,19 @@ class TestCourseStudio(unittest.TestCase):
             svg = Path(tmp) / "s.svg"
             png = Path(tmp) / "s.png"
             svg.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
-            with mock.patch("videogen.course_studio.render_local._find_browser", return_value="msedge"), \
+            with mock.patch("videogen.course_studio.render_local._find_browsers", return_value=["chrome", "msedge"]), \
                  mock.patch("videogen.course_studio.render_local.subprocess.run") as mocked_run:
+                png.write_bytes(b"png")
                 render_local.rasterize_svg(svg, png, 1920, 1080, rasterizer="browser")
                 cmd = mocked_run.call_args[0][0]
+                self.assertEqual(cmd[0], "chrome")
                 self.assertTrue(any(arg.startswith("--user-data-dir=") for arg in cmd))
                 self.assertIn("--disable-crash-reporter", cmd)
                 self.assertIn("--no-first-run", cmd)
+        self.assertLess(
+            render_local.BROWSER_CANDIDATES.index(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+            render_local.BROWSER_CANDIDATES.index(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+        )
 
     def test_youtube_thumbnail_and_caption_errors_are_non_fatal(self) -> None:
         from videogen.course_studio.manifest import CourseManifest, Lecture, LectureArtifact, Section, VoiceConfig
