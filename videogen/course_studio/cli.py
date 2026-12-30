@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .coderunner import run_java_file
 from .dashboard import collect_status, serve_dashboard, write_dashboard
+from .economics import calculate_economics
 from .manifest import load_manifest, resolve_artifact
 from .portals import PORTAL_STATUSES, PortalProgressStore
 from .pronunciation import normalize_for_tts
@@ -398,6 +399,28 @@ def _cmd_review(a: argparse.Namespace) -> None:
     )
 
 
+def _cmd_economics(a: argparse.Namespace) -> None:
+    eco = calculate_economics(
+        list_price_inr=a.price_inr,
+        discount_pct=a.discount,
+        monthly_sales=a.monthly_sales,
+        fx_usd_inr=a.fx,
+        country=a.country,
+    )
+    print(f"PAYOUT COMPARISON — List ₹{eco['list_price_inr']:.0f} @ {eco['discount_pct']:.0f}% off = ₹{eco['buyer_price_inr']:.0f} (~${eco['buyer_price_usd']:.2f}) | {eco['monthly_sales']} sales/mo | Country={eco['country']}\n")
+    print(f"{'#':<3} {'PLATFORM':<32} {'NET/SALE':<17} {'EFF FEE':<9} {'MO NET':<11} {'MIN PAY':<8} {'RAIL / WARNING'}")
+    for r in eco["platforms"]:
+        warn = "; ".join(r["warnings"]) if r["warnings"] else r["payout_rail"]
+        min_p = f"${r['min_payout_usd']:.0f}" if r["min_payout_usd"] > 0 else "—"
+        print(
+            f"{r['rank']:<3} {r['label']:<32} "
+            f"₹{r['net_per_sale_inr']:.0f} ({r['net_pct']:.1f}%){'':<2} "
+            f"{r['fee_pct_effective']:.1f}%{'':<4} "
+            f"₹{r['monthly_net_inr']:.0f}{'':<4} "
+            f"{min_p:<8} {warn}"
+        )
+
+
 def _cmd_portal(a: argparse.Namespace) -> None:
     library_root = Path(a.library_dir)
     if a.portal_cmd == "list":
@@ -662,3 +685,11 @@ def register_subparser(subparsers: argparse._SubParsersAction) -> None:
     p_rj.add_argument("--library-dir", default="data/courses")
     p_rj.add_argument("--bundles-dir", default="data/bundles")
     p_rj.set_defaults(fn=_cmd_review)
+
+    p_eco = csub.add_parser("economics", help="compare net payouts, real fixed fees, break-even, and India payout rails")
+    p_eco.add_argument("--price-inr", type=float, default=1000.0)
+    p_eco.add_argument("--discount", type=float, default=50.0)
+    p_eco.add_argument("--monthly-sales", type=int, default=10)
+    p_eco.add_argument("--fx", type=float, default=84.0)
+    p_eco.add_argument("--country", default="IN")
+    p_eco.set_defaults(fn=_cmd_economics)

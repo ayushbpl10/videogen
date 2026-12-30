@@ -16,8 +16,9 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
+from .economics import calculate_economics
 from .manifest import load_manifest, resolve_artifact
 from .portals import PORTAL_STATUSES, PortalProgressStore, derive_portal_row
 from .publishers import PUBLISHERS, list_publishers
@@ -366,6 +367,7 @@ def collect_status(
         "platforms": platforms,
         "portal_statuses": list(PORTAL_STATUSES),
         "sign_off_checks": [{"key": k, "label": lbl} for k, lbl in SIGN_OFF_CHECKS],
+        "economics": calculate_economics(list_price_inr=1000.0, discount_pct=50.0, monthly_sales=10, fx_usd_inr=84.0, country="IN"),
         "courses": courses_out,
     }
 
@@ -613,6 +615,30 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
           </tr>
         </thead>
         <tbody id="lecture-rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel" style="margin-top:22px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <h2 style="margin:0;">Platform Payout &amp; Fee Calculator (India)</h2>
+      <span class="muted">Includes real fixed fees ($0.80 Gumroad direct) &amp; India payout rails</span>
+    </div>
+    <div class="controls">
+      <label class="muted">List ₹ <input id="eco-price" type="number" min="100" step="50" value="1000" style="width:95px;min-width:0;flex:0;"/></label>
+      <label class="muted">Discount % <input id="eco-disc" type="number" min="0" max="95" step="5" value="50" style="width:80px;min-width:0;flex:0;"/></label>
+      <label class="muted">Monthly Sales <input id="eco-sales" type="number" min="1" step="5" value="10" style="width:80px;min-width:0;flex:0;"/></label>
+      <label class="muted">USD/INR <input id="eco-fx" type="number" min="50" max="150" step="1" value="84" style="width:76px;min-width:0;flex:0;"/></label>
+      <span id="eco-summary" class="pill tier"></span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th><th>Platform</th><th>Fee</th><th>Net / Sale</th>
+            <th>Monthly Net (after SaaS)</th><th>Break-even</th><th>Payout Rail &amp; Min</th><th>Warnings / Notes</th>
+          </tr>
+        </thead>
+        <tbody id="eco-rows"></tbody>
       </table>
     </div>
   </section>
@@ -1121,11 +1147,58 @@ async function saveReviewModal(status) {{
   }}
 }}
 
+async function refreshEconomics() {{
+  const price = Math.max(1, Number(document.getElementById("eco-price")?.value || 1000));
+  const disc = Math.min(99, Math.max(0, Number(document.getElementById("eco-disc")?.value || 50)));
+  const sales = Math.max(0, Math.round(Number(document.getElementById("eco-sales")?.value || 10)));
+  const fx = Math.max(1, Number(document.getElementById("eco-fx")?.value || 84));
+  if (IS_LIVE_SERVER) {{
+    try {{
+      const resp = await fetch(`/api/economics?list_price_inr=${{encodeURIComponent(price)}}&discount_pct=${{encodeURIComponent(disc)}}&monthly_sales=${{encodeURIComponent(sales)}}&fx_usd_inr=${{encodeURIComponent(fx)}}`);
+      if (resp.ok) {{
+        renderEconomics(await resp.json());
+        return;
+      }}
+    }} catch (_e) {{}}
+  }}
+  renderEconomics(DATA.economics);
+}}
+
+function renderEconomics(eco) {{
+  const body = document.getElementById("eco-rows");
+  const sumEl = document.getElementById("eco-summary");
+  if (!body || !eco) return;
+  if (sumEl) sumEl.textContent = `Buyer pays ₹${{eco.buyer_price_inr}} (~$${{eco.buyer_price_usd}}) · Best: ${{eco.best_overall}}`;
+  body.innerHTML = (eco.platforms || []).map(r => {{
+    const netCls = r.net_pct >= 85 ? "ok" : (r.net_pct >= 70 ? "built" : "preview");
+    const mCls = r.monthly_net_inr >= 0 ? "color:var(--green);font-weight:700;" : "color:var(--red);font-weight:700;";
+    const warnHtml = (r.warnings || []).map(w => `<div>${{pill(w, "preview")}}</div>`).join("");
+    const minTxt = r.min_payout_usd > 0 ? `Min $${{r.min_payout_usd}} (${{r.sales_to_min_payout}} sales)` : "No min";
+    const beTxt = r.monthly_fixed_inr > 0 ? `${{r.breakeven_sales}} sales/mo (₹${{Math.round(r.monthly_fixed_inr)}}/mo)` : "0 (free)";
+    return `<tr>
+      <td><strong>#${{r.rank}}</strong></td>
+      <td><strong>${{esc(r.label)}}</strong><div class="muted">${{esc(r.pricing_control)}}</div></td>
+      <td>₹${{r.fee_inr}}<div class="muted">${{r.fee_pct_effective}}% eff.</div></td>
+      <td>${{pill("₹" + r.net_per_sale_inr + " (" + r.net_pct + "%)", netCls)}}</td>
+      <td style="${{mCls}}">₹${{Math.round(r.monthly_net_inr)}}/mo</td>
+      <td class="muted">${{beTxt}}</td>
+      <td class="muted">${{esc(r.payout_rail)}}<div>${{minTxt}}</div></td>
+      <td>${{warnHtml}}<div class="muted">${{esc(r.notes)}}</div></td>
+    </tr>`;
+  }}).join("");
+}}
+
+["eco-price", "eco-disc", "eco-sales", "eco-fx"].forEach(id => {{
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", refreshEconomics);
+}});
+
 document.getElementById("search").addEventListener("input", renderLectures);
 document.getElementById("status-filter").addEventListener("change", renderLectures);
 document.getElementById("stage-filter").addEventListener("change", renderLectures);
 renderCourses();
 renderPortals();
+renderEconomics(DATA.economics);
 renderLectures();
 renderConfigGuide();
 </script>
@@ -1234,6 +1307,21 @@ def serve_dashboard(
                     ],
                 }
                 return self._send(200, json.dumps(out, indent=2).encode("utf-8"), "application/json; charset=utf-8")
+            if path == "/api/economics":
+                qs = parse_qs(urlparse(self.path).query)
+                def _qf(key: str, default: float) -> float:
+                    try:
+                        return float((qs.get(key) or [default])[0])
+                    except (ValueError, TypeError):
+                        return default
+                eco = calculate_economics(
+                    list_price_inr=_qf("list_price_inr", 1000.0),
+                    discount_pct=_qf("discount_pct", 50.0),
+                    monthly_sales=int(_qf("monthly_sales", 10)),
+                    fx_usd_inr=_qf("fx_usd_inr", 84.0),
+                    country=(qs.get("country") or ["IN"])[0],
+                )
+                return self._send(200, json.dumps(eco, indent=2).encode("utf-8"), "application/json; charset=utf-8")
             if path == "/api/review-gate":
                 snap = collect_status(
                     manifests_dir=manifests_dir,

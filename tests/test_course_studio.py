@@ -974,6 +974,22 @@ class TestCourseStudio(unittest.TestCase):
         self.assertTrue(vtt_text.startswith("WEBVTT\n\n"))
         self.assertIn("[00:00]", txt_text)
 
+    def test_platform_economics_india_gumroad_vs_udemy(self) -> None:
+        from videogen.course_studio.economics import calculate_economics
+
+        eco = calculate_economics(list_price_inr=1000.0, discount_pct=50.0, monthly_sales=10, fx_usd_inr=84.0, country="IN")
+        self.assertEqual(eco["buyer_price_inr"], 500.0)
+        by_id = {p["id"]: p for p in eco["platforms"]}
+        # Udemy coupon nets 97% (₹485)
+        self.assertAlmostEqual(by_id["udemy_coupon"]["net_per_sale_inr"], 485.0, places=1)
+        self.assertEqual(by_id["udemy_coupon"]["net_pct"], 97.0)
+        # Gumroad direct India = 12.9% + $0.80 (~₹131.70 fee on ₹500 -> ~₹368.30 / 73.7% net) + PayPal warning
+        self.assertLess(by_id["gumroad_direct"]["net_pct"], 75.0)
+        self.assertTrue(any("PayPal" in w for w in by_id["gumroad_direct"]["warnings"]))
+        self.assertTrue(any("0.80" in w for w in by_id["gumroad_direct"]["warnings"]))
+        self.assertEqual(by_id["gumroad_direct"]["min_payout_usd"], 10.0)
+        self.assertEqual(eco["best_overall"], "udemy_coupon")
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment
