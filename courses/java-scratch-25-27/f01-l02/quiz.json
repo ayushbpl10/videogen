@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f01-l02",
+  "domain": "f01",
+  "questions": [
+    {
+      "question": "What is a major advantage of modern arrow-syntax switch expressions (`case X -> ...`) over classic switch statements?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "No accidental fall-through and they directly return a value", "explanation": "Correct! Arrow cases eliminate missing-break bugs and enforce exhaustiveness."},
+        {"text": "They bypass compile-time type checking", "explanation": "Switch expressions are fully type-checked at compile time."},
+        {"text": "They only work on boolean variables", "explanation": "Switch expressions work on enums, ints, Strings, sealed types, and patterns."},
+        {"text": "They run exclusively inside JShell", "explanation": "They are standard Java syntax everywhere."}
+      ],
+      "correct": "1",
+      "explanation": "Arrow switch expressions are safer and cleaner because they never fall through and require exhaustive handling when returning a value."
+    },
+    {
+      "question": "Which keyword returns a value from a multi-line block inside a switch expression arm?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "yield", "explanation": "Correct! Use yield inside braced switch expression blocks."},
+        {"text": "break", "explanation": "break exits a statement or loop without returning a value in a switch expression."},
+        {"text": "emit", "explanation": "emit is not a Java keyword."},
+        {"text": "return", "explanation": "return exits the enclosing method rather than yielding the switch expression value."}
+      ],
+      "correct": "1",
+      "explanation": "Single-expression arrow arms return directly, while multi-statement blocks use yield to produce the branch value."
+    }
+  ]
+}

@@ -323,6 +323,11 @@ def collect_status(
 
         if rg_scores:
             rg_summary["avg_score"] = round(sum(rg_scores) / len(rg_scores), 1)
+        cover_png = course_lib / "course_cover.png"
+        cover_svg = course_lib / "course_cover.svg"
+        cover_path = cover_png if cover_png.is_file() else (cover_svg if cover_svg.is_file() else None)
+        first_lec = course.all_lectures()[0] if course.all_lectures() else None
+        promo_video = (course_lib / first_lec.id / "video_1080p.mp4") if first_lec else None
         courses_out.append({
             "id": course.id,
             "title": course.title,
@@ -337,6 +342,8 @@ def collect_status(
             "review_report_link": _rel_link(review_report, base) if review_report.is_file() else "",
             "review_gate_report_link": _rel_link(rg_report, base) if rg_report.is_file() else "",
             "course_index_link": _rel_link(course_lib / "index.html", base) if (course_lib / "index.html").is_file() else "",
+            "cover_link": _rel_link(cover_path, base) if cover_path else "",
+            "promo_video_link": _rel_link(promo_video, base) if (promo_video and promo_video.is_file()) else "",
             "stats": c_stats,
             "platform_counts": platform_counts,
             "platform_urls": platform_urls,
@@ -631,6 +638,8 @@ function renderCourses() {{
     if (c.review_report_link) links.push(`<a href="${{esc(c.review_report_link)}}">Review Report</a>`);
     if (c.review_gate_report_link) links.push(`<a href="${{esc(c.review_gate_report_link)}}">A/V &amp; Learning Gate Report</a>`);
     if (c.udemy_guide_link) links.push(`<a href="${{esc(c.udemy_guide_link)}}">Udemy Upload Guide</a>`);
+    if (c.cover_link) links.push(`<a href="${{esc(c.cover_link)}}" target="_blank" rel="noopener noreferrer" style="color:#f5b82e;font-weight:700;">Course Cover (no text)</a>`);
+    if (c.promo_video_link) links.push(`<a href="${{esc(c.promo_video_link)}}" target="_blank" rel="noopener noreferrer">Promo Video</a>`);
     if (c.platform_urls) {{
       for (const [pname, purl] of Object.entries(c.platform_urls)) {{
         if (purl && purl.startsWith("http")) {{
@@ -638,8 +647,9 @@ function renderCourses() {{
         }}
       }}
     }}
+    const coverThumb = c.cover_link ? `<img src="${{esc(c.cover_link)}}" alt="" style="width:128px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--border);float:right;margin:0 0 8px 12px;"/>` : "";
     return `<div class="course-card ${{c.id === activeCourseId ? "active" : ""}}" onclick="selectCourse('${{esc(c.id)}}')">
-      <h3>${{esc(c.title)}}</h3>
+      ${{coverThumb}}<h3>${{esc(c.title)}}</h3>
       <div class="course-meta">ID: <code>${{esc(c.id)}}</code> · Audience: ${{esc(c.audience)}} · JDK ${{esc(c.jdk_baseline)}}–${{esc(c.jdk_latest)}} · ${{s.lectures}} lectures (${{s.shared_lectures}} reused)</div>
       <div class="bar">
         <div class="seg-pub" style="width:${{pPub}}%"></div>

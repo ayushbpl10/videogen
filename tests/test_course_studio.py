@@ -927,6 +927,30 @@ class TestCourseStudio(unittest.TestCase):
             self.assertEqual(counts.get("vimeo"), 1)
             self.assertIn("https://player.vimeo.com/video/VM_l01", thinkific_embeds)
 
+    def test_course2_has_all_32_quizzes_and_covers_are_text_free(self) -> None:
+        import xml.etree.ElementTree as ET
+        from videogen.course_studio.covers import generate_course_cover
+
+        c2 = load_manifest(REPO_ROOT / "config" / "courses" / "java_scratch_25_27.yaml")
+        for lec in c2.all_lectures():
+            src_course = lec.source_course or c2.id
+            src_lec = lec.source_lecture or lec.id
+            qpath = REPO_ROOT / "courses" / src_course / src_lec / "quiz.json"
+            self.assertTrue(qpath.is_file(), f"Missing quiz.json for {lec.id} ({qpath})")
+            data = json.loads(qpath.read_text(encoding="utf-8-sig"))
+            qs = data if isinstance(data, list) else data.get("questions", [])
+            self.assertGreaterEqual(len(qs), 1, f"Empty quiz.json for {lec.id}")
+            for q in qs:
+                self.assertTrue(str(q.get("explanation", "")).strip())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for cid in ("java-upgrade-25-27", "java-scratch-25-27"):
+                svg_path, _ = generate_course_cover(cid, Path(tmp) / cid, render_png=False)
+                raw = svg_path.read_text(encoding="utf-8")
+                root = ET.fromstring(raw)
+                text_nodes = [el for el in root.iter() if el.tag.endswith("text")]
+                self.assertEqual(text_nodes, [], f"Udemy cover {cid} must contain zero <text> nodes")
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment

@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f00-l03",
+  "domain": "f00",
+  "questions": [
+    {
+      "question": "What is the primary purpose of JShell included with the JDK?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Interactively evaluate Java expressions and snippets in a REPL", "explanation": "Correct! JShell gives instant feedback without creating a full project."},
+        {"text": "Replace Maven and Gradle for production builds", "explanation": "JShell is an exploration REPL, not a build tool."},
+        {"text": "Compile Java into Docker images automatically", "explanation": "JShell does not build container images."},
+        {"text": "Deploy cloud Kubernetes clusters", "explanation": "JShell is purely a local JDK learning and prototyping tool."}
+      ],
+      "correct": "1",
+      "explanation": "JShell lets learners test syntax, library calls, and edge cases interactively with immediate output."
+    },
+    {
+      "question": "Which JShell slash command exits an interactive session cleanly?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "/exit", "explanation": "Correct! /exit closes JShell cleanly."},
+        {"text": "/compile", "explanation": "Not a JShell exit command."},
+        {"text": "quit()", "explanation": "Not a built-in JShell exit call."},
+        {"text": "return 0;", "explanation": "return does not close the JShell session."}
+      ],
+      "correct": "1",
+      "explanation": "JShell meta-commands start with a slash, including /help, /list, /vars, and /exit."
+    }
+  ]
+}

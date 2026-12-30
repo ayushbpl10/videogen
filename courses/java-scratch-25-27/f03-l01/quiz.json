@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f03-l01",
+  "domain": "f03",
+  "questions": [
+    {
+      "question": "Which standard Java collection enforces unique elements with fast membership lookup?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Set (e.g., HashSet)", "explanation": "Correct! Sets reject duplicates and HashSet offers O(1) average lookup."},
+        {"text": "List (e.g., ArrayList)", "explanation": "Lists allow duplicate elements."},
+        {"text": "StringBuilder", "explanation": "StringBuilder constructs character sequences."},
+        {"text": "Optional", "explanation": "Optional represents a single value that may be absent."}
+      ],
+      "correct": "1",
+      "explanation": "Use List for ordered duplicates, Set for unique items, and Map for key-value associations."
+    },
+    {
+      "question": "What benefit do generics like `List<String>` give you?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Compile-time type safety without manual casts", "explanation": "Correct! Wrong types are caught before the program ever runs."},
+        {"text": "They bypass all memory limits", "explanation": "Generics do not increase available heap memory."},
+        {"text": "They automatically persist collections to SQL", "explanation": "Generics only describe type parameters."},
+        {"text": "They remove the need to instantiate ArrayList", "explanation": "You still construct a concrete collection instance."}
+      ],
+      "correct": "1",
+      "explanation": "Generics eliminate ClassCastException bugs by verifying element types during compilation."
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f03-l02",
+  "domain": "f03",
+  "questions": [
+    {
+      "question": "Why is try-with-resources preferred when reading files or streams in Java?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "It automatically closes AutoCloseable resources even if an exception occurs", "explanation": "Correct! This prevents file-descriptor and resource leaks."},
+        {"text": "It suppresses every runtime error silently", "explanation": "Exceptions still propagate properly while resources close safely."},
+        {"text": "It converts binary files into JSON automatically", "explanation": "It only manages resource lifecycle."},
+        {"text": "It disables disk permissions checks", "explanation": "OS permissions still apply."}
+      ],
+      "correct": "1",
+      "explanation": "Any AutoCloseable declared inside try (...) is guaranteed to close cleanly on normal exit or exception."
+    },
+    {
+      "question": "Which modern API provides clean path-based file reading like `Files.readString(Path)`?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "java.nio.file (Path & Files)", "explanation": "Correct! java.nio.file is the modern replacement for legacy File helpers."},
+        {"text": "java.util.Timer", "explanation": "Timer schedules tasks, not file I/O."},
+        {"text": "java.lang.Math", "explanation": "Math contains numeric functions."},
+        {"text": "java.sql.Date", "explanation": "Date handles SQL dates."}
+      ],
+      "correct": "1",
+      "explanation": "Path.of(...) combined with Files.readString/readAllLines/newBufferedReader yields concise, UTF-8 safe file I/O."
+    }
+  ]
+}

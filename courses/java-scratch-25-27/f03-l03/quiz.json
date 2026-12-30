@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f03-l03",
+  "domain": "f03",
+  "questions": [
+    {
+      "question": "What annotation marks a method as a test case in JUnit 5?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "@Test (from org.junit.jupiter.api.Test)", "explanation": "Correct! JUnit Jupiter discovers and runs methods annotated with @Test."},
+        {"text": "@Verify", "explanation": "@Verify is not a JUnit 5 test annotation."},
+        {"text": "@Check", "explanation": "@Check is not a JUnit 5 test annotation."},
+        {"text": "@Main", "explanation": "Program entry points use main(), not @Main."}
+      ],
+      "correct": "1",
+      "explanation": "JUnit 5 uses org.junit.jupiter.api.Test together with assertions like assertEquals and assertThrows."
+    },
+    {
+      "question": "What is the main role of Maven or Gradle in a Java project?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Manage dependencies, build lifecycle, compilation, testing, and packaging consistently", "explanation": "Correct! Builds become reproducible across developer machines and CI."},
+        {"text": "Replace the JVM at runtime", "explanation": "Production apps still execute on the JVM."},
+        {"text": "Edit video files automatically", "explanation": "Build tools manage software projects, not media."},
+        {"text": "Disable unit tests permanently", "explanation": "They automate running unit tests on every build."}
+      ],
+      "correct": "1",
+      "explanation": "Maven and Gradle standardize dependency resolution, JDK toolchains, test execution, and JAR packaging."
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f02-l02",
+  "domain": "f02",
+  "questions": [
+    {
+      "question": "When is composition generally preferred over deep class inheritance?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "When modeling a 'has-a' relationship to keep designs flexible and loosely coupled", "explanation": "Correct! Composition avoids fragile base-class coupling."},
+        {"text": "Only when writing empty classes", "explanation": "Composition works for rich collaborating components."},
+        {"text": "Whenever you want to expose private fields globally", "explanation": "Composition preserves encapsulation."},
+        {"text": "Because Java forbids implementing interfaces", "explanation": "A class can implement multiple interfaces."}
+      ],
+      "correct": "1",
+      "explanation": "Favoring composition over inheritance prevents brittle hierarchies while interfaces still give clean polymorphism."
+    },
+    {
+      "question": "How many interfaces can a single Java class implement?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Multiple interfaces", "explanation": "Correct! Java supports single class inheritance and multiple interface implementation."},
+        {"text": "Zero interfaces", "explanation": "Classes implement interfaces routinely."},
+        {"text": "At most one interface", "explanation": "Only class extends is limited to one superclass."},
+        {"text": "Exactly two interfaces", "explanation": "There is no cap of two."}
+      ],
+      "correct": "1",
+      "explanation": "Interfaces define reusable contracts without dragging in rigid implementation inheritance."
+    }
+  ]
+}

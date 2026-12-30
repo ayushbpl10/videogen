@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f00-l02",
+  "domain": "f00",
+  "questions": [
+    {
+      "question": "In JDK 25 (JEP 512), what is the minimal valid entry point method inside a compact source file?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "void main()", "explanation": "Correct! JEP 512 enables compact source files with an instance void main() method."},
+        {"text": "static entry()", "explanation": "Java entry points are still named main."},
+        {"text": "function start()", "explanation": "Java does not use a function keyword."},
+        {"text": "public class Main is still mandatory for every single file", "explanation": "Compact source files eliminate mandatory class boilerplate for simple programs."}
+      ],
+      "correct": "1",
+      "explanation": "JEP 512 lets beginners write clean programs using void main() and IO.println(...) without public class/static boilerplate."
+    },
+    {
+      "question": "Which command runs a single-file Java program directly from source without a separate javac step?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "java Hello.java", "explanation": "Correct! The single-file source-code launcher compiles in memory and runs immediately."},
+        {"text": "javac --execute Hello.java", "explanation": "javac only compiles; it does not have an --execute flag."},
+        {"text": "jvm run Hello", "explanation": "The launcher binary is java, not jvm."},
+        {"text": "jshell --build Hello.java", "explanation": "jshell is an interactive REPL, not the standard program runner."}
+      ],
+      "correct": "1",
+      "explanation": "Running java Hello.java compiles in memory and executes the program cleanly in one step."
+    }
+  ]
+}

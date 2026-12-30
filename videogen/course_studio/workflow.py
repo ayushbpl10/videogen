@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .manifest import CourseManifest, Lecture, LectureArtifact, load_manifest, resolve_artifact
+from .covers import generate_course_cover
 from .publishers import CourseRemoteRef, PUBLISHERS, artifact_fingerprint, get_publisher
 from .publishers.udemy_bundle import UdemyBundlePublisher, export_quiz_csv
 from .qa import check_course, check_lecture
@@ -354,6 +355,11 @@ def run_course_pipeline(
     udemy_pub = UdemyBundlePublisher(bundle_root=bundles_dir)
     udemy_ref = udemy_pub.sync_course_structure(course, dry_run=dry_run)
     udemy_out = Path(udemy_ref.remote_course_id)
+    if not dry_run:
+        cover_svg, cover_png = generate_course_cover(course.id, course_lib, render_png=render)
+        if cover_png and cover_png.is_file():
+            shutil.copy2(cover_png, udemy_out / "course_cover.png")
+        shutil.copy2(cover_svg, udemy_out / "course_cover.svg")
 
     index_sections: list[tuple[int, str, list[dict[str, object]]]] = []
     counts: dict[str, int] = {}

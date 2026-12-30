@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f01-l03",
+  "domain": "f01",
+  "questions": [
+    {
+      "question": "Why should you decompose a CLI calculator into small focused methods?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Each method has a clear responsibility, improving readability, reuse, and testing", "explanation": "Correct! Small methods simplify reasoning and unit testing."},
+        {"text": "Java refuses to compile methods longer than 10 lines", "explanation": "There is no 10-line compiler limit."},
+        {"text": "Methods disable array bounds checking", "explanation": "Array bounds checking is always active for safety."},
+        {"text": "Methods are required only for networking apps", "explanation": "Methods benefit every Java program."}
+      ],
+      "correct": "1",
+      "explanation": "Well-named helper methods keep main() clean and make logic easy to test and maintain."
+    },
+    {
+      "question": "What happens if your code accesses index 3 of a 3-element Java array?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "JVM throws ArrayIndexOutOfBoundsException", "explanation": "Correct! Valid indices for length 3 are 0, 1, and 2."},
+        {"text": "It silently reads adjacent memory", "explanation": "Java enforces memory safety with bounds checks."},
+        {"text": "It automatically doubles the array size", "explanation": "Arrays have fixed length; use List/ArrayList for dynamic resizing."},
+        {"text": "It wraps around to index 0", "explanation": "Java arrays do not wrap around automatically."}
+      ],
+      "correct": "1",
+      "explanation": "Java arrays are zero-indexed and fixed-length, so out-of-range access always fails safely with ArrayIndexOutOfBoundsException."
+    }
+  ]
+}

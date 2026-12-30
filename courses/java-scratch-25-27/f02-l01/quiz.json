@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f02-l01",
+  "domain": "f02",
+  "questions": [
+    {
+      "question": "Why should fields like `balance` in a BankAccount class typically be declared `private`?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "To enforce encapsulation and validate state changes through methods", "explanation": "Correct! Callers cannot bypass validation rules like rejecting negative deposits."},
+        {"text": "To make the field accessible from every external package", "explanation": "That describes public, not private."},
+        {"text": "To store the field on disk automatically", "explanation": "private controls visibility, not persistence."},
+        {"text": "To prevent the JVM from garbage-collecting the object", "explanation": "Access modifiers do not affect garbage collection."}
+      ],
+      "correct": "1",
+      "explanation": "Encapsulation hides internal state behind validated methods so class invariants stay intact."
+    },
+    {
+      "question": "What does the `this` keyword refer to inside an instance constructor or method?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "The current object instance being constructed or invoked", "explanation": "Correct! this disambiguates fields from parameters with the same name."},
+        {"text": "The parent operating system process", "explanation": "this refers only to the Java object instance."},
+        {"text": "The previous garbage collection cycle", "explanation": "Unrelated to garbage collection."},
+        {"text": "A global variable shared across all classes", "explanation": "this is per-instance, never global."}
+      ],
+      "correct": "1",
+      "explanation": "Inside constructors like BankAccount(String owner), this.owner assigns the instance field while owner is the parameter."
+    }
+  ]
+}

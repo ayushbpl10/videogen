@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f01-l01",
+  "domain": "f01",
+  "questions": [
+    {
+      "question": "When you declare a local variable using `var` in Java, when is its type determined?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "At compile time (static type inference)", "explanation": "Correct! var is strictly statically typed by the compiler."},
+        {"text": "At runtime like JavaScript", "explanation": "Java remains statically typed even when using var."},
+        {"text": "It changes freely every time you reassign a different type", "explanation": "You cannot reassign an incompatible type to a var variable."},
+        {"text": "Only inside JVM garbage collection", "explanation": "GC manages memory, not type inference."}
+      ],
+      "correct": "1",
+      "explanation": "var reduces redundant type repetition on local variables while keeping full compile-time type safety."
+    },
+    {
+      "question": "Which Java feature creates readable multi-line string literals without manual newline escapes?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Text blocks (triple quotes \"\"\")", "explanation": "Correct! Text blocks preserve formatting cleanly."},
+        {"text": "Single-quoted char literals", "explanation": "char literals hold only one character."},
+        {"text": "Array initializers", "explanation": "Arrays hold sequences of values, not multi-line string syntax."},
+        {"text": "Annotation targets", "explanation": "Annotations describe metadata, not string literals."}
+      ],
+      "correct": "1",
+      "explanation": "Text blocks delimited by triple quotes simplify JSON, SQL, and formatted multi-line output."
+    }
+  ]
+}

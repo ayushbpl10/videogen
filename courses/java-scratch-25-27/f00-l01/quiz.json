@@ -1,0 +1,30 @@
+{
+  "lecture_id": "f00-l01",
+  "domain": "f00",
+  "questions": [
+    {
+      "question": "What intermediate format does javac compile Java source files (.java) into before the JVM executes them?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Platform-independent bytecode (.class)", "explanation": "Correct! Bytecode runs on any OS with a compatible JVM."},
+        {"text": "Windows-only machine code (.exe)", "explanation": "javac does not emit native Windows executables by default."},
+        {"text": "JavaScript source (.js)", "explanation": "Java targets the JVM, not a JavaScript engine."},
+        {"text": "XML configuration (.xml)", "explanation": "Bytecode is a compact binary format, not XML."}
+      ],
+      "correct": "1",
+      "explanation": "javac compiles .java files into portable .class bytecode that the JVM interprets and JIT-compiles to fast native instructions."
+    },
+    {
+      "question": "Why can the same compiled Java bytecode run on Linux, macOS, and Windows?",
+      "type": "multiple-choice",
+      "options": [
+        {"text": "Each operating system has its own JVM implementation that executes bytecode", "explanation": "Correct! The JVM abstracts away OS and CPU differences."},
+        {"text": "Bytecode is plain English text executed directly by the CPU", "explanation": "CPUs only run native machine instructions, not bytecode text."},
+        {"text": "Every Java file automatically ships a Linux kernel", "explanation": "Java does not bundle an operating system kernel."},
+        {"text": "Operating systems share identical machine code instruction sets", "explanation": "Different OS/CPU targets use different ABIs and instruction sets."}
+      ],
+      "correct": "1",
+      "explanation": "Write once, run anywhere works because the JVM translates portable bytecode into native code for the host platform."
+    }
+  ]
+}
