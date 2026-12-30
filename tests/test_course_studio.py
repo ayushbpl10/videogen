@@ -352,6 +352,13 @@ class TestCourseStudio(unittest.TestCase):
             )
             self.assertTrue(html_out.is_file() and json_out.is_file())
             self.assertEqual(written_snap["totals"]["courses"], 2)
+            rendered_html = html_out.read_text(encoding="utf-8")
+            self.assertIn("Configuring &amp; Publishing Guide", rendered_html)
+            self.assertIn("TEACHABLE_API_KEY", rendered_html)
+            self.assertIn("GUMROAD_ACCESS_TOKEN", rendered_html)
+            self.assertIn("VIMEO_ACCESS_TOKEN", rendered_html)
+            self.assertIn("MOODLE_WS_TOKEN", rendered_html)
+            self.assertIn("renderConfigGuide()", rendered_html)
 
     def test_workflow_automate_review_approve_reject_and_stale_reset(self) -> None:
         from videogen.course_studio.workflow import WorkflowStore, approve_lecture, reject_lecture, run_course_pipeline

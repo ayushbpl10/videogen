@@ -457,6 +457,15 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
   .chk-item {{ display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text); background:var(--panel-2); border:1px solid var(--border); border-radius:8px; padding:6px 8px; cursor:pointer; }}
   .chk-item input {{ width:auto; min-width:0; margin:0; }}
   .modal-actions {{ display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }}
+  .guide-card {{ background:var(--panel-2); border:1px solid var(--border); border-radius:10px; margin-bottom:10px; overflow:hidden; }}
+  .guide-card summary {{ cursor:pointer; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-weight:700; list-style:none; }}
+  .guide-card summary::-webkit-details-marker {{ display:none; }}
+  .guide-card summary:hover {{ background:#1f2b42; }}
+  .guide-body {{ padding:0 14px 14px; border-top:1px solid #233049; font-size:13px; }}
+  .guide-body ol, .guide-body ul {{ margin:8px 0; padding-left:20px; }}
+  .guide-body li {{ margin-bottom:4px; }}
+  .cmd-box {{ display:flex; align-items:flex-start; gap:8px; background:#090e17; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin:8px 0; }}
+  .cmd-box code {{ flex:1; white-space:pre-wrap; word-break:break-word; font-size:12px; color:#d8dee9; }}
 </style>
 </head>
 <body>
@@ -592,6 +601,13 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       </table>
     </div>
   </section>
+  <section class="panel" style="margin-top:22px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <h2 style="margin:0;">Configuring &amp; Publishing Guide</h2>
+      <span class="muted">Live status from <code>C:\videogen\.env</code> (secret values are never shown)</span>
+    </div>
+    <div id="config-guide"></div>
+  </section>
 </main>
 <script>
 const DATA = {payload};
@@ -642,11 +658,156 @@ function renderCourses() {{
   }}).join("");
 }}
 
+function copyCmd(btn) {{
+  const code = btn.parentElement.querySelector("code");
+  if (!code) return;
+  const text = code.textContent || "";
+  if (navigator.clipboard && navigator.clipboard.writeText) {{
+    navigator.clipboard.writeText(text).then(() => {{
+      const prev = btn.textContent;
+      btn.textContent = "Copied";
+      setTimeout(() => btn.textContent = prev, 1400);
+    }}).catch(() => {{}});
+  }}
+}}
+
+function cmdBox(cmd) {{
+  return `<div class="cmd-box"><code>${{esc(cmd)}}</code><button class="btn" type="button" onclick="copyCmd(this)">Copy</button></div>`;
+}}
+
+function renderConfigGuide() {{
+  const wrap = document.getElementById("config-guide");
+  if (!wrap) return;
+  const platMap = Object.fromEntries((DATA.platforms || []).map(p => [p.name, p]));
+  const badge = (name) => {{
+    const p = platMap[name];
+    const ok = p && p.configured === "yes";
+    return pill(ok ? "configured" : "not configured", ok ? "ok" : "off");
+  }};
+  const c = DATA.courses.find(x => x.id === activeCourseId);
+  const cid = c ? c.id : "java-upgrade-25-27";
+  const manifestName = cid.replace(/-/g, "_") + ".yaml";
+  const baseEnv = `$env:ENV_FILE="C:\\videogen\\.env"; $env:PYTHONPATH="C:\\videogen\\app"; C:\\videogen\\venv\\Scripts\\python.exe -m videogen course`;
+
+  const guides = [
+    {{
+      id: "udemy_bundle",
+      title: "1. Udemy (ToS-Compliant Bulk Bundle)",
+      tier: "bulk_bundle",
+      open: true,
+      body: `
+        <ol>
+          <li>Open Udemy Instructor Dashboard &rarr; <strong>New Course</strong>.</li>
+          <li>Paste title, subtitle, objectives, and description from <code>C:\\videogen\\data\\bundles\\${{esc(cid)}}\\udemy\\UDEMY_UPLOAD_GUIDE.md</code>. Keep <code>This course contains the use of artificial intelligence</code> as line 1.</li>
+          <li>Go to <strong>Curriculum &rarr; Bulk Uploader</strong> and drag all MP4s from <code>udemy\\videos\\</code>.</li>
+          <li>Attach matching SRT captions from <code>udemy\\captions\\</code> and extras from <code>udemy\\resources\\</code>.</li>
+          <li>Import quiz CSVs from <code>udemy\\quizzes\\</code> via <strong>Practice Test / Quiz &rarr; Bulk Upload</strong>.</li>
+          <li>Verify Udemy shows &ge; 5 lectures and &ge; 30 min video, then click <strong>Submit for Review</strong> and update status above in Portal Progress Tracker.</li>
+        </ol>
+        ${{cmdBox(`scp -r -i C:\\Users\\Administrator\\.ssh\\id_ed25519 vgdeploy@New-Ayush-ANOD.cec.delllabs.net:C:/videogen/data/bundles/${{cid}}/udemy .\\udemy-${{cid}}`)}}
+      `,
+    }},
+    {{
+      id: "youtube",
+      title: "2. YouTube Data API v3 (Auto-runs Daily at 09:00)",
+      tier: "api_full",
+      open: false,
+      body: `
+        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>YOUTUBE_CLIENT_ID</code>, <code>YOUTUBE_CLIENT_SECRET</code>, <code>YOUTUBE_REFRESH_TOKEN</code></p>
+        <ul>
+          <li>Uses the channel linked to your VM token (currently <code>@graphicdesigner-pl8ld</code>).</li>
+          <li>Verify phone number at <code>https://www.youtube.com/verify</code> (after switching to the channel in YouTube Studio) to unlock custom thumbnails and raise daily upload caps.</li>
+          <li>On <code>uploadLimitExceeded</code>, uploads pause cleanly and auto-retry at the next daily 09:00 run.</li>
+        </ul>
+        ${{cmdBox(`Start-ScheduledTask -TaskName course-auto-publish`)}}
+      `,
+    }},
+    {{
+      id: "teachable",
+      title: "3. Teachable (API v2)",
+      tier: "api_full",
+      open: false,
+      body: `
+        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>TEACHABLE_API_KEY</code>, <code>TEACHABLE_COURSE_ID</code></p>
+        <ul>
+          <li>Get API key from Teachable Admin &rarr; <strong>Settings &rarr; API</strong>. Create a course shell first and copy its ID from the admin URL.</li>
+          <li>Test with <code>--dry-run</code> first, then remove <code>--dry-run</code> to upload.</li>
+        </ul>
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target teachable --dry-run`)}}
+      `,
+    }},
+    {{
+      id: "gumroad",
+      title: "4. Gumroad (API v2)",
+      tier: "api_full",
+      open: false,
+      body: `
+        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>GUMROAD_ACCESS_TOKEN</code>, <code>GUMROAD_PRODUCT_ID</code></p>
+        <ul>
+          <li>Create an application token in Gumroad &rarr; <strong>Settings &rarr; Advanced &rarr; Applications</strong>. Create the product shell first and copy its ID.</li>
+        </ul>
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target gumroad --dry-run`)}}
+      `,
+    }},
+    {{
+      id: "vimeo",
+      title: "5. Vimeo + Thinkific (Hybrid API — Order Matters)",
+      tier: "api_hybrid",
+      open: false,
+      body: `
+        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>VIMEO_ACCESS_TOKEN</code> (scopes: <code>upload</code>, <code>create</code>, <code>edit</code>, <code>private</code>) plus <code>THINKIFIC_API_KEY</code>, <code>THINKIFIC_SUBDOMAIN</code>, <code>THINKIFIC_COURSE_ID</code></p>
+        <ul>
+          <li>Publish <strong>vimeo first</strong> so <code>publish_ledger.json</code> records each Vimeo video ID; <code>thinkific</code> embeds those URLs automatically.</li>
+        </ul>
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target vimeo,thinkific --dry-run`)}}
+      `,
+    }},
+    {{
+      id: "moodle",
+      title: "6. Moodle (REST Web Services)",
+      tier: "api_full",
+      open: false,
+      body: `
+        <p><strong>Required <code>C:\\videogen\\.env</code> keys:</strong> <code>MOODLE_BASE_URL</code>, <code>MOODLE_WS_TOKEN</code></p>
+        <ul>
+          <li>Enable REST protocol in Moodle Admin &rarr; <strong>Server &rarr; Web services &rarr; Manage tokens</strong> with course creation and upload permissions.</li>
+        </ul>
+        ${{cmdBox(`${{baseEnv}} publish --manifest C:\\videogen\\app\\config\\courses\\${{manifestName}} --library-dir C:\\videogen\\data\\courses\\${{cid}} --target moodle --dry-run`)}}
+      `,
+    }},
+    {{
+      id: "automation",
+      title: "7. Daily Automation & Review Gate Commands",
+      tier: "system",
+      open: false,
+      body: `
+        <p>Verify configured platforms after editing <code>C:\\videogen\\.env</code>:</p>
+        ${{cmdBox(`${{baseEnv}} platforms`)}}
+        <p>Re-run deep Audio / Video / Education Review Gate across all 76 videos:</p>
+        ${{cmdBox(`${{baseEnv}} review run --all-courses --manifests-dir C:\\videogen\\app\\config\\courses --courses-dir C:\\videogen\\app\\courses --library-dir C:\\videogen\\data\\courses --bundles-dir C:\\videogen\\data\\bundles`)}}
+        <p>Add newly configured platforms to the daily 09:00 scheduled publisher:</p>
+        ${{cmdBox(`powershell -ExecutionPolicy Bypass -File C:\\videogen-src\\repo\\deploy\\windows\\install-course-scheduler.ps1 -Publish "udemy_bundle,youtube,teachable,gumroad"`)}}
+      `,
+    }},
+  ];
+
+  wrap.innerHTML = guides.map(g => `
+    <details class="guide-card" ${{g.open ? "open" : ""}}>
+      <summary>
+        <span>${{esc(g.title)}}</span>
+        <span>${{pill(g.tier, "tier")}} ${{g.tier === "system" ? "" : badge(g.id)}}</span>
+      </summary>
+      <div class="guide-body">${{g.body}}</div>
+    </details>
+  `).join("");
+}}
+
 function selectCourse(id) {{
   activeCourseId = id;
   renderCourses();
   renderPortals();
   renderLectures();
+  renderConfigGuide();
 }}
 
 const IS_LIVE_SERVER = window.location.protocol === "http:" || window.location.protocol === "https:";
@@ -943,6 +1104,7 @@ document.getElementById("stage-filter").addEventListener("change", renderLecture
 renderCourses();
 renderPortals();
 renderLectures();
+renderConfigGuide();
 </script>
 </body>
 </html>
