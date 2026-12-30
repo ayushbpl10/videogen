@@ -624,6 +624,11 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       <span class="muted">Includes real fixed fees ($0.80 Gumroad direct) &amp; India payout rails</span>
     </div>
     <div class="controls">
+      <label class="muted">Customer Base <select id="eco-aud" style="min-width:170px;flex:0;">
+        <option value="cold_start" selected>Cold start (0 audience)</option>
+        <option value="balanced">Balanced (growing)</option>
+        <option value="own_audience">Own audience / B2B</option>
+      </select></label>
       <label class="muted">List ₹ <input id="eco-price" type="number" min="100" step="50" value="1000" style="width:95px;min-width:0;flex:0;"/></label>
       <label class="muted">Discount % <input id="eco-disc" type="number" min="0" max="95" step="5" value="50" style="width:80px;min-width:0;flex:0;"/></label>
       <label class="muted">Monthly Sales <input id="eco-sales" type="number" min="1" step="5" value="10" style="width:80px;min-width:0;flex:0;"/></label>
@@ -634,8 +639,8 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       <table>
         <thead>
           <tr>
-            <th>Rank</th><th>Platform</th><th>Fee</th><th>Net / Sale</th>
-            <th>Monthly Net (after SaaS)</th><th>Break-even</th><th>Payout Rail &amp; Min</th><th>Warnings / Notes</th>
+            <th>Rank</th><th>Platform &amp; Decision</th><th>How to Publish</th><th>Net / Sale</th>
+            <th>Monthly Net</th><th>Break-even</th><th>Payout Rail &amp; Min</th><th>Warnings / Notes</th>
           </tr>
         </thead>
         <tbody id="eco-rows"></tbody>
@@ -1152,9 +1157,10 @@ async function refreshEconomics() {{
   const disc = Math.min(99, Math.max(0, Number(document.getElementById("eco-disc")?.value || 50)));
   const sales = Math.max(0, Math.round(Number(document.getElementById("eco-sales")?.value || 10)));
   const fx = Math.max(1, Number(document.getElementById("eco-fx")?.value || 84));
+  const aud = document.getElementById("eco-aud")?.value || "cold_start";
   if (IS_LIVE_SERVER) {{
     try {{
-      const resp = await fetch(`/api/economics?list_price_inr=${{encodeURIComponent(price)}}&discount_pct=${{encodeURIComponent(disc)}}&monthly_sales=${{encodeURIComponent(sales)}}&fx_usd_inr=${{encodeURIComponent(fx)}}`);
+      const resp = await fetch(`/api/economics?list_price_inr=${{encodeURIComponent(price)}}&discount_pct=${{encodeURIComponent(disc)}}&monthly_sales=${{encodeURIComponent(sales)}}&fx_usd_inr=${{encodeURIComponent(fx)}}&audience_mode=${{encodeURIComponent(aud)}}`);
       if (resp.ok) {{
         renderEconomics(await resp.json());
         return;
@@ -1175,22 +1181,24 @@ function renderEconomics(eco) {{
     const warnHtml = (r.warnings || []).map(w => `<div>${{pill(w, "preview")}}</div>`).join("");
     const minTxt = r.min_payout_usd > 0 ? `Min $${{r.min_payout_usd}} (${{r.sales_to_min_payout}} sales)` : "No min";
     const beTxt = r.monthly_fixed_inr > 0 ? `${{r.breakeven_sales}} sales/mo (₹${{Math.round(r.monthly_fixed_inr)}}/mo)` : "0 (free)";
+    const decCls = r.decision === "PUBLISH_NOW" ? "ok" : (r.decision === "SKIP_FOR_NOW" ? "preview" : "built");
     return `<tr>
       <td><strong>#${{r.rank}}</strong></td>
-      <td><strong>${{esc(r.label)}}</strong><div class="muted">${{esc(r.pricing_control)}}</div></td>
-      <td>₹${{r.fee_inr}}<div class="muted">${{r.fee_pct_effective}}% eff.</div></td>
-      <td>${{pill("₹" + r.net_per_sale_inr + " (" + r.net_pct + "%)", netCls)}}</td>
+      <td><strong>${{esc(r.label)}}</strong><div>${{pill((r.decision || "").replace(/_/g, " "), decCls)}}</div><div class="muted">Crowd: ${{"★".repeat(r.crowd_score || 0)}}</div></td>
+      <td class="muted">${{esc(r.publish_how || "")}}</td>
+      <td>${{pill("₹" + r.net_per_sale_inr + " (" + r.net_pct + "%)", netCls)}}<div class="muted">Fee: ₹${{r.fee_inr}} (${{r.fee_pct_effective}}%)</div></td>
       <td style="${{mCls}}">₹${{Math.round(r.monthly_net_inr)}}/mo</td>
       <td class="muted">${{beTxt}}</td>
       <td class="muted">${{esc(r.payout_rail)}}<div>${{minTxt}}</div></td>
-      <td>${{warnHtml}}<div class="muted">${{esc(r.notes)}}</div></td>
+      <td>${{warnHtml}}<div class="muted">${{esc(r.decision_reason || r.notes)}}</div></td>
     </tr>`;
   }}).join("");
 }}
 
-["eco-price", "eco-disc", "eco-sales", "eco-fx"].forEach(id => {{
+["eco-aud", "eco-price", "eco-disc", "eco-sales", "eco-fx"].forEach(id => {{
   const el = document.getElementById(id);
   if (el) el.addEventListener("input", refreshEconomics);
+  if (el) el.addEventListener("change", refreshEconomics);
 }});
 
 document.getElementById("search").addEventListener("input", renderLectures);
@@ -1320,6 +1328,7 @@ def serve_dashboard(
                     monthly_sales=int(_qf("monthly_sales", 10)),
                     fx_usd_inr=_qf("fx_usd_inr", 84.0),
                     country=(qs.get("country") or ["IN"])[0],
+                    audience_mode=(qs.get("audience_mode") or ["cold_start"])[0],
                 )
                 return self._send(200, json.dumps(eco, indent=2).encode("utf-8"), "application/json; charset=utf-8")
             if path == "/api/review-gate":

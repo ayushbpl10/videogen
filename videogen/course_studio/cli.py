@@ -406,19 +406,18 @@ def _cmd_economics(a: argparse.Namespace) -> None:
         monthly_sales=a.monthly_sales,
         fx_usd_inr=a.fx,
         country=a.country,
+        audience_mode=a.audience,
     )
-    print(f"PAYOUT COMPARISON — List ₹{eco['list_price_inr']:.0f} @ {eco['discount_pct']:.0f}% off = ₹{eco['buyer_price_inr']:.0f} (~${eco['buyer_price_usd']:.2f}) | {eco['monthly_sales']} sales/mo | Country={eco['country']}\n")
-    print(f"{'#':<3} {'PLATFORM':<32} {'NET/SALE':<17} {'EFF FEE':<9} {'MO NET':<11} {'MIN PAY':<8} {'RAIL / WARNING'}")
+    print(f"PAYOUT & PUBLISH DECISION — List ₹{eco['list_price_inr']:.0f} @ {eco['discount_pct']:.0f}% off = ₹{eco['buyer_price_inr']:.0f} (~${eco['buyer_price_usd']:.2f}) | {eco['monthly_sales']} sales/mo | Audience={eco['audience_mode']} | Country={eco['country']}\n")
+    print(f"{'#':<3} {'PLATFORM':<32} {'DECISION':<15} {'NET/SALE':<16} {'MO NET':<10} {'HOW / WARNING'}")
     for r in eco["platforms"]:
-        warn = "; ".join(r["warnings"]) if r["warnings"] else r["payout_rail"]
-        min_p = f"${r['min_payout_usd']:.0f}" if r["min_payout_usd"] > 0 else "—"
+        info = "; ".join(r["warnings"]) if r["warnings"] else r["publish_how"]
         print(
-            f"{r['rank']:<3} {r['label']:<32} "
+            f"{r['rank']:<3} {r['label']:<32} {r['decision']:<15} "
             f"₹{r['net_per_sale_inr']:.0f} ({r['net_pct']:.1f}%){'':<2} "
-            f"{r['fee_pct_effective']:.1f}%{'':<4} "
-            f"₹{r['monthly_net_inr']:.0f}{'':<4} "
-            f"{min_p:<8} {warn}"
+            f"₹{r['monthly_net_inr']:.0f}{'':<3} {info}"
         )
+    print(f"\nTRAFFIC FUNNEL: {eco['traffic_funnel']}")
 
 
 def _cmd_portal(a: argparse.Namespace) -> None:
@@ -692,4 +691,5 @@ def register_subparser(subparsers: argparse._SubParsersAction) -> None:
     p_eco.add_argument("--monthly-sales", type=int, default=10)
     p_eco.add_argument("--fx", type=float, default=84.0)
     p_eco.add_argument("--country", default="IN")
+    p_eco.add_argument("--audience", choices=["cold_start", "balanced", "own_audience"], default="cold_start")
     p_eco.set_defaults(fn=_cmd_economics)

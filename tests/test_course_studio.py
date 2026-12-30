@@ -989,6 +989,14 @@ class TestCourseStudio(unittest.TestCase):
         self.assertTrue(any("0.80" in w for w in by_id["gumroad_direct"]["warnings"]))
         self.assertEqual(by_id["gumroad_direct"]["min_payout_usd"], 10.0)
         self.assertEqual(eco["best_overall"], "udemy_coupon")
+        self.assertEqual(by_id["udemy_coupon"]["decision"], "PUBLISH_NOW")
+        self.assertEqual(by_id["vimeo_thinkific"]["decision"], "SKIP_FOR_NOW")
+        # Own-audience mode: Moodle has highest net/sale; overtakes Udemy at high volume (100 sales/mo @ ₹2,000)
+        own = calculate_economics(list_price_inr=2000.0, discount_pct=0.0, monthly_sales=30, fx_usd_inr=84.0, country="IN", audience_mode="own_audience")
+        self.assertEqual(own["best_direct"], "moodle")
+        self.assertTrue(all(p["publish_how"] for p in own["platforms"]))
+        own_scale = calculate_economics(list_price_inr=2000.0, discount_pct=0.0, monthly_sales=200, fx_usd_inr=84.0, country="IN", audience_mode="own_audience")
+        self.assertEqual(own_scale["best_overall"], "moodle")
 
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef

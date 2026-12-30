@@ -120,6 +120,58 @@ PLATFORM_RULES: tuple[PlatformRule, ...] = (
 )
 
 
+AUDIENCE_MODES = ("cold_start", "balanced", "own_audience")
+
+_PUBLISH_HOW: dict[str, str] = {
+    "udemy_coupon": "Manual Bulk Uploader from udemy/ bundle + share 97% coupon link",
+    "udemy_organic": "Same Udemy listing — automatic marketplace search traffic",
+    "gumroad_direct": "API auto-publish (--publish auto) once GUMROAD_* keys in .env",
+    "gumroad_discover": "Same Gumroad product with Discover enabled (30% flat fee)",
+    "teachable": "API auto-publish v2 (--publish auto) once TEACHABLE_* keys in .env",
+    "vimeo_thinkific": "Hybrid API (vimeo first -> thinkific embed URL) via --publish auto",
+    "moodle": "REST API auto-publish (--publish auto) to self-hosted Moodle + UPI/Razorpay",
+}
+
+
+def _audience_rank_score(
+    audience_mode: str,
+    crowd_score: int,
+    net_per_sale_inr: float,
+    monthly_net_inr: float,
+    monthly_fixed_inr: float,
+) -> float:
+    zero_risk_bonus = 12.0 if monthly_fixed_inr == 0 else 0.0
+    if audience_mode == "cold_start":
+        # No existing audience: heavily favor built-in marketplace crowd + $0/mo risk
+        return round(crowd_score * 22.0 + monthly_net_inr / 150.0 + net_per_sale_inr / 40.0 + zero_risk_bonus, 1)
+    if audience_mode == "own_audience":
+        # Strong email/YouTube/B2B audience: maximize net profit per sale & direct settlement
+        return round(net_per_sale_inr / 6.0 + monthly_net_inr / 80.0 + crowd_score * 3.0 + (6.0 if monthly_fixed_inr == 0 else 0.0), 1)
+    # Balanced: growing audience
+    return round(monthly_net_inr / 100.0 + crowd_score * 10.0 + net_per_sale_inr / 20.0 + zero_risk_bonus, 1)
+
+
+def _recommend_action(
+    *,
+    audience_mode: str,
+    rank: int,
+    crowd_score: int,
+    monthly_net_inr: float,
+    monthly_fixed_inr: float,
+    sales: int,
+    breakeven_sales: int,
+) -> tuple[str, str]:
+    if monthly_fixed_inr > 0 and monthly_net_inr < 0:
+        return "SKIP_FOR_NOW", f"Negative profit at {sales} sales/mo (wait until {breakeven_sales}+ sales/mo)"
+    if audience_mode == "cold_start" and crowd_score <= 1:
+        return "PUBLISH_LATER", "Needs your own audience first; zero built-in marketplace traffic"
+    if rank <= 3:
+        return "PUBLISH_NOW", "Top recommended platform for your selected customer base & price"
+    if monthly_fixed_inr > 0:
+        return "PUBLISH_LATER", f"Profitable above {breakeven_sales} sales/mo — add after validating demand"
+    return "PUBLISH_NOW", "Zero monthly cost — worth listing once primary platforms are live"
+
+
 def calculate_economics(
     *,
     list_price_inr: float = 1000.0,
@@ -127,8 +179,10 @@ def calculate_economics(
     monthly_sales: int = 10,
     fx_usd_inr: float = 84.0,
     country: str = "IN",
+    audience_mode: str = "cold_start",
 ) -> dict[str, Any]:
-    """Compute real fee, net payout/sale, monthly profit, break-even sales, and ranked order."""
+    """Compute real fee, net payout/sale, monthly profit, break-even, WHERE & HOW to publish."""
+    mode = audience_mode if audience_mode in AUDIENCE_MODES else "cold_start"
     list_p = max(1.0, float(list_price_inr))
     disc = min(99.0, max(0.0, float(discount_pct)))
     fx = max(1.0, float(fx_usd_inr))
@@ -162,8 +216,7 @@ def calculate_economics(
         if monthly_fixed_inr > 0 and monthly_net_inr < 0:
             warnings.append(f"Loses ₹{abs(monthly_net_inr):.0f}/mo at {sales} sales (need {breakeven_sales}+)")
 
-        # Rank combining monthly net profit, built-in crowd, and zero fixed-cost safety
-        score = round(monthly_net_inr / 100.0 + r.crowd_score * 8.0 + (10.0 if monthly_fixed_inr == 0 else 0.0), 1)
+        score = _audience_rank_score(mode, r.crowd_score, net_per_sale_inr, monthly_net_inr, monthly_fixed_inr)
         rows.append({
             "id": r.id,
             "label": r.label,
@@ -181,6 +234,7 @@ def calculate_economics(
             "payout_rail": r.payout_rail_in,
             "crowd_score": r.crowd_score,
             "pricing_control": r.pricing_control,
+            "publish_how": _PUBLISH_HOW.get(r.id, ""),
             "notes": r.notes,
             "warnings": warnings,
             "rank_score": score,
@@ -189,9 +243,22 @@ def calculate_economics(
     rows.sort(key=lambda x: (-x["rank_score"], -x["net_per_sale_inr"]))
     for i, row in enumerate(rows, start=1):
         row["rank"] = i
+        decision, reason = _recommend_action(
+            audience_mode=mode,
+            rank=i,
+            crowd_score=row["crowd_score"],
+            monthly_net_inr=row["monthly_net_inr"],
+            monthly_fixed_inr=row["monthly_fixed_inr"],
+            sales=sales,
+            breakeven_sales=row["breakeven_sales"],
+        )
+        row["decision"] = decision
+        row["decision_reason"] = reason
 
+    publish_now = [r["id"] for r in rows if r["decision"] == "PUBLISH_NOW"]
     return {
         "country": country.upper(),
+        "audience_mode": mode,
         "list_price_inr": list_p,
         "discount_pct": disc,
         "buyer_price_inr": buyer_inr,
@@ -200,5 +267,7 @@ def calculate_economics(
         "fx_usd_inr": fx,
         "best_direct": max(rows, key=lambda x: x["net_per_sale_inr"])["id"],
         "best_overall": rows[0]["id"],
+        "publish_now": publish_now,
+        "traffic_funnel": "youtube (auto-uploads daily 09:00 -> link viewers to your top-ranked paid checkout)",
         "platforms": rows,
     }
