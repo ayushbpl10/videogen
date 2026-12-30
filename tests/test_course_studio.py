@@ -988,6 +988,11 @@ class TestCourseStudio(unittest.TestCase):
         self.assertTrue(any("PayPal" in w for w in by_id["gumroad_direct"]["warnings"]))
         self.assertTrue(any("0.80" in w for w in by_id["gumroad_direct"]["warnings"]))
         self.assertEqual(by_id["gumroad_direct"]["min_payout_usd"], 10.0)
+        self.assertIn("topmate_india", by_id)
+        self.assertIn("payhip", by_id)
+        mkt_names = {m["name"] for m in eco["additional_marketplaces"]}
+        self.assertTrue(any("LinkedIn Learning" in n for n in mkt_names))
+        self.assertTrue(any("Topmate" in n for n in mkt_names))
         self.assertEqual(eco["best_overall"], "udemy_coupon")
         self.assertEqual(by_id["udemy_coupon"]["decision"], "PUBLISH_NOW")
         self.assertEqual(by_id["vimeo_thinkific"]["decision"], "SKIP_FOR_NOW")

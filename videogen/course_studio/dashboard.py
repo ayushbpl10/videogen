@@ -483,6 +483,14 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
   .guide-body li {{ margin-bottom:4px; }}
   .cmd-box {{ display:flex; align-items:flex-start; gap:8px; background:#090e17; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin:8px 0; }}
   .cmd-box code {{ flex:1; white-space:pre-wrap; word-break:break-word; font-size:12px; color:#d8dee9; }}
+  .nav-tabs {{ position:sticky; top:0; z-index:50; background:rgba(12,17,27,.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--border); display:flex; gap:6px; padding:10px 28px; flex-wrap:wrap; align-items:center; }}
+  .nav-tab {{ background:var(--panel); color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:7px 15px; font-size:13px; font-weight:700; cursor:pointer; transition:.15s; }}
+  .nav-tab:hover {{ color:var(--text); border-color:var(--cyan); }}
+  .nav-tab.active {{ background:var(--accent); color:#0c111b; border-color:var(--accent); }}
+  .tab-pane {{ display:none; }}
+  .tab-pane.active {{ display:block; }}
+  .course-switcher {{ margin-left:auto; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }}
+  .course-switcher select {{ padding:6px 10px; font-size:12px; }}
 </style>
 </head>
 <body>
@@ -493,7 +501,19 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
   </div>
   <div class="sub">Courses: {totals["courses"]} · Lectures: {totals["lectures"]} · Slides: {totals["slides"]}</div>
 </header>
+<nav class="nav-tabs" aria-label="Dashboard sections">
+  <button class="nav-tab active" data-tab="overview" type="button" onclick="switchTab('overview')">Overview</button>
+  <button class="nav-tab" data-tab="portals" type="button" onclick="switchTab('portals')">Portals &amp; Progress</button>
+  <button class="nav-tab" data-tab="strategy" type="button" onclick="switchTab('strategy')">Payout &amp; Strategy</button>
+  <button class="nav-tab" data-tab="lectures" type="button" onclick="switchTab('lectures')">Review Gate &amp; Lectures</button>
+  <button class="nav-tab" data-tab="guides" type="button" onclick="switchTab('guides')">Setup Guides</button>
+  <div class="course-switcher">
+    <label for="global-course">Course:</label>
+    <select id="global-course" onchange="selectCourse(this.value)"></select>
+  </div>
+</nav>
 <main>
+  <div id="pane-overview" class="tab-pane active">
   <section class="kpi-grid">{kpis}</section>
   <section class="grid-2">
     <div class="panel">
@@ -509,6 +529,8 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       <p class="muted" style="margin-top:10px;">Set platform tokens in <code>.env</code> to enable automated API publishing. Udemy uses the ToS-compliant <code>udemy_bundle</code> exporter.</p>
     </div>
   </section>
+  </div>
+  <div id="pane-portals" class="tab-pane">
   <section class="panel" style="margin-bottom:22px;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <h2 id="portal-title" style="margin:0;">Portal Progress Tracker</h2>
@@ -526,6 +548,21 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       </table>
     </div>
   </section>
+  <section class="panel">
+    <h2>Additional Marketplaces &amp; Eligibility</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Platform</th><th>Region</th><th>Self-Serve</th><th>AI Policy</th>
+            <th>Payout / Fee</th><th>How</th><th>Verdict</th>
+          </tr>
+        </thead>
+        <tbody id="extra-mkt-rows"></tbody>
+      </table>
+    </div>
+  </section>
+  </div>
   <div id="portal-modal" class="modal-backdrop" onclick="if(event.target===this) closePortalModal()">
     <div class="modal">
       <h3 id="pm-title">Update Portal Progress</h3>
@@ -581,6 +618,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       </div>
     </div>
   </div>
+  <div id="pane-lectures" class="tab-pane">
   <section class="panel">
     <h2 id="table-title">Lecture Status</h2>
     <div class="controls">
@@ -618,7 +656,9 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       </table>
     </div>
   </section>
-  <section class="panel" style="margin-top:22px;">
+  </div>
+  <div id="pane-strategy" class="tab-pane">
+  <section class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <h2 style="margin:0;">Platform Payout &amp; Fee Calculator (India)</h2>
       <span class="muted">Includes real fixed fees ($0.80 Gumroad direct) &amp; India payout rails</span>
@@ -647,13 +687,16 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       </table>
     </div>
   </section>
-  <section class="panel" style="margin-top:22px;">
+  </div>
+  <div id="pane-guides" class="tab-pane">
+  <section class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <h2 style="margin:0;">Configuring &amp; Publishing Guide</h2>
       <span class="muted">Live status from <code>C:\\videogen\\.env</code> (secret values are never shown)</span>
     </div>
     <div id="config-guide"></div>
   </section>
+  </div>
 </main>
 <script>
 const DATA = {payload};
@@ -852,8 +895,45 @@ function renderConfigGuide() {{
   `).join("");
 }}
 
+function switchTab(name) {{
+  const valid = ["overview", "portals", "strategy", "lectures", "guides"];
+  const tab = valid.includes(name) ? name : "overview";
+  document.querySelectorAll(".nav-tab").forEach(btn => {{
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  }});
+  document.querySelectorAll(".tab-pane").forEach(pane => {{
+    pane.classList.toggle("active", pane.id === `pane-${{tab}}`);
+  }});
+  try {{ window.location.hash = tab; }} catch (_e) {{}}
+}}
+
+function renderCourseSwitcher() {{
+  const sel = document.getElementById("global-course");
+  if (!sel) return;
+  sel.innerHTML = DATA.courses.map(c => `<option value="${{esc(c.id)}}" ${{c.id === activeCourseId ? "selected" : ""}}>${{esc(c.id)}}</option>`).join("");
+}}
+
+function renderExtraMarketplaces() {{
+  const body = document.getElementById("extra-mkt-rows");
+  if (!body) return;
+  const rows = (DATA.economics && DATA.economics.additional_marketplaces) || [];
+  body.innerHTML = rows.map(r => {{
+    const cls = r.verdict === "RECOMMENDED_INDIA" ? "ok" : (r.verdict === "SKIP" ? "preview" : (r.verdict === "BACKUP_GLOBAL" ? "tier" : "built"));
+    return `<tr>
+      <td><strong>${{esc(r.name)}}</strong></td>
+      <td class="muted">${{esc(r.region)}}</td>
+      <td class="muted">${{esc(r.self_serve)}}</td>
+      <td class="muted">${{esc(r.ai_policy)}}</td>
+      <td class="muted">${{esc(r.payout)}}</td>
+      <td class="muted">${{esc(r.automation)}}</td>
+      <td>${{pill(r.verdict.replace(/_/g, " "), cls)}}</td>
+    </tr>`;
+  }}).join("");
+}}
+
 function selectCourse(id) {{
   activeCourseId = id;
+  renderCourseSwitcher();
   renderCourses();
   renderPortals();
   renderLectures();
@@ -1204,11 +1284,14 @@ function renderEconomics(eco) {{
 document.getElementById("search").addEventListener("input", renderLectures);
 document.getElementById("status-filter").addEventListener("change", renderLectures);
 document.getElementById("stage-filter").addEventListener("change", renderLectures);
+renderCourseSwitcher();
 renderCourses();
 renderPortals();
+renderExtraMarketplaces();
 renderEconomics(DATA.economics);
 renderLectures();
 renderConfigGuide();
+if (window.location.hash) {{ switchTab(window.location.hash.slice(1)); }}
 </script>
 </body>
 </html>

@@ -117,6 +117,90 @@ PLATFORM_RULES: tuple[PlatformRule, ...] = (
         pricing_control="full (B2B / college seats)",
         notes="Lowest fee at scale for direct Indian bank settlement; best for bulk/college licensing.",
     ),
+    PlatformRule(
+        id="topmate_india",
+        label="Topmate / Tagmango (India UPI)",
+        tier="manual_india",
+        pct_fee=10.0,
+        fixed_usd=0.0,
+        monthly_usd=0.0,
+        payout_rail_in="Direct Indian bank (UPI / IMPS)",
+        min_payout_usd=0.0,
+        crowd_score=2,
+        pricing_control="full (exact ₹ price + codes)",
+        notes="Best India-native alternative to Gumroad for ₹500–₹1,000 courses — zero $0.80 fixed fee!",
+    ),
+    PlatformRule(
+        id="payhip",
+        label="Payhip (Free plan)",
+        tier="manual_global",
+        pct_fee=7.9,  # 5% Payhip + ~2.9% processing
+        fixed_usd=0.30,
+        monthly_usd=0.0,
+        payout_rail_in="PayPal / Stripe (check India eligibility)",
+        min_payout_usd=0.0,
+        crowd_score=1,
+        pricing_control="full (exact price + coupons)",
+        notes="Low-cost Gumroad backup with $0/mo; manual bundle upload.",
+    ),
+)
+
+# Marketplaces with non-standard royalty/application/AI rules (honest eligibility matrix)
+ADDITIONAL_MARKETPLACES: tuple[dict[str, str], ...] = (
+    {
+        "name": "Topmate / Cosmofeed / Tagmango",
+        "region": "India-native",
+        "self_serve": "Yes",
+        "ai_policy": "Allowed (disclose clearly)",
+        "payout": "Direct UPI / Indian bank (~5–10% fee, no $0.80 hit)",
+        "automation": "Manual upload from udemy/ bundle",
+        "verdict": "RECOMMENDED_INDIA",
+    },
+    {
+        "name": "Payhip",
+        "region": "Global",
+        "self_serve": "Yes",
+        "ai_policy": "Allowed (disclose clearly)",
+        "payout": "$0/mo + 5% + processor (PayPal/Stripe)",
+        "automation": "Manual upload from udemy/ bundle",
+        "verdict": "BACKUP_GLOBAL",
+    },
+    {
+        "name": "Skillshare",
+        "region": "Global",
+        "self_serve": "Yes",
+        "ai_policy": "Restricted — human narration.wav recommended",
+        "payout": "Subscription royalties (per minute watched)",
+        "automation": "Manual upload after human audio override",
+        "verdict": "LATER_HUMAN_VOICE",
+    },
+    {
+        "name": "Educative.io",
+        "region": "Global (Devs)",
+        "self_serve": "Application",
+        "ai_policy": "Text & interactive code-lab focused",
+        "payout": "Revenue share",
+        "automation": "Repurpose storyboards into text labs",
+        "verdict": "LATER_TEXT_LABS",
+    },
+    {
+        "name": "LinkedIn Learning",
+        "region": "Global (Pro)",
+        "self_serve": "No (invite / apply)",
+        "ai_policy": "No — human studio production required",
+        "payout": "Royalties + advance (partner only)",
+        "automation": "Not supported (closed platform)",
+        "verdict": "SKIP",
+    },
+    {
+        "name": "Coursera / Pluralsight / O'Reilly",
+        "region": "Global (Enterprise)",
+        "self_serve": "No (partner / vetted)",
+        "ai_policy": "No — studio human production required",
+        "payout": "Royalties (partner contract)",
+        "automation": "Not supported (closed platforms)",
+        "verdict": "SKIP",
+    },
 )
 
 
@@ -130,6 +214,8 @@ _PUBLISH_HOW: dict[str, str] = {
     "teachable": "API auto-publish v2 (--publish auto) once TEACHABLE_* keys in .env",
     "vimeo_thinkific": "Hybrid API (vimeo first -> thinkific embed URL) via --publish auto",
     "moodle": "REST API auto-publish (--publish auto) to self-hosted Moodle + UPI/Razorpay",
+    "topmate_india": "Manual upload from udemy/ bundle — India UPI settlement, no PayPal needed",
+    "payhip": "Manual upload from udemy/ bundle ($0/mo + 5% + processor backup)",
 }
 
 
@@ -269,5 +355,6 @@ def calculate_economics(
         "best_overall": rows[0]["id"],
         "publish_now": publish_now,
         "traffic_funnel": "youtube (auto-uploads daily 09:00 -> link viewers to your top-ranked paid checkout)",
+        "additional_marketplaces": list(ADDITIONAL_MARKETPLACES),
         "platforms": rows,
     }
