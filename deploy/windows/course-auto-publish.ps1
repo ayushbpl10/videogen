@@ -12,7 +12,7 @@
 param(
   [string]$InstallDir = "C:\videogen",
   [ValidateSet("estimate", "edge_tts", "gemini_tts", "elevenlabs")][string]$TtsProvider = "edge_tts",
-  [string]$Publish = "udemy_bundle,youtube",
+  [string]$Publish = "auto",
   [string]$ExpectedChannel = "",
   [int]$DashboardPort = 8090
 )

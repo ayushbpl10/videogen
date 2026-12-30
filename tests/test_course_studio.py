@@ -825,6 +825,108 @@ class TestCourseStudio(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
+    def test_autonomous_multi_portal_discovery_caps_isolation_and_vimeo_thinkific_embed(self) -> None:
+        from videogen.course_studio.publishers.base import CourseRemoteRef, PublishResult
+        from videogen.course_studio.tts import AudioSegment
+        from videogen.course_studio.workflow import (
+            is_haltable_publish_error,
+            parse_upload_caps,
+            resolve_publish_targets,
+            run_course_pipeline,
+        )
+
+        # Ordering guarantees vimeo runs before thinkific
+        ordered = resolve_publish_targets(["thinkific", "youtube", "vimeo"])
+        self.assertEqual(ordered, ["youtube", "vimeo", "thinkific"])
+
+        # Auto-discovery picks only configured platforms in safe order
+        def fake_pub_for(name: str):
+            m = mock.MagicMock()
+            m.configured.return_value = name in ("udemy_bundle", "vimeo", "thinkific")
+            return m
+
+        with mock.patch("videogen.course_studio.workflow.get_publisher", side_effect=fake_pub_for):
+            self.assertEqual(resolve_publish_targets(["auto"]), ["udemy_bundle", "vimeo", "thinkific"])
+
+        self.assertTrue(is_haltable_publish_error("HttpError 400 uploadLimitExceeded"))
+        self.assertTrue(is_haltable_publish_error("HTTP 429 Too Many Requests"))
+        self.assertTrue(is_haltable_publish_error("invalid_grant"))
+        self.assertFalse(is_haltable_publish_error("temporary network blip"))
+
+        with mock.patch.dict("os.environ", {"COURSE_YOUTUBE_DAILY_LIMIT": "6"}):
+            caps = parse_upload_caps("vimeo=3")
+            self.assertEqual(caps, {"youtube": 6, "vimeo": 3})
+
+        # Fault isolation + Vimeo->Thinkific embed wiring across two lectures
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            courses_dir = t / "courses"
+            lib_dir = t / "lib"
+            bundles_dir = t / "bundles"
+            for lid in ("l01", "l02"):
+                (courses_dir / "mini" / lid).mkdir(parents=True)
+                (lib_dir / "mini" / lid).mkdir(parents=True)
+                (lib_dir / "mini" / lid / "video_1080p.mp4").write_bytes(b"mp4")
+                (courses_dir / "mini" / lid / "storyboard.json").write_text(
+                    json.dumps({"lecture_id": lid, "title": f"Lec {lid}", "scenes": [{"id": "s1", "kind": "title_hook", "title": "Hi", "narration": "Voiced lecture covering modern Java twenty five features cleanly."}]}),
+                    encoding="utf-8",
+                )
+            manifest = t / "mini.yaml"
+            manifest.write_text(
+                "course:\n  id: mini\n  title: Mini\nsections:\n  - id: s0\n    title: Intro\n    lectures:\n"
+                "      - id: l01\n        slug: one\n        title: One\n"
+                "      - id: l02\n        slug: two\n        title: Two\n",
+                encoding="utf-8",
+            )
+
+            yt_pub = mock.MagicMock()
+            yt_pub.configured.return_value = True
+            yt_pub.sync_course_structure.return_value = CourseRemoteRef(platform="youtube", course_id="mini", remote_course_id="PL1")
+            yt_pub.publish_lecture.side_effect = RuntimeError("HttpError 400 uploadLimitExceeded")
+
+            vimeo_pub = mock.MagicMock()
+            vimeo_pub.configured.return_value = True
+            vimeo_pub.sync_course_structure.return_value = CourseRemoteRef(platform="vimeo", course_id="mini", remote_course_id="PR1")
+            vimeo_pub.publish_lecture.side_effect = lambda c, a, r, **kw: PublishResult(
+                platform="vimeo", lecture_id=a.lecture.id, status="published", remote_id=f"VM_{a.lecture.id}", remote_url=f"https://vimeo.com/VM_{a.lecture.id}"
+            )
+
+            thinkific_embeds: list[str] = []
+            think_pub = mock.MagicMock()
+            think_pub.configured.return_value = True
+            think_pub.sync_course_structure.return_value = CourseRemoteRef(platform="thinkific", course_id="mini", remote_course_id="TH1")
+
+            def think_publish(c, a, r, **kw):
+                thinkific_embeds.append(kw.get("embed_url", ""))
+                return PublishResult(platform="thinkific", lecture_id=a.lecture.id, status="published", remote_id=f"TH_{a.lecture.id}", remote_url=f"https://example.thinkific.com/{a.lecture.id}")
+
+            think_pub.publish_lecture.side_effect = think_publish
+
+            pubs = {"youtube": yt_pub, "vimeo": vimeo_pub, "thinkific": think_pub}
+            fake_seg = AudioSegment(scene_id="s1", path=None, duration_sec=5.0, source="edge_tts")
+            halted: set[str] = set()
+            counts: dict[str, int] = {}
+            with mock.patch("videogen.course_studio.workflow.synthesize_lecture_audio", return_value=[fake_seg]), \
+                 mock.patch("videogen.course_studio.workflow.get_publisher", side_effect=lambda name: pubs[name]):
+                run_course_pipeline(
+                    manifest,
+                    courses_dir=courses_dir,
+                    library_root=lib_dir,
+                    bundles_dir=bundles_dir,
+                    auto_approve=True,
+                    publish_targets=["youtube", "vimeo", "thinkific"],
+                    halted_targets=halted,
+                    upload_counts=counts,
+                    max_uploads_per_target={"vimeo": 1},
+                )
+            # YouTube paused after 1st failure; Vimeo capped at 1; Thinkific STILL got l01 Vimeo embed URL!
+            self.assertIn("youtube", halted)
+            self.assertIn("vimeo", halted)
+            self.assertEqual(yt_pub.publish_lecture.call_count, 1)
+            self.assertEqual(vimeo_pub.publish_lecture.call_count, 1)
+            self.assertEqual(counts.get("vimeo"), 1)
+            self.assertIn("https://player.vimeo.com/video/VM_l01", thinkific_embeds)
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment

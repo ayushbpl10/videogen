@@ -8,6 +8,7 @@ human reviewer sign-off, and exact blockers. Never fabricates missing MP4 render
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .manifest import CourseManifest, Lecture, LectureArtifact, load_manifest, resolve_artifact
-from .publishers import CourseRemoteRef, artifact_fingerprint, get_publisher
+from .publishers import CourseRemoteRef, PUBLISHERS, artifact_fingerprint, get_publisher
 from .publishers.udemy_bundle import UdemyBundlePublisher, export_quiz_csv
 from .qa import check_course, check_lecture
 from .render_local import missing_render_tools, render_lecture_mp4
@@ -246,6 +247,81 @@ def reject_lecture(
     return entry
 
 
+# Safe dependency order so Vimeo video IDs exist in publish_ledger.json before Thinkific embeds them.
+PUBLISH_ORDER: tuple[str, ...] = (
+    "udemy_bundle",
+    "youtube",
+    "vimeo",
+    "thinkific",
+    "teachable",
+    "gumroad",
+    "moodle",
+)
+
+
+def resolve_publish_targets(raw_targets: list[str] | None) -> list[str]:
+    """Expand 'auto' to every currently configured platform in safe dependency order."""
+    if not raw_targets:
+        return []
+    requested = [t.strip() for t in raw_targets if t.strip()]
+    if "auto" in requested:
+        discovered = [name for name in PUBLISH_ORDER if name in PUBLISHERS and get_publisher(name).configured()]
+        for name in requested:
+            if name != "auto" and name not in discovered:
+                discovered.append(name)
+        return discovered
+    # Preserve dependency order while keeping caller's explicit targets
+    ordered = [name for name in PUBLISH_ORDER if name in requested]
+    for name in requested:
+        if name not in ordered:
+            ordered.append(name)
+    return ordered
+
+
+def is_haltable_publish_error(err_text: str) -> bool:
+    """True when an API error means the portal should pause for the rest of this run."""
+    low = err_text.lower()
+    markers = (
+        "uploadlimitexceeded",
+        "quotaexceeded",
+        "ratelimit",
+        "rate limit",
+        "too many requests",
+        "http 429",
+        "httperror 429",
+        "status 429",
+        "(429)",
+        "invalid_grant",
+        "unauthorized",
+        "(401)",
+        "http 401",
+    )
+    return any(m in low for m in markers)
+
+
+def parse_upload_caps(raw: str = "") -> dict[str, int]:
+    """Load per-platform upload caps per run from CLI string ('youtube=8,vimeo=10') or env vars."""
+    caps: dict[str, int] = {}
+    yt_env = os.getenv("COURSE_YOUTUBE_DAILY_LIMIT", "").strip()
+    if yt_env.isdigit() and int(yt_env) > 0:
+        caps["youtube"] = int(yt_env)
+    default_env = os.getenv("COURSE_MAX_UPLOADS_PER_TARGET", "").strip()
+    if default_env.isdigit() and int(default_env) > 0:
+        for name in PUBLISH_ORDER:
+            if name != "udemy_bundle":
+                caps.setdefault(name, int(default_env))
+    if raw:
+        for part in raw.split(","):
+            if "=" not in part:
+                continue
+            k, v = part.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if k and v.isdigit() and int(v) > 0:
+                caps[k] = int(v)
+    return caps
+
+
 def run_course_pipeline(
     manifest_path: str | Path,
     *,
@@ -261,6 +337,9 @@ def run_course_pipeline(
     section_filter: set[str] | None = None,
     lecture_filter: str | None = None,
     require_human_signoff: bool = False,
+    halted_targets: set[str] | None = None,
+    upload_counts: dict[str, int] | None = None,
+    max_uploads_per_target: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """Run the full automated lifecycle for one course and persist exact status per lecture."""
     course = load_manifest(manifest_path)
@@ -269,6 +348,7 @@ def run_course_pipeline(
     store = WorkflowStore.load(course_lib / "workflow_state.json", course_id=course.id)
     ledger = PublishLedger.load(course_lib / "publish_ledger.json")
     course_qa = check_course(course)
+    resolved_targets = resolve_publish_targets(publish_targets)
 
     missing_render_tools = _tools_available_for_render()
     udemy_pub = UdemyBundlePublisher(bundle_root=bundles_dir)
@@ -277,7 +357,9 @@ def run_course_pipeline(
 
     index_sections: list[tuple[int, str, list[dict[str, object]]]] = []
     counts: dict[str, int] = {}
-    halted_targets: set[str] = set()
+    halted = halted_targets if halted_targets is not None else set()
+    uploaded = upload_counts if upload_counts is not None else {}
+    caps = max_uploads_per_target if max_uploads_per_target is not None else {}
 
     for sec in course.sections:
         if section_filter and sec.id not in section_filter:
@@ -395,12 +477,18 @@ def run_course_pipeline(
 
             # Publish to requested live API targets if configured & MP4 ready & REALLY voiced & gate passed!
             published_platforms = dict(prev.get("published_platforms") or {})
-            if publish_targets and video_mp4.is_file() and has_real_audio and review_gate_ok and status in ("approved", "bundle_ready", "published"):
-                for target in publish_targets:
+            if resolved_targets and video_mp4.is_file() and has_real_audio and review_gate_ok and status in ("approved", "bundle_ready", "published"):
+                for target in resolved_targets:
                     if target == "udemy_bundle":
                         continue
-                    if target in halted_targets:
-                        blockers.append(f"{target}: daily upload limit reached for this run")
+                    if target in halted:
+                        blockers.append(f"{target}: paused for rest of this run (limit/auth)")
+                        continue
+                    cap = caps.get(target, 0)
+                    if cap > 0 and uploaded.get(target, 0) >= cap:
+                        halted.add(target)
+                        blockers.append(f"{target}: reached per-run upload cap ({cap})")
+                        print(f"[{course.id}] PAUSED {target}: reached per-run upload cap ({cap})", flush=True)
                         continue
                     pub = get_publisher(target)
                     if not dry_run and not pub.configured():
@@ -418,25 +506,31 @@ def run_course_pipeline(
                         if not force and not dry_run and not ledger.needs_upload(lec.id, target, fp):
                             published_platforms[target] = "published"
                             continue
-                        pres = pub.publish_lecture(course, art, remote, dry_run=dry_run)
+                        embed_url = ""
+                        if target == "thinkific":
+                            vimeo_entry = ledger.get_lecture_entry(lec.id, "vimeo") or {}
+                            if vimeo_entry.get("remote_id"):
+                                embed_url = f"https://player.vimeo.com/video/{vimeo_entry['remote_id']}"
+                        pres = pub.publish_lecture(course, art, remote, dry_run=dry_run, embed_url=embed_url)
                         if pres.status == "published" and not dry_run:
                             ledger.record_lecture(lec.id, target, fp, "published", pres.remote_id, pres.remote_url)
                             ledger.save()
                             published_platforms[target] = "published"
+                            uploaded[target] = uploaded.get(target, 0) + 1
                             status = "published"
                             print(f"[{lec.id}] PUBLISHED {target} -> {pres.remote_url or pres.remote_id}", flush=True)
                     except Exception as exc:
                         err_text = str(exc)
                         blockers.append(f"{target}: {err_text}")
                         print(f"[{lec.id}] FAILED {target}: {err_text}", flush=True)
-                        if target == "youtube" and ("uploadLimitExceeded" in err_text or "quotaExceeded" in err_text):
-                            halted_targets.add(target)
-                            print(f"[{course.id}] PAUSED {target} uploads for rest of this run (daily limit hit); rendering continues!", flush=True)
+                        if is_haltable_publish_error(err_text):
+                            halted.add(target)
+                            print(f"[{course.id}] PAUSED {target} uploads for rest of this run (limit/auth hit); other portals continue!", flush=True)
                         if not dry_run:
                             ledger.record_lecture(lec.id, target, artifact_fingerprint(art), "failed", error=err_text)
                             ledger.save()
-            elif publish_targets:
-                for target in publish_targets:
+            elif resolved_targets:
+                for target in resolved_targets:
                     if target == "udemy_bundle":
                         continue
                     pub = get_publisher(target)

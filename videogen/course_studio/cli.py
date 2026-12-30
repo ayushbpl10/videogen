@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,14 @@ from .review_gate import ReviewGateStore, SIGN_OFF_CHECKS, run_course_review_gat
 from .state import PublishLedger
 from .storyboard import load_storyboard
 from .tts import synthesize_lecture_audio
-from .workflow import WorkflowStore, approve_lecture, reject_lecture, run_course_pipeline
+from .workflow import (
+    WorkflowStore,
+    approve_lecture,
+    parse_upload_caps,
+    reject_lecture,
+    resolve_publish_targets,
+    run_course_pipeline,
+)
 
 
 def _default_library_dir(course_id: str) -> Path:
@@ -214,7 +222,16 @@ def _cmd_automate(a: argparse.Namespace) -> None:
     if not manifests:
         raise RuntimeError("No course manifests found to automate")
     section_filter = {s.strip() for s in a.section.split(",") if s.strip()} if a.section else None
-    publish_targets = [t.strip() for t in a.publish.split(",") if t.strip()] if a.publish else None
+    raw_targets = [t.strip() for t in a.publish.split(",") if t.strip()] if a.publish else None
+    publish_targets = resolve_publish_targets(raw_targets) if raw_targets else None
+    if publish_targets:
+        print(f"AUTO PUBLISH TARGETS: {', '.join(publish_targets)}", flush=True)
+    require_human = bool(a.require_human_signoff) or os.getenv("COURSE_REQUIRE_HUMAN_SIGNOFF", "").strip().lower() in ("1", "true", "yes")
+    upload_caps = parse_upload_caps(a.max_uploads or "")
+    if upload_caps:
+        print(f"UPLOAD CAPS PER RUN: {json.dumps(upload_caps)}", flush=True)
+    halted_targets: set[str] = set()
+    upload_counts: dict[str, int] = {}
 
     for mf in manifests:
         summary = run_course_pipeline(
@@ -230,11 +247,18 @@ def _cmd_automate(a: argparse.Namespace) -> None:
             force=a.force,
             section_filter=section_filter,
             lecture_filter=a.lecture,
-            require_human_signoff=a.require_human_signoff,
+            require_human_signoff=require_human,
+            halted_targets=halted_targets,
+            upload_counts=upload_counts,
+            max_uploads_per_target=upload_caps,
         )
         print(f"AUTOMATE {summary['course_id']}: qa={'OK' if summary['course_qa_ok'] else 'WARN'} counts={json.dumps(summary['counts'])}")
         print(f"  review_report:  {summary['review_report']}")
         print(f"  workflow_state: {summary['workflow_state']}")
+    if upload_counts:
+        print(f"TOTAL UPLOADED THIS RUN: {json.dumps(upload_counts)}", flush=True)
+    if halted_targets:
+        print(f"PAUSED TARGETS (will retry next run): {', '.join(sorted(halted_targets))}", flush=True)
 
     html_path, json_path, snap = write_dashboard(
         manifests_dir=Path(a.manifests_dir),
@@ -522,7 +546,8 @@ def register_subparser(subparsers: argparse._SubParsersAction) -> None:
     p_auto.add_argument("--tts-provider", choices=["estimate", "edge_tts", "gemini_tts", "elevenlabs"], default="estimate")
     p_auto.add_argument("--render", action="store_true", help="execute render.sh when rsvg-convert + ffmpeg are available")
     p_auto.add_argument("--auto-approve", action="store_true", help="auto-approve lectures passing all automated QA checks")
-    p_auto.add_argument("--publish", help="comma list of publishing targets")
+    p_auto.add_argument("--publish", help="comma list of publishing targets, or 'auto' to publish to all configured platforms")
+    p_auto.add_argument("--max-uploads", help="optional per-platform upload caps per run, e.g. youtube=8,vimeo=10")
     p_auto.add_argument("--dry-run", action="store_true")
     p_auto.add_argument("--force", action="store_true")
     p_auto.add_argument("--require-human-signoff", action="store_true", help="block live uploads until all 4 human review gate checks are signed off")

@@ -13,7 +13,7 @@ param(
   [string]$DailyTime = "09:00",
   [int]$DashboardPort = 8090,
   [ValidateSet("estimate", "edge_tts", "gemini_tts", "elevenlabs")][string]$TtsProvider = "edge_tts",
-  [string]$Publish = "udemy_bundle,youtube",
+  [string]$Publish = "auto",
   [string]$ExpectedChannel = "",
   [switch]$RunNow
 )

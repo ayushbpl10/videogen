@@ -785,8 +785,9 @@ function renderConfigGuide() {{
         ${{cmdBox(`${{baseEnv}} platforms`)}}
         <p>Re-run deep Audio / Video / Education Review Gate across all 76 videos:</p>
         ${{cmdBox(`${{baseEnv}} review run --all-courses --manifests-dir C:\\\\videogen\\\\app\\\\config\\\\courses --courses-dir C:\\\\videogen\\\\app\\\\courses --library-dir C:\\\\videogen\\\\data\\\\courses --bundles-dir C:\\\\videogen\\\\data\\\\bundles`)}}
-        <p>Add newly configured platforms to the daily 09:00 scheduled publisher:</p>
-        ${{cmdBox(`powershell -ExecutionPolicy Bypass -File C:\\\\videogen-src\\\\repo\\\\deploy\\\\windows\\\\install-course-scheduler.ps1 -Publish "udemy_bundle,youtube,teachable,gumroad"`)}}
+        <p>The daily 09:00 publisher uses <code>-Publish auto</code> — any platform whose keys you add to <code>C:\\\\videogen\\\\.env</code> is automatically discovered and uploaded in safe order (<code>vimeo</code> before <code>thinkific</code>), pausing only a rate-limited portal while continuing the others.</p>
+        <p>Optional env tuning in <code>C:\\\\videogen\\\\.env</code>: <code>COURSE_YOUTUBE_DAILY_LIMIT=8</code> · <code>COURSE_MAX_UPLOADS_PER_TARGET=20</code> · <code>COURSE_REQUIRE_HUMAN_SIGNOFF=true</code></p>
+        ${{cmdBox(`powershell -ExecutionPolicy Bypass -File C:\\\\videogen-src\\\\repo\\\\deploy\\\\windows\\\\install-course-scheduler.ps1 -Publish auto`)}}
       `,
     }},
   ];
