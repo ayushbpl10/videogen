@@ -562,6 +562,116 @@ class TestCourseStudio(unittest.TestCase):
             self.assertEqual(res.remote_id, "VID_OK")
             self.assertEqual(res.remote_url, "https://youtu.be/VID_OK")
 
+    def test_portal_progress_store_derive_and_dashboard_api(self) -> None:
+        import threading
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        from videogen.course_studio.dashboard import serve_dashboard
+        from videogen.course_studio.portals import PortalProgressStore, derive_portal_row
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            manifests_dir = t / "manifests"
+            courses_dir = t / "courses"
+            lib_dir = t / "lib"
+            bundles_dir = t / "bundles"
+            manifests_dir.mkdir()
+            (courses_dir / "mini" / "l01").mkdir(parents=True)
+            (manifests_dir / "mini.yaml").write_text(
+                "course:\n  id: mini\n  title: Mini\nsections:\n  - id: s0\n    title: Intro\n    lectures:\n      - id: l01\n        slug: one\n        title: One\n",
+                encoding="utf-8",
+            )
+            (courses_dir / "mini" / "l01" / "storyboard.json").write_text(
+                json.dumps({"lecture_id": "l01", "title": "One", "scenes": [{"id": "s1", "kind": "title_hook", "title": "Hi", "narration": "Test narration line for portal tracker."}]}),
+                encoding="utf-8",
+            )
+
+            store = PortalProgressStore.load(lib_dir / "portal_progress.json")
+            with self.assertRaises(ValueError):
+                store.update("mini", "udemy_bundle", live_url="javascript:alert(1)")
+            with self.assertRaises(ValueError):
+                store.update("mini", "udemy_bundle", status="bogus_status")
+
+            yt_row = derive_portal_row(
+                course_id="mini",
+                portal_info={"name": "youtube", "tier": "api_full", "configured": "yes"},
+                total_lectures=10,
+                mp4_count=10,
+                published_count=0,
+                failed_count=1,
+                last_error="uploadLimitExceeded",
+                last_ledger_at="2026-12-30T03:00:00+00:00",
+                remote_url="https://www.youtube.com/playlist?list=PL1",
+                manual_entry={},
+            )
+            self.assertEqual(yt_row["status"], "blocked")
+            self.assertIn("09:00", yt_row["next_action"])
+
+            udemy_row = derive_portal_row(
+                course_id="mini",
+                portal_info={"name": "udemy_bundle", "tier": "bulk_bundle", "configured": "yes"},
+                total_lectures=10,
+                mp4_count=10,
+                published_count=10,
+                failed_count=0,
+                last_error="",
+                last_ledger_at="",
+                remote_url="data/bundles/mini/udemy",
+                manual_entry={},
+            )
+            self.assertEqual(udemy_row["status"], "ready_to_upload")
+
+            srv = serve_dashboard(
+                host="127.0.0.1",
+                port=0,
+                manifests_dir=manifests_dir,
+                courses_dir=courses_dir,
+                library_root=lib_dir,
+                bundles_dir=bundles_dir,
+            )
+            port = srv.server_address[1]
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                req = Request(
+                    f"http://127.0.0.1:{port}/api/portal-progress",
+                    data=json.dumps({
+                        "course_id": "mini",
+                        "portal": "udemy_bundle",
+                        "status": "submitted_for_review",
+                        "live_url": "https://www.udemy.com/course/mini-java/",
+                        "notes": "Uploaded all lectures",
+                        "checklist": {"course_shell_created": True, "videos_uploaded": True},
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    saved = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(saved["ok"])
+
+                with urlopen(f"http://127.0.0.1:{port}/api/portals", timeout=5) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    row = next(r for r in data["courses"][0]["portals"] if r["portal"] == "udemy_bundle")
+                    self.assertEqual(row["status"], "submitted_for_review")
+                    self.assertEqual(row["live_url"], "https://www.udemy.com/course/mini-java/")
+                    self.assertTrue(row["checklist"]["videos_uploaded"])
+
+                bad_req = Request(
+                    f"http://127.0.0.1:{port}/api/portal-progress",
+                    data=json.dumps({"course_id": "mini", "portal": "nonexistent"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(bad_req, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment

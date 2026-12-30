@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 from .coderunner import run_java_file
-from .dashboard import serve_dashboard, write_dashboard
+from .dashboard import collect_status, serve_dashboard, write_dashboard
 from .manifest import load_manifest, resolve_artifact
+from .portals import PORTAL_STATUSES, PortalProgressStore
 from .pronunciation import normalize_for_tts
 from .publishers import CourseRemoteRef, artifact_fingerprint, get_publisher, list_publishers
 from .qa import check_course, check_lecture
@@ -324,6 +325,45 @@ def _cmd_run_java(a: argparse.Namespace) -> None:
     sys.exit(res.returncode)
 
 
+def _cmd_portal(a: argparse.Namespace) -> None:
+    library_root = Path(a.library_dir)
+    if a.portal_cmd == "list":
+        snap = collect_status(
+            manifests_dir=Path(a.manifests_dir),
+            courses_dir=Path(a.courses_dir),
+            library_root=library_root,
+            bundles_dir=Path(a.bundles_dir),
+        )
+        print(f"{'COURSE':<22} {'PORTAL':<14} {'STATUS':<22} {'UPLOADS':<9} {'CHECKS':<7} {'NEXT ACTION'}")
+        for c in snap["courses"]:
+            for r in c.get("portals", []):
+                print(
+                    f"{c['id']:<22} {r['portal']:<14} {r['status']:<22} "
+                    f"{r['published_count']}/{r['total_lectures']:<7} "
+                    f"{r['checklist_done']}/{r['checklist_total']:<5} {r['next_action']}"
+                )
+        return
+    store = PortalProgressStore.load(library_root / "portal_progress.json")
+    checks = [x.strip() for x in a.check.split(",") if x.strip()] if a.check else None
+    unchecks = [x.strip() for x in a.uncheck.split(",") if x.strip()] if a.uncheck else None
+    updated = store.update(
+        a.course,
+        a.portal,
+        status=a.status,
+        live_url=a.url,
+        notes=a.note,
+        check=checks,
+        uncheck=unchecks,
+    )
+    print(f"UPDATED {a.course} / {a.portal} -> {json.dumps(updated)}")
+    write_dashboard(
+        manifests_dir=Path(a.manifests_dir),
+        courses_dir=Path(a.courses_dir),
+        library_root=library_root,
+        bundles_dir=Path(a.bundles_dir),
+    )
+
+
 def _cmd_publish(a: argparse.Namespace) -> None:
     course = load_manifest(a.manifest)
     lib_dir = Path(a.library_dir) if a.library_dir else _default_library_dir(course.id)
@@ -490,3 +530,25 @@ def register_subparser(subparsers: argparse._SubParsersAction) -> None:
     p_pub.add_argument("--force", action="store_true", help="re-upload even if SHA-256 fingerprint matches")
     p_pub.add_argument("--sync-structure", action="store_true", help="re-sync remote course/sections/playlists")
     p_pub.set_defaults(fn=_cmd_publish)
+
+    p_por = csub.add_parser("portal", help="track manual & automated publishing progress per portal")
+    psub = p_por.add_subparsers(dest="portal_cmd", required=True)
+    p_pl = psub.add_parser("list", help="show Course x Portal progress matrix")
+    p_pl.add_argument("--manifests-dir", default="config/courses")
+    p_pl.add_argument("--courses-dir", default="courses")
+    p_pl.add_argument("--library-dir", default="data/courses")
+    p_pl.add_argument("--bundles-dir", default="data/bundles")
+    p_pl.set_defaults(fn=_cmd_portal)
+    p_ps = psub.add_parser("set", help="update status, checklist, live URL, or notes for a course portal")
+    p_ps.add_argument("--course", required=True)
+    p_ps.add_argument("--portal", required=True)
+    p_ps.add_argument("--status", choices=list(PORTAL_STATUSES))
+    p_ps.add_argument("--url", help="live http(s) URL on that portal")
+    p_ps.add_argument("--check", help="comma-separated checklist keys to mark done")
+    p_ps.add_argument("--uncheck", help="comma-separated checklist keys to mark undone")
+    p_ps.add_argument("--note", help="notes text")
+    p_ps.add_argument("--manifests-dir", default="config/courses")
+    p_ps.add_argument("--courses-dir", default="courses")
+    p_ps.add_argument("--library-dir", default="data/courses")
+    p_ps.add_argument("--bundles-dir", default="data/bundles")
+    p_ps.set_defaults(fn=_cmd_portal)

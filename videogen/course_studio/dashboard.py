@@ -19,7 +19,8 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 from .manifest import load_manifest, resolve_artifact
-from .publishers import list_publishers
+from .portals import PORTAL_STATUSES, PortalProgressStore, derive_portal_row
+from .publishers import PUBLISHERS, list_publishers
 from .state import PublishLedger
 from .storyboard import load_storyboard
 from .workflow import WorkflowStore
@@ -43,6 +44,7 @@ def collect_status(
     """Collect a JSON-serializable status snapshot across all courses and publishing platforms."""
     base = link_base or library_root
     platforms = list_publishers()
+    portal_store = PortalProgressStore.load(library_root / "portal_progress.json")
     courses_out: list[dict[str, Any]] = []
 
     totals = {
@@ -62,6 +64,9 @@ def collect_status(
         "planned_duration_sec": 0,
         "shared_lectures": 0,
         "human_audio": 0,
+        "portal_live": 0,
+        "portal_ready": 0,
+        "portal_blocked": 0,
     }
 
     manifest_files = sorted(manifests_dir.glob("*.yaml")) if manifests_dir.is_dir() else []
@@ -94,6 +99,9 @@ def collect_status(
             "human_audio": 0,
         }
         platform_counts: dict[str, int] = {p["name"]: 0 for p in platforms}
+        platform_failed: dict[str, int] = {p["name"]: 0 for p in platforms}
+        platform_last_error: dict[str, str] = {p["name"]: "" for p in platforms}
+        platform_last_at: dict[str, str] = {p["name"]: "" for p in platforms}
         platform_urls: dict[str, str] = {}
         for p in platforms:
             cref = ledger.get_course_ref(course.id, p["name"])
@@ -148,6 +156,14 @@ def collect_status(
                                 platform_counts[pname] = platform_counts.get(pname, 0) + 1
                             if has_video and pname != "udemy_bundle":
                                 any_published = True
+                        elif st == "failed":
+                            platform_failed[pname] = platform_failed.get(pname, 0) + 1
+                            err_s = str(entry.get("error", ""))
+                            if err_s:
+                                platform_last_error[pname] = err_s
+                        ts_s = str(entry.get("updated_at", ""))
+                        if ts_s and ts_s > platform_last_at.get(pname, ""):
+                            platform_last_at[pname] = ts_s
 
                 wf_entry = wf_store.get(lec.id)
                 wf_status = str(wf_entry.get("status") or "")
@@ -233,6 +249,29 @@ def collect_status(
             totals[k] += int(c_stats[k])
         totals["duration_sec"] = round(totals["duration_sec"] + c_stats["duration_sec"], 1)
 
+        portal_rows = [
+            derive_portal_row(
+                course_id=course.id,
+                portal_info=p,
+                total_lectures=c_stats["lectures"],
+                mp4_count=c_stats["videos"],
+                published_count=platform_counts.get(p["name"], 0),
+                failed_count=platform_failed.get(p["name"], 0),
+                last_error=platform_last_error.get(p["name"], ""),
+                last_ledger_at=platform_last_at.get(p["name"], ""),
+                remote_url=platform_urls.get(p["name"], ""),
+                manual_entry=portal_store.get(course.id, p["name"]),
+            )
+            for p in platforms
+        ]
+        for pr in portal_rows:
+            if pr["status"] == "live":
+                totals["portal_live"] += 1
+            elif pr["status"] == "ready_to_upload":
+                totals["portal_ready"] += 1
+            elif pr["status"] == "blocked":
+                totals["portal_blocked"] += 1
+
         courses_out.append({
             "id": course.id,
             "title": course.title,
@@ -249,6 +288,7 @@ def collect_status(
             "stats": c_stats,
             "platform_counts": platform_counts,
             "platform_urls": platform_urls,
+            "portals": portal_rows,
             "sections": sections_out,
         })
 
@@ -256,6 +296,7 @@ def collect_status(
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "totals": totals,
         "platforms": platforms,
+        "portal_statuses": list(PORTAL_STATUSES),
         "courses": courses_out,
     }
 
@@ -280,7 +321,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
         _card("Quizzes & CSVs", str(totals["quizzes"]), f"{totals['udemy_csvs']} Udemy CSVs"),
         _card("Code ZIPs", str(totals["code_zips"]), f"{totals['notes']} notes · {totals['srts']} SRTs"),
         _card("Draft Duration", f"{totals['duration_sec'] / 60:.1f}m", f"Target {totals['planned_duration_sec'] // 60}m"),
-        _card("Platforms Ready", f"{configured_count}/{total_platforms}", f"{totals['published']} published lectures"),
+        _card("Portals Ready", f"{configured_count}/{total_platforms}", f"{totals.get('portal_live', 0)} live · {totals.get('portal_ready', 0)} ready · {totals.get('portal_blocked', 0)} blocked"),
     ])
 
     plat_rows = "".join(
@@ -344,13 +385,30 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
   .sec-row td {{ background:#111a2c; color:var(--cyan); font-weight:700; font-size:13px; }}
   .assets a {{ margin-right:8px; font-size:12px; }}
   .muted {{ color:var(--muted); font-size:12px; }}
+  .btn {{ background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }}
+  .btn:hover {{ border-color:var(--accent); color:var(--accent); }}
+  .btn.primary {{ background:var(--accent); color:#0c111b; border-color:var(--accent); }}
+  .btn.primary:hover {{ opacity:.9; color:#0c111b; }}
+  .portal-bar {{ height:6px; width:100%; min-width:80px; background:#0d131f; border-radius:4px; overflow:hidden; margin-top:4px; }}
+  .portal-bar > div {{ height:100%; background:var(--green); }}
+  .modal-backdrop {{ position:fixed; inset:0; background:rgba(6,10,18,.78); display:none; align-items:center; justify-content:center; z-index:100; padding:16px; }}
+  .modal-backdrop.open {{ display:flex; }}
+  .modal {{ background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:20px 22px; width:100%; max-width:520px; max-height:90vh; overflow-y:auto; }}
+  .modal h3 {{ margin:0 0 12px; color:var(--accent); font-size:17px; }}
+  .field {{ margin-bottom:12px; }}
+  .field label {{ display:block; font-size:11px; color:var(--cyan); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; }}
+  .field input, .field select, .field textarea {{ width:100%; min-width:0; background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:13px; }}
+  .chk-list {{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }}
+  .chk-item {{ display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text); background:var(--panel-2); border:1px solid var(--border); border-radius:8px; padding:6px 8px; cursor:pointer; }}
+  .chk-item input {{ width:auto; min-width:0; margin:0; }}
+  .modal-actions {{ display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }}
 </style>
 </head>
 <body>
 <header>
   <div>
     <h1>Course Studio Dashboard</h1>
-    <div class="sub">Generated: {esc(snapshot["generated_at"])} · Read-only local status view (no secrets exposed)</div>
+    <div class="sub">Generated: {esc(snapshot["generated_at"])} · Local status &amp; portal progress tracker (no secrets exposed)</div>
   </div>
   <div class="sub">Courses: {totals["courses"]} · Lectures: {totals["lectures"]} · Slides: {totals["slides"]}</div>
 </header>
@@ -370,6 +428,49 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       <p class="muted" style="margin-top:10px;">Set platform tokens in <code>.env</code> to enable automated API publishing. Udemy uses the ToS-compliant <code>udemy_bundle</code> exporter.</p>
     </div>
   </section>
+  <section class="panel" style="margin-bottom:22px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <h2 id="portal-title" style="margin:0;">Portal Progress Tracker</h2>
+      <span id="portal-mode" class="muted"></span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Portal</th><th>Tier</th><th>Status</th><th>Uploads</th>
+            <th>Checklist</th><th>Next Action</th><th>Link</th><th>Update</th>
+          </tr>
+        </thead>
+        <tbody id="portal-rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <div id="portal-modal" class="modal-backdrop" onclick="if(event.target===this) closePortalModal()">
+    <div class="modal">
+      <h3 id="pm-title">Update Portal Progress</h3>
+      <div class="field">
+        <label for="pm-status">Status</label>
+        <select id="pm-status"></select>
+      </div>
+      <div class="field">
+        <label for="pm-url">Live Course / Playlist URL (http/https)</label>
+        <input id="pm-url" type="url" placeholder="https://www.udemy.com/course/..."/>
+      </div>
+      <div class="field">
+        <label>Milestones</label>
+        <div id="pm-checks" class="chk-list"></div>
+      </div>
+      <div class="field">
+        <label for="pm-notes">Notes</label>
+        <textarea id="pm-notes" rows="3" placeholder="Optional notes, reviewer feedback, upload dates..."></textarea>
+      </div>
+      <div id="pm-error" class="muted" style="color:var(--red);"></div>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="closePortalModal()">Cancel</button>
+        <button id="pm-save" class="btn primary" type="button" onclick="savePortalModal()">Save</button>
+      </div>
+    </div>
+  </div>
   <section class="panel">
     <h2 id="table-title">Lecture Status</h2>
     <div class="controls">
@@ -459,7 +560,118 @@ function renderCourses() {{
 function selectCourse(id) {{
   activeCourseId = id;
   renderCourses();
+  renderPortals();
   renderLectures();
+}}
+
+const IS_LIVE_SERVER = window.location.protocol === "http:" || window.location.protocol === "https:";
+let editingPortal = null;
+
+function portalStatusClass(st) {{
+  if (st === "live") return "ok";
+  if (st === "blocked") return "preview";
+  if (st === "in_progress" || st === "submitted_for_review") return "built";
+  if (st === "ready_to_upload") return "tier";
+  return "off";
+}}
+
+function renderPortals() {{
+  const c = DATA.courses.find(x => x.id === activeCourseId);
+  const body = document.getElementById("portal-rows");
+  const modeEl = document.getElementById("portal-mode");
+  if (!c || !body) return;
+  document.getElementById("portal-title").textContent = `Portal Progress Tracker — ${{c.title}}`;
+  if (modeEl) modeEl.textContent = IS_LIVE_SERVER ? "Live edits saved to portal_progress.json" : "Static view (open via http://127.0.0.1:8090/ to edit)";
+  const rows = c.portals || [];
+  body.innerHTML = rows.map(r => {{
+    const pct = r.total_lectures ? Math.round(100 * r.published_count / r.total_lectures) : 0;
+    const chkPct = r.checklist_total ? Math.round(100 * r.checklist_done / r.checklist_total) : 0;
+    const errTip = r.last_error ? ` title="${{esc(r.last_error)}}"` : "";
+    const noteLine = r.notes ? `<div class="muted">${{esc(r.notes)}}</div>` : "";
+    const linkHtml = r.display_url
+      ? `<a href="${{esc(r.display_url)}}" target="_blank" rel="noopener noreferrer" style="color:#8fbc6a;font-weight:700;">Open ↗</a>`
+      : (r.bundle_path ? `<span class="muted" title="${{esc(r.bundle_path)}}">local bundle</span>` : `<span class="muted">—</span>`);
+    const btnHtml = IS_LIVE_SERVER
+      ? `<button class="btn" type="button" onclick="openPortalModal('${{esc(c.id)}}','${{esc(r.portal)}}')">Update</button>`
+      : `<span class="muted">—</span>`;
+    return `<tr>
+      <td><strong>${{esc(r.portal)}}</strong></td>
+      <td>${{pill(r.tier, "tier")}}</td>
+      <td${{errTip}}>${{pill(r.status.replace(/_/g, " "), portalStatusClass(r.status))}}</td>
+      <td>${{r.published_count}}/${{r.total_lectures}}${{r.failed_count ? ` <span style="color:var(--red);font-size:11px;">(${{r.failed_count}} fail)</span>` : ""}}<div class="portal-bar"><div style="width:${{pct}}%"></div></div></td>
+      <td>${{r.checklist_done}}/${{r.checklist_total}}<div class="portal-bar"><div style="width:${{chkPct}}%;background:var(--cyan);"></div></div></td>
+      <td><div${{errTip}}>${{esc(r.next_action)}}</div>${{noteLine}}</td>
+      <td>${{linkHtml}}</td>
+      <td>${{btnHtml}}</td>
+    </tr>`;
+  }}).join("") || `<tr><td colspan="8" class="muted">No portals available.</td></tr>`;
+}}
+
+function openPortalModal(courseId, portal) {{
+  const c = DATA.courses.find(x => x.id === courseId);
+  if (!c) return;
+  const row = (c.portals || []).find(r => r.portal === portal);
+  if (!row) return;
+  editingPortal = {{ courseId, portal }};
+  document.getElementById("pm-title").textContent = `Update ${{portal}} — ${{courseId}}`;
+  const sel = document.getElementById("pm-status");
+  const statuses = DATA.portal_statuses || ["not_started","ready_to_upload","in_progress","submitted_for_review","live","blocked","skipped"];
+  sel.innerHTML = statuses.map(s => `<option value="${{esc(s)}}">${{esc(s.replace(/_/g, " "))}}</option>`).join("");
+  sel.value = row.manual_status || row.status || "not_started";
+  document.getElementById("pm-url").value = row.live_url || row.remote_url || "";
+  document.getElementById("pm-notes").value = row.notes || "";
+  document.getElementById("pm-error").textContent = "";
+  const chkWrap = document.getElementById("pm-checks");
+  chkWrap.innerHTML = (row.checklist_labels || []).map(item =>
+    `<label class="chk-item"><input type="checkbox" data-key="${{esc(item.key)}}" ${{item.done ? "checked" : ""}}/><span>${{esc(item.label)}}</span></label>`
+  ).join("");
+  document.getElementById("portal-modal").classList.add("open");
+}}
+
+function closePortalModal() {{
+  document.getElementById("portal-modal").classList.remove("open");
+  editingPortal = null;
+}}
+
+async function savePortalModal() {{
+  if (!editingPortal) return;
+  const errEl = document.getElementById("pm-error");
+  const saveBtn = document.getElementById("pm-save");
+  const checklist = {{}};
+  document.querySelectorAll("#pm-checks input[type=checkbox]").forEach(el => {{
+    checklist[el.dataset.key] = !!el.checked;
+  }});
+  const payload = {{
+    course_id: editingPortal.courseId,
+    portal: editingPortal.portal,
+    status: document.getElementById("pm-status").value,
+    live_url: document.getElementById("pm-url").value.trim(),
+    notes: document.getElementById("pm-notes").value.trim(),
+    checklist,
+  }};
+  saveBtn.disabled = true;
+  errEl.textContent = "";
+  try {{
+    const resp = await fetch("/api/portal-progress", {{
+      method: "POST",
+      headers: {{ "Content-Type": "application/json" }},
+      body: JSON.stringify(payload),
+    }});
+    const out = await resp.json();
+    if (!resp.ok) throw new Error(out.error || `HTTP ${{resp.status}}`);
+    const snapResp = await fetch("/api/status");
+    const fresh = await snapResp.json();
+    DATA.courses = fresh.courses;
+    DATA.totals = fresh.totals;
+    renderCourses();
+    renderPortals();
+    renderLectures();
+    closePortalModal();
+  }} catch (e) {{
+    errEl.textContent = String(e.message || e);
+  }} finally {{
+    saveBtn.disabled = false;
+  }}
 }}
 
 function renderLectures() {{
@@ -541,6 +753,7 @@ document.getElementById("search").addEventListener("input", renderLectures);
 document.getElementById("status-filter").addEventListener("change", renderLectures);
 document.getElementById("stage-filter").addEventListener("change", renderLectures);
 renderCourses();
+renderPortals();
 renderLectures();
 </script>
 </body>
@@ -631,6 +844,23 @@ def serve_dashboard(
                     link_base=library_root,
                 )
                 return self._send(200, json.dumps(snap, indent=2).encode("utf-8"), "application/json; charset=utf-8")
+            if path == "/api/portals":
+                snap = collect_status(
+                    manifests_dir=manifests_dir,
+                    courses_dir=courses_dir,
+                    library_root=library_root,
+                    bundles_dir=bundles_dir,
+                    link_base=library_root,
+                )
+                out = {
+                    "generated_at": snap["generated_at"],
+                    "portal_statuses": snap["portal_statuses"],
+                    "courses": [
+                        {"id": c["id"], "title": c["title"], "portals": c.get("portals", [])}
+                        for c in snap["courses"]
+                    ],
+                }
+                return self._send(200, json.dumps(out, indent=2).encode("utf-8"), "application/json; charset=utf-8")
             if path.startswith("/bundles/"):
                 target = _safe_resolve(path[len("/bundles/"):], (bundles_dir.resolve(),))
             else:
@@ -639,6 +869,51 @@ def serve_dashboard(
                 return self._send(404, b"Not found", "text/plain; charset=utf-8")
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             return self._send(200, target.read_bytes(), ctype)
+
+        def do_POST(self) -> None:  # noqa: N802
+            path = urlparse(self.path).path
+            if path != "/api/portal-progress":
+                return self._send(404, json.dumps({"error": "Not found"}).encode("utf-8"), "application/json; charset=utf-8")
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._send(400, json.dumps({"error": "Invalid Content-Length"}).encode("utf-8"), "application/json; charset=utf-8")
+            if length <= 0 or length > 16384:
+                return self._send(400, json.dumps({"error": "Body size out of range"}).encode("utf-8"), "application/json; charset=utf-8")
+            try:
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("JSON object required")
+                course_id = str(body.get("course_id", "")).strip()
+                portal = str(body.get("portal", "")).strip()
+                valid_courses = {load_manifest(mf).id for mf in manifests_dir.glob("*.yaml")} if manifests_dir.is_dir() else set()
+                if course_id not in valid_courses:
+                    raise ValueError(f"Unknown course_id: {course_id}")
+                if portal not in PUBLISHERS:
+                    raise ValueError(f"Unknown portal: {portal}")
+                store = PortalProgressStore.load(library_root / "portal_progress.json")
+                checklist = body.get("checklist")
+                if checklist is not None and not isinstance(checklist, dict):
+                    raise ValueError("checklist must be an object")
+                updated = store.update(
+                    course_id,
+                    portal,
+                    status=body.get("status"),
+                    live_url=body.get("live_url"),
+                    notes=body.get("notes"),
+                    checklist=checklist,
+                )
+                write_dashboard(
+                    manifests_dir=manifests_dir,
+                    courses_dir=courses_dir,
+                    library_root=library_root,
+                    bundles_dir=bundles_dir,
+                )
+                return self._send(200, json.dumps({"ok": True, "entry": updated}).encode("utf-8"), "application/json; charset=utf-8")
+            except ValueError as exc:
+                return self._send(400, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json; charset=utf-8")
+            except Exception as exc:
+                return self._send(500, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json; charset=utf-8")
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
