@@ -462,7 +462,7 @@ def _cmd_portal(a: argparse.Namespace) -> None:
 def _cmd_publish(a: argparse.Namespace) -> None:
     course = load_manifest(a.manifest)
     lib_dir = Path(a.library_dir) if a.library_dir else _default_library_dir(course.id)
-    ledger = PublishLedger.load(Path(a.ledger) if a.ledger else _default_ledger_path(course.id))
+    ledger = PublishLedger.load(Path(a.ledger) if a.ledger else (lib_dir / "publish_ledger.json"))
     targets = [t.strip() for t in a.target.split(",") if t.strip()] if a.target else list(course.targets)
     lectures = [course.get_lecture(a.lecture)] if a.lecture else course.all_lectures()
 

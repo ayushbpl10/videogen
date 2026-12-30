@@ -1147,6 +1147,55 @@ class TestCourseStudio(unittest.TestCase):
             self.assertEqual(fake_pub.publish_lecture.call_count, 1)
             self.assertEqual(res["counts"].get("bundle_ready"), 2)
 
+    def test_cmd_publish_defaults_ledger_to_library_dir(self) -> None:
+        import argparse
+        from videogen.course_studio.cli import _cmd_publish
+        from videogen.course_studio.publishers.base import CourseRemoteRef, PublishResult
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            cwd_dir = t / "cwd"
+            cwd_dir.mkdir()
+            lib_dir = t / "custom_lib" / "mini"
+            lec_dir = lib_dir / "l01"
+            lec_dir.mkdir(parents=True)
+            (lec_dir / "video_1080p.mp4").write_bytes(b"mp4")
+            (lec_dir / "captions_en.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nHi\n", encoding="utf-8")
+            manifest = t / "mini.yaml"
+            manifest.write_text(
+                "course:\n  id: mini\n  title: Mini\nsections:\n  - id: s0\n    title: Intro\n    lectures:\n"
+                "      - id: l01\n        slug: one\n        title: One\n",
+                encoding="utf-8",
+            )
+            fake_pub = mock.MagicMock()
+            fake_pub.configured.return_value = True
+            fake_pub.sync_course_structure.return_value = CourseRemoteRef(platform="gumroad", course_id="mini", remote_course_id="PID1")
+            fake_pub.publish_lecture.return_value = PublishResult(
+                platform="gumroad", lecture_id="l01", status="published", remote_id="R1", remote_url="https://example/r1"
+            )
+            args = argparse.Namespace(
+                manifest=str(manifest),
+                library_dir=str(lib_dir),
+                ledger=None,
+                target="gumroad",
+                lecture=None,
+                dry_run=False,
+                force=False,
+                sync_structure=False,
+            )
+            with mock.patch("videogen.course_studio.cli.get_publisher", return_value=fake_pub):
+                with self.assertRaises(SystemExit) as ctx:
+                    import os
+                    prev = os.getcwd()
+                    os.chdir(cwd_dir)
+                    try:
+                        _cmd_publish(args)
+                    finally:
+                        os.chdir(prev)
+            self.assertEqual(ctx.exception.code, 0)
+            self.assertTrue((lib_dir / "publish_ledger.json").is_file())
+            self.assertFalse((cwd_dir / "data" / "courses" / "mini" / "publish_ledger.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
