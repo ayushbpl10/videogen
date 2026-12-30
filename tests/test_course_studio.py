@@ -713,7 +713,7 @@ class TestCourseStudio(unittest.TestCase):
                 feature_stage="preview",
                 jeps=(),
                 repo_path="",
-                scenes=(Scene(id="s1", kind="title_hook", title="TODO fix", narration="Short narration covering Java."),),
+                scenes=(Scene(id="s1", kind="title_hook", title="TODO fix", narration="Short narration covering Java.", references=({"label": "JEP 505", "url": "https://openjdk.org/jeps/505"},)),),
             )
             art = LectureArtifact(lecture=lec, directory=t, video=mp4, captions_srt=srt)
             bad_signals = {

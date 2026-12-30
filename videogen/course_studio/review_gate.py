@@ -327,7 +327,9 @@ def review_lecture(
                 if tok in upper_blob:
                     err("accuracy", f"Scene '{sc.id}' contains placeholder text '{tok}'", 40)
             for ref in sc.references:
-                all_refs.append(ref.url)
+                url = ref.get("url", "") if isinstance(ref, dict) else getattr(ref, "url", "")
+                if url:
+                    all_refs.append(str(url))
             if len(sc.narration.split()) < 8:
                 warn("education", f"Scene '{sc.id}' narration is very brief ({len(sc.narration.split())} words)", 8)
             bullets = getattr(sc, "bullets", ()) or ()
