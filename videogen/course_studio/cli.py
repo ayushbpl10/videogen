@@ -15,6 +15,7 @@ from .pronunciation import normalize_for_tts
 from .publishers import CourseRemoteRef, artifact_fingerprint, get_publisher, list_publishers
 from .qa import check_course, check_lecture
 from .renderer import build_lecture_package, render_course_index
+from .review_gate import ReviewGateStore, SIGN_OFF_CHECKS, run_course_review_gate
 from .state import PublishLedger
 from .storyboard import load_storyboard
 from .tts import synthesize_lecture_audio
@@ -229,6 +230,7 @@ def _cmd_automate(a: argparse.Namespace) -> None:
             force=a.force,
             section_filter=section_filter,
             lecture_filter=a.lecture,
+            require_human_signoff=a.require_human_signoff,
         )
         print(f"AUTOMATE {summary['course_id']}: qa={'OK' if summary['course_qa_ok'] else 'WARN'} counts={json.dumps(summary['counts'])}")
         print(f"  review_report:  {summary['review_report']}")
@@ -323,6 +325,53 @@ def _cmd_run_java(a: argparse.Namespace) -> None:
     if res.stderr:
         print(res.stderr, end="", file=sys.stderr)
     sys.exit(res.returncode)
+
+
+def _cmd_review(a: argparse.Namespace) -> None:
+    library_root = Path(a.library_dir)
+    if a.review_cmd == "run":
+        manifests = sorted(Path(a.manifests_dir).glob("*.yaml")) if a.all_courses else [Path(a.manifest)]
+        if not manifests:
+            raise RuntimeError("No course manifests found to review")
+        total_fail = 0
+        for mf in manifests:
+            res = run_course_review_gate(
+                mf,
+                courses_dir=Path(a.courses_dir),
+                library_root=library_root,
+                run_signals=not a.no_signals,
+                lecture_filter=a.lecture,
+            )
+            vc = res["verdict_counts"]
+            total_fail += vc.get("fail", 0)
+            print(
+                f"REVIEW GATE {res['course_id']}: avg={res['avg_score']}/100 "
+                f"pass={vc.get('pass', 0)} attn={vc.get('needs_attention', 0)} fail={vc.get('fail', 0)}"
+            )
+            print(f"  report: {res['review_gate_report']}")
+        write_dashboard(
+            manifests_dir=Path(a.manifests_dir),
+            courses_dir=Path(a.courses_dir),
+            library_root=library_root,
+            bundles_dir=Path(a.bundles_dir),
+        )
+        if a.strict and total_fail > 0:
+            sys.exit(1)
+        return
+    store = ReviewGateStore.load(library_root / a.course / "review_gate.json", course_id=a.course)
+    if a.review_cmd == "approve":
+        checks = {k: True for k, _ in SIGN_OFF_CHECKS}
+        entry = store.set_human_signoff(a.lecture, status="approved", checks=checks, reviewer=a.reviewer, note=a.note)
+        print(f"SIGN-OFF APPROVED {a.course}/{a.lecture} (by {entry['human']['reviewer']})")
+    else:
+        entry = store.set_human_signoff(a.lecture, status="changes_requested", reviewer=a.reviewer, note=a.note)
+        print(f"SIGN-OFF CHANGES REQUESTED {a.course}/{a.lecture} ({a.note})")
+    write_dashboard(
+        manifests_dir=Path(a.manifests_dir),
+        courses_dir=Path(a.courses_dir),
+        library_root=library_root,
+        bundles_dir=Path(a.bundles_dir),
+    )
 
 
 def _cmd_portal(a: argparse.Namespace) -> None:
@@ -476,6 +525,7 @@ def register_subparser(subparsers: argparse._SubParsersAction) -> None:
     p_auto.add_argument("--publish", help="comma list of publishing targets")
     p_auto.add_argument("--dry-run", action="store_true")
     p_auto.add_argument("--force", action="store_true")
+    p_auto.add_argument("--require-human-signoff", action="store_true", help="block live uploads until all 4 human review gate checks are signed off")
     p_auto.set_defaults(fn=_cmd_automate)
 
     p_app = csub.add_parser("approve", help="mark lecture(s) approved after review and refresh dashboard")
@@ -552,3 +602,38 @@ def register_subparser(subparsers: argparse._SubParsersAction) -> None:
     p_ps.add_argument("--library-dir", default="data/courses")
     p_ps.add_argument("--bundles-dir", default="data/bundles")
     p_ps.set_defaults(fn=_cmd_portal)
+
+    p_rev = csub.add_parser("review", help="deep audio, video, caption, accuracy & learning review gate")
+    rsub = p_rev.add_subparsers(dest="review_cmd", required=True)
+    p_rr = rsub.add_parser("run", help="audit all rendered videos with ffprobe/ffmpeg + educational checks")
+    rg_grp = p_rr.add_mutually_exclusive_group(required=True)
+    rg_grp.add_argument("--manifest")
+    rg_grp.add_argument("--all-courses", action="store_true")
+    p_rr.add_argument("--manifests-dir", default="config/courses")
+    p_rr.add_argument("--courses-dir", default="courses")
+    p_rr.add_argument("--library-dir", default="data/courses")
+    p_rr.add_argument("--bundles-dir", default="data/bundles")
+    p_rr.add_argument("--lecture")
+    p_rr.add_argument("--no-signals", action="store_true", help="skip ffprobe/ffmpeg signal scans")
+    p_rr.add_argument("--strict", action="store_true", help="exit non-zero if any lecture fails the gate")
+    p_rr.set_defaults(fn=_cmd_review)
+    p_ra = rsub.add_parser("approve", help="record full 4-check human sign-off for a lecture")
+    p_ra.add_argument("--course", required=True)
+    p_ra.add_argument("--lecture", required=True)
+    p_ra.add_argument("--reviewer", default="owner")
+    p_ra.add_argument("--note", default="")
+    p_ra.add_argument("--manifests-dir", default="config/courses")
+    p_ra.add_argument("--courses-dir", default="courses")
+    p_ra.add_argument("--library-dir", default="data/courses")
+    p_ra.add_argument("--bundles-dir", default="data/bundles")
+    p_ra.set_defaults(fn=_cmd_review)
+    p_rj = rsub.add_parser("reject", help="request changes on a lecture in the review gate")
+    p_rj.add_argument("--course", required=True)
+    p_rj.add_argument("--lecture", required=True)
+    p_rj.add_argument("--reviewer", default="owner")
+    p_rj.add_argument("--note", required=True)
+    p_rj.add_argument("--manifests-dir", default="config/courses")
+    p_rj.add_argument("--courses-dir", default="courses")
+    p_rj.add_argument("--library-dir", default="data/courses")
+    p_rj.add_argument("--bundles-dir", default="data/bundles")
+    p_rj.set_defaults(fn=_cmd_review)

@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlparse
 from .manifest import load_manifest, resolve_artifact
 from .portals import PORTAL_STATUSES, PortalProgressStore, derive_portal_row
 from .publishers import PUBLISHERS, list_publishers
+from .review_gate import ReviewGateStore, SIGN_OFF_CHECKS
 from .state import PublishLedger
 from .storyboard import load_storyboard
 from .workflow import WorkflowStore
@@ -67,6 +68,10 @@ def collect_status(
         "portal_live": 0,
         "portal_ready": 0,
         "portal_blocked": 0,
+        "gate_pass": 0,
+        "gate_attention": 0,
+        "gate_fail": 0,
+        "gate_human_approved": 0,
     }
 
     manifest_files = sorted(manifests_dir.glob("*.yaml")) if manifests_dir.is_dir() else []
@@ -75,6 +80,8 @@ def collect_status(
         course_lib = library_root / course.id
         ledger = PublishLedger.load(course_lib / "publish_ledger.json")
         wf_store = WorkflowStore.load(course_lib / "workflow_state.json", course_id=course.id)
+        rg_store = ReviewGateStore.load(course_lib / "review_gate.json", course_id=course.id)
+        rg_report = course_lib / "REVIEW_GATE_REPORT.md"
         review_report = course_lib / "COURSE_REVIEW_REPORT.md"
         udemy_dir = bundles_dir / course.id / "udemy"
         udemy_guide = udemy_dir / "UDEMY_UPLOAD_GUIDE.md"
@@ -107,6 +114,8 @@ def collect_status(
             cref = ledger.get_course_ref(course.id, p["name"])
             if cref and cref.get("url"):
                 platform_urls[p["name"]] = str(cref["url"])
+        rg_summary = {"pass": 0, "needs_attention": 0, "fail": 0, "not_audited": 0, "human_approved": 0, "changes_requested": 0, "avg_score": 0.0}
+        rg_scores: list[int] = []
         sections_out: list[dict[str, Any]] = []
 
         for sec in course.sections:
@@ -195,6 +204,28 @@ def collect_status(
                 c_stats["shared_lectures"] += int(is_shared)
                 c_stats["human_audio"] += int(has_human)
 
+                rg_entry = rg_store.get(lec.id)
+                rg_auto = rg_entry.get("auto") or {}
+                rg_human = rg_entry.get("human") or {}
+                if rg_auto:
+                    v = str(rg_auto.get("verdict") or "needs_attention")
+                    rg_summary[v] = rg_summary.get(v, 0) + 1
+                    rg_scores.append(int(rg_auto.get("score") or 0))
+                    if v == "pass":
+                        totals["gate_pass"] += 1
+                    elif v == "fail":
+                        totals["gate_fail"] += 1
+                    else:
+                        totals["gate_attention"] += 1
+                else:
+                    rg_summary["not_audited"] += 1
+                hs = str(rg_human.get("status") or "pending")
+                if hs == "approved":
+                    rg_summary["human_approved"] += 1
+                    totals["gate_human_approved"] += 1
+                elif hs == "changes_requested":
+                    rg_summary["changes_requested"] += 1
+
                 lec_rows.append({
                     "id": lec.id,
                     "title": lec.title,
@@ -231,6 +262,24 @@ def collect_status(
                         "video": _rel_link(art.video, base) if has_video and art.video else "",
                     },
                     "publishes": pub_entries,
+                    "review_gate": {
+                        "audited": bool(rg_auto),
+                        "verdict": str(rg_auto.get("verdict") or "not_audited"),
+                        "score": int(rg_auto.get("score") or 0),
+                        "scores": rg_auto.get("scores") or {},
+                        "errors_count": int(rg_auto.get("errors_count") or 0),
+                        "warnings_count": int(rg_auto.get("warnings_count") or 0),
+                        "findings": list(rg_auto.get("findings") or []),
+                        "metrics": rg_auto.get("metrics") or {},
+                        "checked_at": str(rg_auto.get("checked_at") or ""),
+                        "human": {
+                            "status": hs,
+                            "checks": dict(rg_human.get("checks") or {k: False for k, _ in SIGN_OFF_CHECKS}),
+                            "reviewer": str(rg_human.get("reviewer") or ""),
+                            "note": str(rg_human.get("note") or ""),
+                            "updated_at": str(rg_human.get("updated_at") or ""),
+                        },
+                    },
                 })
 
             sections_out.append({
@@ -272,6 +321,8 @@ def collect_status(
             elif pr["status"] == "blocked":
                 totals["portal_blocked"] += 1
 
+        if rg_scores:
+            rg_summary["avg_score"] = round(sum(rg_scores) / len(rg_scores), 1)
         courses_out.append({
             "id": course.id,
             "title": course.title,
@@ -284,11 +335,13 @@ def collect_status(
             "udemy_guide_exists": udemy_guide.is_file(),
             "udemy_guide_link": _rel_link(udemy_guide, base) if udemy_guide.is_file() else "",
             "review_report_link": _rel_link(review_report, base) if review_report.is_file() else "",
+            "review_gate_report_link": _rel_link(rg_report, base) if rg_report.is_file() else "",
             "course_index_link": _rel_link(course_lib / "index.html", base) if (course_lib / "index.html").is_file() else "",
             "stats": c_stats,
             "platform_counts": platform_counts,
             "platform_urls": platform_urls,
             "portals": portal_rows,
+            "review_gate_summary": rg_summary,
             "sections": sections_out,
         })
 
@@ -297,6 +350,7 @@ def collect_status(
         "totals": totals,
         "platforms": platforms,
         "portal_statuses": list(PORTAL_STATUSES),
+        "sign_off_checks": [{"key": k, "label": lbl} for k, lbl in SIGN_OFF_CHECKS],
         "courses": courses_out,
     }
 
@@ -321,6 +375,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
         _card("Quizzes & CSVs", str(totals["quizzes"]), f"{totals['udemy_csvs']} Udemy CSVs"),
         _card("Code ZIPs", str(totals["code_zips"]), f"{totals['notes']} notes · {totals['srts']} SRTs"),
         _card("Draft Duration", f"{totals['duration_sec'] / 60:.1f}m", f"Target {totals['planned_duration_sec'] // 60}m"),
+        _card("Review Gate", f"{totals.get('gate_pass', 0)} pass", f"{totals.get('gate_fail', 0)} fail · {totals.get('gate_attention', 0)} attn · {totals.get('gate_human_approved', 0)} signed", "preview" if totals.get("gate_fail", 0) else ("ok" if totals.get("gate_pass", 0) else "warn")),
         _card("Portals Ready", f"{configured_count}/{total_platforms}", f"{totals.get('portal_live', 0)} live · {totals.get('portal_ready', 0)} ready · {totals.get('portal_blocked', 0)} blocked"),
     ])
 
@@ -352,7 +407,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
   main {{ max-width:1360px; margin:0 auto; padding:24px 28px 64px; }}
   .kpi-grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:22px; }}
   .kpi {{ background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }}
-  .kpi.ok {{ border-color:var(--green); }} .kpi.warn {{ border-color:var(--accent); }}
+  .kpi.ok {{ border-color:var(--green); }} .kpi.warn {{ border-color:var(--accent); }} .kpi.preview {{ border-color:var(--red); }}
   .kpi-val {{ font-size:26px; font-weight:800; color:var(--text); }}
   .kpi-lbl {{ font-size:12px; color:var(--cyan); text-transform:uppercase; letter-spacing:.05em; margin-top:2px; }}
   .kpi-sub {{ font-size:12px; color:var(--muted); margin-top:4px; }}
@@ -471,6 +526,35 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       </div>
     </div>
   </div>
+  <div id="rg-modal" class="modal-backdrop" onclick="if(event.target===this) closeReviewModal()">
+    <div class="modal" style="max-width:780px;">
+      <h3 id="rg-title">Educational &amp; A/V Review Gate</h3>
+      <div id="rg-video-wrap" style="margin-bottom:12px;"></div>
+      <div id="rg-scores" class="kpi-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:12px;"></div>
+      <div id="rg-metrics" class="muted" style="margin-bottom:10px;"></div>
+      <div id="rg-findings" style="max-height:180px;overflow-y:auto;margin-bottom:12px;background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:10px;"></div>
+      <div class="field">
+        <label>Human Sign-off Checklist (required before approving)</label>
+        <div id="rg-checks" class="chk-list"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;">
+        <div class="field">
+          <label for="rg-reviewer">Reviewer</label>
+          <input id="rg-reviewer" type="text" placeholder="Your name"/>
+        </div>
+        <div class="field">
+          <label for="rg-note">Review Note</label>
+          <input id="rg-note" type="text" placeholder="Fact checks, audio fixes, slide notes..."/>
+        </div>
+      </div>
+      <div id="rg-error" class="muted" style="color:var(--red);"></div>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="closeReviewModal()">Close</button>
+        <button id="rg-reject" class="btn" type="button" style="border-color:var(--red);color:var(--red);" onclick="saveReviewModal('changes_requested')">Request Changes</button>
+        <button id="rg-approve" class="btn primary" type="button" onclick="saveReviewModal('approved')">Approve Sign-off</button>
+      </div>
+    </div>
+  </div>
   <section class="panel">
     <h2 id="table-title">Lecture Status</h2>
     <div class="controls">
@@ -500,7 +584,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
       <table>
         <thead>
           <tr>
-            <th>Lecture</th><th>Stage / JDK</th><th>Status</th>
+            <th>Lecture</th><th>Stage / JDK</th><th>Status</th><th>Review Gate</th>
             <th>Media</th><th>Extras</th><th>Duration</th><th>Links</th>
           </tr>
         </thead>
@@ -529,6 +613,7 @@ function renderCourses() {{
     const links = [];
     if (c.course_index_link) links.push(`<a href="${{esc(c.course_index_link)}}">Course Index</a>`);
     if (c.review_report_link) links.push(`<a href="${{esc(c.review_report_link)}}">Review Report</a>`);
+    if (c.review_gate_report_link) links.push(`<a href="${{esc(c.review_gate_report_link)}}">A/V &amp; Learning Gate Report</a>`);
     if (c.udemy_guide_link) links.push(`<a href="${{esc(c.udemy_guide_link)}}">Udemy Upload Guide</a>`);
     if (c.platform_urls) {{
       for (const [pname, purl] of Object.entries(c.platform_urls)) {{
@@ -697,7 +782,7 @@ function renderLectures() {{
       return true;
     }});
     if (!matched.length) continue;
-    htmlRows.push(`<tr class="sec-row"><td colspan="7">Section ${{sec.index}}: ${{esc(sec.title)}} (${{matched.length}})</td></tr>`);
+    htmlRows.push(`<tr class="sec-row"><td colspan="8">Section ${{sec.index}}: ${{esc(sec.title)}} (${{matched.length}})</td></tr>`);
     for (const l of matched) {{
       shown++;
       const stageCls = l.feature_stage === "preview" ? "preview" : (l.feature_stage === "incubator" ? "incubator" : "ok");
@@ -734,10 +819,16 @@ function renderLectures() {{
           }}
         }}
       }}
+      const rg = l.review_gate || {{ verdict: "not_audited", score: 0, human: {{ status: "pending" }} }};
+      const rgCls = rg.verdict === "pass" ? "ok" : (rg.verdict === "fail" ? "preview" : (rg.verdict === "needs_attention" ? "built" : "off"));
+      const rgLabel = rg.audited ? `${{rg.verdict.replace(/_/g, " ")}} · ${{rg.score}}` : "not audited";
+      const hCls = rg.human && rg.human.status === "approved" ? "ok" : (rg.human && rg.human.status === "changes_requested" ? "preview" : "off");
+      const rgCell = `${{pill(rgLabel, rgCls)}}<div class="muted">${{pill("human: " + ((rg.human && rg.human.status) || "pending").replace(/_/g, " "), hCls)}}</div>${{rg.audited && IS_LIVE_SERVER ? `<div style="margin-top:3px;"><button class="btn" type="button" onclick="openReviewModal('${{esc(c.id)}}','${{esc(l.id)}}')">Review</button></div>` : ""}}`;
       htmlRows.push(`<tr>
         <td><strong>${{esc(l.id)}}</strong> — ${{esc(l.title)}}${{sharedTag}}</td>
         <td>${{pill(l.feature_stage + " · JDK " + l.jdk, stageCls)}}</td>
         <td>${{pill(stLabel, stCls)}}${{revLine}}</td>
+        <td>${{rgCell}}</td>
         <td>${{media}}</td>
         <td>${{extras}}</td>
         <td class="muted">${{(l.est_duration_sec / 60).toFixed(1)}}m</td>
@@ -746,7 +837,104 @@ function renderLectures() {{
     }}
   }}
   document.getElementById("match-count").textContent = `${{shown}} lecture(s) shown`;
-  body.innerHTML = htmlRows.join("") || `<tr><td colspan="7" class="muted">No lectures match current filters.</td></tr>`;
+  body.innerHTML = htmlRows.join("") || `<tr><td colspan="8" class="muted">No lectures match current filters.</td></tr>`;
+}}
+
+let editingReview = null;
+function openReviewModal(courseId, lectureId) {{
+  const c = DATA.courses.find(x => x.id === courseId);
+  if (!c) return;
+  let lec = null;
+  for (const s of c.sections) {{
+    lec = s.lectures.find(x => x.id === lectureId);
+    if (lec) break;
+  }}
+  if (!lec || !lec.review_gate) return;
+  const rg = lec.review_gate;
+  editingReview = {{ courseId, lectureId }};
+  document.getElementById("rg-title").textContent = `Review Gate — ${{lec.id}}: ${{lec.title}}`;
+  const vw = document.getElementById("rg-video-wrap");
+  if (lec.links && lec.links.video) {{
+    vw.innerHTML = `<video controls preload="metadata" style="width:100%;max-height:280px;border-radius:8px;background:#000;" src="${{esc(lec.links.video)}}"></video>`;
+  }} else {{
+    vw.innerHTML = `<div class="muted">No MP4 rendered yet.</div>`;
+  }}
+  const sc = rg.scores || {{}};
+  document.getElementById("rg-scores").innerHTML = ["audio","video","education","accuracy","captions"].map(k => {{
+    const val = sc[k] ?? 0;
+    const cls = val >= 85 ? "ok" : (val >= 65 ? "warn" : "preview");
+    return `<div class="kpi ${{cls}}" style="padding:8px 10px;"><div class="kpi-val" style="font-size:18px;">${{val}}</div><div class="kpi-lbl">${{k}}</div></div>`;
+  }}).join("");
+  const m = rg.metrics || {{}};
+  const med = m.media || {{}};
+  const asig = med.audio_signals || {{}};
+  const vsig = med.video_signals || {{}};
+  const parts = [];
+  if (med.duration_sec) parts.push(`Duration: ${{med.duration_sec}}s`);
+  if (m.speaking_wpm) parts.push(`Pace: ${{m.speaking_wpm}} WPM`);
+  if (asig.integrated_lufs != null) parts.push(`Loudness: ${{asig.integrated_lufs}} LUFS`);
+  if (asig.true_peak_dbfs != null) parts.push(`Peak: ${{asig.true_peak_dbfs}} dBFS`);
+  if (asig.silence_ratio_pct != null) parts.push(`Silence: ${{asig.silence_ratio_pct}}% (max ${{asig.silence_max_sec}}s)`);
+  if (vsig.black_ratio_pct != null) parts.push(`Black: ${{vsig.black_ratio_pct}}%`);
+  if (m.srt) parts.push(`SRT cues: ${{m.srt.cues}}`);
+  if (m.quiz_questions != null) parts.push(`Quiz Qs: ${{m.quiz_questions}}`);
+  document.getElementById("rg-metrics").textContent = parts.join(" · ") || "Run review gate CLI for signal metrics.";
+  const finds = rg.findings || [];
+  document.getElementById("rg-findings").innerHTML = finds.length
+    ? finds.map(f => `<div style="margin-bottom:5px;font-size:12px;">${{pill(f.severity, f.severity === "error" ? "preview" : "built")}} <strong>[${{esc(f.category)}}]</strong> ${{esc(f.message)}}</div>`).join("")
+    : `<div class="muted" style="color:var(--green);">No automated issues detected!</div>`;
+  const defs = DATA.sign_off_checks || [];
+  const hchecks = (rg.human && rg.human.checks) || {{}};
+  document.getElementById("rg-checks").innerHTML = defs.map(d =>
+    `<label class="chk-item"><input type="checkbox" data-rg-key="${{esc(d.key)}}" ${{hchecks[d.key] ? "checked" : ""}}/><span>${{esc(d.label)}}</span></label>`
+  ).join("");
+  document.getElementById("rg-reviewer").value = (rg.human && rg.human.reviewer) || "";
+  document.getElementById("rg-note").value = (rg.human && rg.human.note) || "";
+  document.getElementById("rg-error").textContent = "";
+  document.getElementById("rg-approve").disabled = rg.verdict === "fail";
+  document.getElementById("rg-modal").classList.add("open");
+}}
+function closeReviewModal() {{
+  const vw = document.getElementById("rg-video-wrap");
+  if (vw) vw.innerHTML = "";
+  document.getElementById("rg-modal").classList.remove("open");
+  editingReview = null;
+}}
+async function saveReviewModal(status) {{
+  if (!editingReview) return;
+  const errEl = document.getElementById("rg-error");
+  const checks = {{}};
+  document.querySelectorAll("#rg-checks input[type=checkbox]").forEach(el => {{
+    checks[el.dataset.rgKey] = !!el.checked;
+  }});
+  const payload = {{
+    course_id: editingReview.courseId,
+    lecture_id: editingReview.lectureId,
+    status,
+    checks,
+    reviewer: document.getElementById("rg-reviewer").value.trim() || "owner",
+    note: document.getElementById("rg-note").value.trim(),
+  }};
+  errEl.textContent = "";
+  try {{
+    const resp = await fetch("/api/review-gate", {{
+      method: "POST",
+      headers: {{ "Content-Type": "application/json" }},
+      body: JSON.stringify(payload),
+    }});
+    const out = await resp.json();
+    if (!resp.ok) throw new Error(out.error || `HTTP ${{resp.status}}`);
+    const snapResp = await fetch("/api/status");
+    const fresh = await snapResp.json();
+    DATA.courses = fresh.courses;
+    DATA.totals = fresh.totals;
+    renderCourses();
+    renderPortals();
+    renderLectures();
+    closeReviewModal();
+  }} catch (e) {{
+    errEl.textContent = String(e.message || e);
+  }}
 }}
 
 document.getElementById("search").addEventListener("input", renderLectures);
@@ -861,6 +1049,30 @@ def serve_dashboard(
                     ],
                 }
                 return self._send(200, json.dumps(out, indent=2).encode("utf-8"), "application/json; charset=utf-8")
+            if path == "/api/review-gate":
+                snap = collect_status(
+                    manifests_dir=manifests_dir,
+                    courses_dir=courses_dir,
+                    library_root=library_root,
+                    bundles_dir=bundles_dir,
+                    link_base=library_root,
+                )
+                out = {
+                    "generated_at": snap["generated_at"],
+                    "courses": [
+                        {
+                            "id": c["id"],
+                            "title": c["title"],
+                            "summary": c.get("review_gate_summary", {}),
+                            "lectures": [
+                                {"id": l["id"], "title": l["title"], "review_gate": l.get("review_gate", {})}
+                                for s in c["sections"] for l in s["lectures"]
+                            ],
+                        }
+                        for c in snap["courses"]
+                    ],
+                }
+                return self._send(200, json.dumps(out, indent=2).encode("utf-8"), "application/json; charset=utf-8")
             if path.startswith("/bundles/"):
                 target = _safe_resolve(path[len("/bundles/"):], (bundles_dir.resolve(),))
             else:
@@ -868,11 +1080,31 @@ def serve_dashboard(
             if target is None:
                 return self._send(404, b"Not found", "text/plain; charset=utf-8")
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-            return self._send(200, target.read_bytes(), ctype)
+            data = target.read_bytes()
+            rng = self.headers.get("Range")
+            if rng and rng.startswith("bytes=") and ctype.startswith("video/"):
+                try:
+                    start_s, end_s = rng[len("bytes="):].split("-", 1)
+                    start = int(start_s) if start_s else 0
+                    end = int(end_s) if end_s else len(data) - 1
+                    end = min(end, len(data) - 1)
+                    if 0 <= start <= end < len(data):
+                        chunk = data[start:end + 1]
+                        self.send_response(206)
+                        self.send_header("Content-Type", ctype)
+                        self.send_header("Accept-Ranges", "bytes")
+                        self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                        self.send_header("Content-Length", str(len(chunk)))
+                        self.end_headers()
+                        self.wfile.write(chunk)
+                        return
+                except ValueError:
+                    pass
+            return self._send(200, data, ctype)
 
         def do_POST(self) -> None:  # noqa: N802
             path = urlparse(self.path).path
-            if path != "/api/portal-progress":
+            if path not in ("/api/portal-progress", "/api/review-gate"):
                 return self._send(404, json.dumps({"error": "Not found"}).encode("utf-8"), "application/json; charset=utf-8")
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -885,24 +1117,38 @@ def serve_dashboard(
                 if not isinstance(body, dict):
                     raise ValueError("JSON object required")
                 course_id = str(body.get("course_id", "")).strip()
-                portal = str(body.get("portal", "")).strip()
                 valid_courses = {load_manifest(mf).id for mf in manifests_dir.glob("*.yaml")} if manifests_dir.is_dir() else set()
                 if course_id not in valid_courses:
                     raise ValueError(f"Unknown course_id: {course_id}")
-                if portal not in PUBLISHERS:
-                    raise ValueError(f"Unknown portal: {portal}")
-                store = PortalProgressStore.load(library_root / "portal_progress.json")
-                checklist = body.get("checklist")
-                if checklist is not None and not isinstance(checklist, dict):
-                    raise ValueError("checklist must be an object")
-                updated = store.update(
-                    course_id,
-                    portal,
-                    status=body.get("status"),
-                    live_url=body.get("live_url"),
-                    notes=body.get("notes"),
-                    checklist=checklist,
-                )
+                if path == "/api/review-gate":
+                    lecture_id = str(body.get("lecture_id", "")).strip()
+                    rg_store = ReviewGateStore.load(library_root / course_id / "review_gate.json", course_id=course_id)
+                    checks = body.get("checks")
+                    if checks is not None and not isinstance(checks, dict):
+                        raise ValueError("checks must be an object")
+                    updated = rg_store.set_human_signoff(
+                        lecture_id,
+                        status=str(body.get("status", "pending")),
+                        checks=checks,
+                        reviewer=str(body.get("reviewer", "owner")),
+                        note=str(body.get("note", "")),
+                    )
+                else:
+                    portal = str(body.get("portal", "")).strip()
+                    if portal not in PUBLISHERS:
+                        raise ValueError(f"Unknown portal: {portal}")
+                    store = PortalProgressStore.load(library_root / "portal_progress.json")
+                    checklist = body.get("checklist")
+                    if checklist is not None and not isinstance(checklist, dict):
+                        raise ValueError("checklist must be an object")
+                    updated = store.update(
+                        course_id,
+                        portal,
+                        status=body.get("status"),
+                        live_url=body.get("live_url"),
+                        notes=body.get("notes"),
+                        checklist=checklist,
+                    )
                 write_dashboard(
                     manifests_dir=manifests_dir,
                     courses_dir=courses_dir,
@@ -910,7 +1156,7 @@ def serve_dashboard(
                     bundles_dir=bundles_dir,
                 )
                 return self._send(200, json.dumps({"ok": True, "entry": updated}).encode("utf-8"), "application/json; charset=utf-8")
-            except ValueError as exc:
+            except (ValueError, KeyError) as exc:
                 return self._send(400, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json; charset=utf-8")
             except Exception as exc:
                 return self._send(500, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json; charset=utf-8")

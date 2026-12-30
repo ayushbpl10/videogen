@@ -22,6 +22,7 @@ from .publishers.udemy_bundle import UdemyBundlePublisher, export_quiz_csv
 from .qa import check_course, check_lecture
 from .render_local import missing_render_tools, render_lecture_mp4
 from .renderer import build_lecture_package, render_course_index
+from .review_gate import ReviewGateStore
 from .state import PublishLedger, file_sha256
 from .storyboard import Storyboard, load_storyboard
 from .tts import synthesize_lecture_audio
@@ -259,10 +260,12 @@ def run_course_pipeline(
     force: bool = False,
     section_filter: set[str] | None = None,
     lecture_filter: str | None = None,
+    require_human_signoff: bool = False,
 ) -> dict[str, Any]:
     """Run the full automated lifecycle for one course and persist exact status per lecture."""
     course = load_manifest(manifest_path)
     course_lib = library_root / course.id
+    review_store = ReviewGateStore.load(course_lib / "review_gate.json", course_id=course.id)
     store = WorkflowStore.load(course_lib / "workflow_state.json", course_id=course.id)
     ledger = PublishLedger.load(course_lib / "publish_ledger.json")
     course_qa = check_course(course)
@@ -375,9 +378,24 @@ def run_course_pipeline(
                 blockers.append("silent narration (TTS failed or estimate mode — do not publish until voiced)")
                 print(f"[{lec.id}] SKIPPED publish: silent narration (audio_source={audio_source})", flush=True)
 
-            # Publish to requested live API targets if configured & MP4 ready & REALLY voiced!
+            # Review Gate check: never upload lectures failing the automated A/V/education gate,
+            # and optionally require explicit human sign-off (all 4 checks verified).
+            rg_entry = review_store.get(lec.id)
+            rg_auto = rg_entry.get("auto") or {}
+            rg_human = rg_entry.get("human") or {}
+            review_gate_ok = True
+            if rg_auto.get("verdict") == "fail":
+                review_gate_ok = False
+                blockers.append(f"review gate FAIL (score {rg_auto.get('score', 0)}/100; {rg_auto.get('errors_count', 0)} error(s))")
+                print(f"[{lec.id}] BLOCKED publish: review gate FAIL ({rg_auto.get('score', 0)}/100)", flush=True)
+            elif require_human_signoff and rg_human.get("status") != "approved":
+                review_gate_ok = False
+                blockers.append(f"human review sign-off required (current: {rg_human.get('status', 'pending')})")
+                print(f"[{lec.id}] BLOCKED publish: awaiting human review sign-off", flush=True)
+
+            # Publish to requested live API targets if configured & MP4 ready & REALLY voiced & gate passed!
             published_platforms = dict(prev.get("published_platforms") or {})
-            if publish_targets and video_mp4.is_file() and has_real_audio and status in ("approved", "bundle_ready", "published"):
+            if publish_targets and video_mp4.is_file() and has_real_audio and review_gate_ok and status in ("approved", "bundle_ready", "published"):
                 for target in publish_targets:
                     if target == "udemy_bundle":
                         continue

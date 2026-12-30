@@ -672,6 +672,152 @@ class TestCourseStudio(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
+    def test_review_gate_signals_education_signoff_and_upload_blocker(self) -> None:
+        import threading
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        from videogen.course_studio.dashboard import serve_dashboard
+        from videogen.course_studio.manifest import Lecture, LectureArtifact
+        from videogen.course_studio.review_gate import ReviewGateStore, parse_srt_metrics, review_lecture
+        from videogen.course_studio.storyboard import Scene, Storyboard
+        from videogen.course_studio.tts import AudioSegment
+        from videogen.course_studio.workflow import run_course_pipeline
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            # SRT metrics: 1 overlap + 1 valid
+            srt = t / "captions_en.srt"
+            srt.write_text(
+                "1\n00:00:00,000 --> 00:00:04,000\nHello world from Java twenty five.\n\n"
+                "2\n00:00:03,500 --> 00:00:08,000\nLet us learn records and sealed types.\n",
+                encoding="utf-8",
+            )
+            sm = parse_srt_metrics(srt)
+            self.assertEqual(sm["cues"], 2)
+            self.assertEqual(sm["overlaps"], 1)
+            self.assertEqual(sm["invalid_cues"], 0)
+
+            # Create bad MP4 signals (excessive silence, clipping, black frame) + preview missing JEP
+            mp4 = t / "video_1080p.mp4"
+            mp4.write_bytes(b"0" * 60_000)
+            slides = t / "slides"
+            slides.mkdir()
+            (slides / "01-s1.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+            lec = Lecture(id="l01", slug="one", title="One", section_id="s0", section_index=1, lecture_index=1, feature_stage="preview")
+            sb = Storyboard(
+                lecture_id="l01",
+                title="One",
+                subtitle="",
+                jdk="27",
+                feature_stage="preview",
+                jeps=(),
+                repo_path="",
+                scenes=(Scene(id="s1", kind="title_hook", title="TODO fix", narration="Short narration covering Java."),),
+            )
+            art = LectureArtifact(lecture=lec, directory=t, video=mp4, captions_srt=srt)
+            bad_signals = {
+                "ffprobe_ok": True,
+                "ffmpeg_ok": True,
+                "duration_sec": 10.0,
+                "video": {"codec": "h264", "width": 1920, "height": 1080, "pix_fmt": "yuv420p", "fps": 30.0, "duration_sec": 10.0},
+                "audio": {"codec": "aac", "channels": 2, "sample_rate": 48000, "duration_sec": 10.0},
+                "audio_signals": {"silence_ratio_pct": 55.0, "silence_max_sec": 9.0, "integrated_lufs": -16.0, "true_peak_dbfs": 1.2},
+                "video_signals": {"black_ratio_pct": 25.0, "black_max_sec": 4.0},
+            }
+            with mock.patch("videogen.course_studio.review_gate.analyze_media_signals", return_value=bad_signals):
+                rep = review_lecture(lec, sb, art, run_signals=True)
+            self.assertEqual(rep["verdict"], "fail")
+            cats = {f["category"] for f in rep["findings"] if f["severity"] == "error"}
+            self.assertTrue({"audio", "video", "accuracy"}.issubset(cats))
+
+            # Store blocks approval while FAIL
+            store = ReviewGateStore.load(t / "review_gate.json", course_id="mini")
+            store.set_audit("l01", rep)
+            store.save()
+            with self.assertRaises(ValueError):
+                store.set_human_signoff("l01", status="approved", checks={"facts_verified": True, "audio_checked": True, "video_checked": True, "learning_flow_ok": True})
+
+            # Passing audit requires ALL 4 checkboxes to approve; changed fingerprint resets stale approval
+            pass_audit = {**rep, "verdict": "pass", "errors_count": 0, "fingerprint": "fp1"}
+            store.set_audit("l01", pass_audit)
+            with self.assertRaises(ValueError):
+                store.set_human_signoff("l01", status="approved", checks={"facts_verified": True})
+            approved = store.set_human_signoff(
+                "l01",
+                status="approved",
+                checks={"facts_verified": True, "audio_checked": True, "video_checked": True, "learning_flow_ok": True},
+                reviewer="ayush",
+            )
+            self.assertEqual(approved["human"]["status"], "approved")
+            reset_entry = store.set_audit("l01", {**pass_audit, "fingerprint": "fp2"})
+            self.assertEqual(reset_entry["human"]["status"], "pending")
+
+            # Verify workflow blocks upload when review_gate verdict is FAIL
+            manifests_dir = t / "manifests"
+            courses_dir = t / "courses"
+            lib_dir = t / "lib"
+            bundles_dir = t / "bundles"
+            manifests_dir.mkdir()
+            (courses_dir / "mini" / "l01").mkdir(parents=True)
+            (lib_dir / "mini" / "l01").mkdir(parents=True)
+            (lib_dir / "mini" / "l01" / "video_1080p.mp4").write_bytes(b"mp4")
+            (manifests_dir / "mini.yaml").write_text(
+                "course:\n  id: mini\n  title: Mini\nsections:\n  - id: s0\n    title: Intro\n    lectures:\n      - id: l01\n        slug: one\n        title: One\n",
+                encoding="utf-8",
+            )
+            (courses_dir / "mini" / "l01" / "storyboard.json").write_text(
+                json.dumps({"lecture_id": "l01", "title": "One", "scenes": [{"id": "s1", "kind": "title_hook", "title": "Hi", "narration": "Short voiced lecture covering Java twenty five cleanly."}]}),
+                encoding="utf-8",
+            )
+            rg_store = ReviewGateStore.load(lib_dir / "mini" / "review_gate.json", course_id="mini")
+            rg_store.set_audit("l01", rep)
+            rg_store.save()
+
+            fake_pub = mock.MagicMock()
+            fake_pub.configured.return_value = True
+            fake_seg = AudioSegment(scene_id="s1", path=None, duration_sec=5.0, source="edge_tts")
+            with mock.patch("videogen.course_studio.workflow.synthesize_lecture_audio", return_value=[fake_seg]), \
+                 mock.patch("videogen.course_studio.workflow.get_publisher", return_value=fake_pub):
+                run_course_pipeline(
+                    manifests_dir / "mini.yaml",
+                    courses_dir=courses_dir,
+                    library_root=lib_dir,
+                    bundles_dir=bundles_dir,
+                    auto_approve=True,
+                    publish_targets=["youtube"],
+                )
+            self.assertEqual(fake_pub.publish_lecture.call_count, 0)
+
+            # Verify dashboard GET /api/review-gate + POST /api/review-gate validation
+            srv = serve_dashboard(
+                host="127.0.0.1",
+                port=0,
+                manifests_dir=manifests_dir,
+                courses_dir=courses_dir,
+                library_root=lib_dir,
+                bundles_dir=bundles_dir,
+            )
+            port = srv.server_address[1]
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with urlopen(f"http://127.0.0.1:{port}/api/review-gate", timeout=5) as resp:
+                    rg_api = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(rg_api["courses"][0]["summary"]["fail"], 1)
+                bad_approve = Request(
+                    f"http://127.0.0.1:{port}/api/review-gate",
+                    data=json.dumps({"course_id": "mini", "lecture_id": "l01", "status": "approved", "checks": {"facts_verified": True, "audio_checked": True, "video_checked": True, "learning_flow_ok": True}}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(bad_approve, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef
         from videogen.course_studio.tts import AudioSegment
