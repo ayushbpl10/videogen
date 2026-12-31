@@ -1051,30 +1051,50 @@ class TestCourseStudio(unittest.TestCase):
                 ref = CourseRemoteRef(platform="gumroad", course_id=course.id, remote_course_id="SCRATCH_PID")
 
                 calls: list[tuple[str, str]] = []
+                put_jsons: list[dict] = []
 
                 def fake_post(url, **kw):
                     calls.append(("POST", url))
                     resp = mock.MagicMock(ok=True, status_code=200)
                     if url.endswith("/files/presign"):
                         resp.json.return_value = {
+                            "success": True,
                             "upload_id": "UID1",
                             "key": "attachments/k/test.mp4",
-                            "file_url": "https://s3.example/test.mp4",
+                            "file_url": "https://s3.amazonaws.com/gumroad/test.mp4",
                             "parts": [{"part_number": 1, "presigned_url": "https://s3.upload/p1"}],
                         }
                     else:
-                        resp.json.return_value = {"success": True, "file_url": "https://s3.example/final.mp4"}
+                        resp.json.return_value = {"success": True, "file_url": "https://s3.amazonaws.com/gumroad/final.mp4"}
                     return resp
 
                 def fake_put(url, **kw):
                     calls.append(("PUT", url))
+                    if "json" in kw:
+                        put_jsons.append(kw["json"])
                     resp = mock.MagicMock(ok=True, status_code=200, headers={"ETag": '"etag1"'})
+                    resp.json.return_value = {
+                        "success": True,
+                        "product": {
+                            "files": [
+                                {"id": "OLD_ID", "name": "old.mp4"},
+                                {"id": "NEW_ID", "name": "00-01-intro.mp4"},
+                            ]
+                        },
+                    }
                     return resp
 
                 def fake_get(url, **kw):
                     calls.append(("GET", url))
                     resp = mock.MagicMock(ok=True, status_code=200)
-                    resp.json.return_value = {"product": {"files": [{"url": "https://s3.example/old.mp4", "name": "old.mp4"}]}}
+                    resp.json.return_value = {
+                        "success": True,
+                        "product": {
+                            "files": [
+                                {"id": "OLD_ID", "url": "https://files.gumroad.com/signed?verify=xyz", "name": "old.mp4"}
+                            ]
+                        },
+                    }
                     return resp
 
                 with mock.patch("videogen.course_studio.publishers.gumroad.requests.post", side_effect=fake_post), \
@@ -1083,7 +1103,15 @@ class TestCourseStudio(unittest.TestCase):
                     res = pub.publish_lecture(course, art, ref, dry_run=False)
 
                 self.assertEqual(res.status, "published")
-                self.assertEqual(res.remote_url, "https://s3.example/final.mp4")
+                self.assertEqual(res.remote_url, "https://s3.amazonaws.com/gumroad/final.mp4")
+                # Existing signed files.gumroad.com URL MUST NOT be re-sent; pass existing id instead
+                self.assertEqual(
+                    put_jsons[0]["files"],
+                    [
+                        {"id": "OLD_ID", "name": "old.mp4"},
+                        {"url": "https://s3.amazonaws.com/gumroad/final.mp4", "name": "00-01-intro.mp4"},
+                    ],
+                )
                 self.assertEqual(
                     calls,
                     [
@@ -1094,6 +1122,13 @@ class TestCourseStudio(unittest.TestCase):
                         ("PUT", "https://api.gumroad.com/v2/products/SCRATCH_PID"),
                     ],
                 )
+
+                # HTTP 200 with {"success": false} MUST raise (never silently drop attachments)
+                bad_resp = mock.MagicMock(ok=True, status_code=200, text='{"success":false,"message":"File URLs invalid"}')
+                bad_resp.json.return_value = {"success": False, "message": "File URLs invalid"}
+                with self.assertRaises(RuntimeError) as ctx:
+                    pub._check_response(bad_resp, "Gumroad product attach")
+                self.assertIn("File URLs invalid", str(ctx.exception))
 
     def test_workflow_pauses_youtube_after_upload_limit_exceeded(self) -> None:
         from videogen.course_studio.publishers.base import CourseRemoteRef

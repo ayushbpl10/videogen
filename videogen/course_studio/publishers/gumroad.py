@@ -94,6 +94,19 @@ class GumroadPublisher:
         except Exception:
             pass
 
+    def _check_response(self, resp: requests.Response, label: str) -> dict[str, Any]:
+        """Gumroad API v2 can return HTTP 200 with {"success": false, "message": "..."}."""
+        if not resp.ok:
+            raise RuntimeError(redact_secret(f"{label} failed ({resp.status_code}): {resp.text[:250]}", self.token))
+        try:
+            payload: dict[str, Any] = resp.json()
+        except Exception as exc:
+            raise RuntimeError(redact_secret(f"{label} returned invalid JSON: {resp.text[:200]}", self.token)) from exc
+        if not payload.get("success", False):
+            msg = str(payload.get("message") or resp.text[:250])
+            raise RuntimeError(redact_secret(f"{label} rejected: {msg}", self.token))
+        return payload
+
     def _upload_file(self, file_path: Path, filename: str) -> str:
         size = file_path.stat().st_size
         presign_resp = requests.post(
@@ -102,9 +115,7 @@ class GumroadPublisher:
             data={"access_token": self.token, "filename": filename, "file_size": size},
             timeout=60,
         )
-        if not presign_resp.ok:
-            raise RuntimeError(redact_secret(f"Gumroad presign failed ({presign_resp.status_code}): {presign_resp.text[:200]}", self.token))
-        presign: dict[str, Any] = presign_resp.json()
+        presign = self._check_response(presign_resp, "Gumroad presign")
         upload_id = str(presign.get("upload_id") or "")
         key = str(presign.get("key") or "")
         parts = list(presign.get("parts") or [])
@@ -145,41 +156,60 @@ class GumroadPublisher:
             data=complete_data,
             timeout=60,
         )
-        if not comp_resp.ok:
-            self._abort_upload(upload_id, key)
-            raise RuntimeError(redact_secret(f"Gumroad complete failed ({comp_resp.status_code}): {comp_resp.text[:200]}", self.token))
-        comp_json: dict[str, Any] = comp_resp.json()
+        comp_json = self._check_response(comp_resp, "Gumroad complete")
         final_url = str(comp_json.get("file_url") or file_url)
         if not final_url:
             raise RuntimeError("Gumroad complete response missing file_url")
         return final_url
 
     def _attach_file_to_product(self, product_id: str, file_url: str, display_name: str) -> None:
-        # Preserve any files already attached to the product before sending PUT /v2/products/:id
+        # Preserve existing files by ID (never re-send signed files.gumroad.com?...verify= URLs,
+        # which Gumroad rejects with HTTP 200 success=false).
         existing_files: list[dict[str, str]] = []
+        existing_id_for_name = ""
         get_resp = requests.get(f"{BASE_URL}/products/{product_id}", headers=self._headers(), timeout=30)
         if get_resp.ok:
             prod = (get_resp.json().get("product") or {})
             for f in prod.get("files") or []:
+                fid = str(f.get("id") or "")
                 u = str(f.get("url") or "")
                 n = str(f.get("name") or "")
-                if u and n != display_name:
+                if n == display_name:
+                    existing_id_for_name = fid
+                    continue
+                if fid:
+                    entry: dict[str, str] = {"id": fid}
+                    if n:
+                        entry["name"] = n
+                    existing_files.append(entry)
+                elif u.startswith("https://s3.amazonaws.com/"):
                     existing_files.append({"url": u, "name": n})
-        existing_files.append({"url": file_url, "name": display_name})
 
-        payload: list[tuple[str, str]] = [("access_token", self.token)]
-        for f in existing_files:
-            payload.append(("files[][url]", f["url"]))
-            payload.append(("files[][name]", f["name"]))
+        new_entry: dict[str, str] = {"url": file_url, "name": display_name}
+        if existing_id_for_name:
+            new_entry["id"] = existing_id_for_name
+        existing_files.append(new_entry)
 
         upd_resp = requests.put(
             f"{BASE_URL}/products/{product_id}",
             headers=self._headers(),
-            data=payload,
+            json={"access_token": self.token, "files": existing_files},
             timeout=60,
         )
-        if not upd_resp.ok:
-            raise RuntimeError(redact_secret(f"Gumroad product attach failed ({upd_resp.status_code}): {upd_resp.text[:200]}", self.token))
+        data = self._check_response(upd_resp, "Gumroad product attach")
+        attached_names = {str(f.get("name") or "") for f in ((data.get("product") or {}).get("files") or [])}
+        if display_name not in attached_names:
+            raise RuntimeError(f"Gumroad product attach succeeded but '{display_name}' is missing from product files")
+
+    def enable_product(self, product_id: str) -> dict[str, Any]:
+        resp = requests.put(
+            f"{BASE_URL}/products/{product_id}/enable",
+            headers=self._headers(),
+            data={"access_token": self.token},
+            timeout=60,
+        )
+        data = self._check_response(resp, "Gumroad enable")
+        return dict(data.get("product") or {})
 
     def publish_lecture(
         self,
