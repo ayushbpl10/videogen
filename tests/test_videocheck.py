@@ -175,12 +175,12 @@ def test_verify_blocking_fail_open_and_pipeline_integration(monkeypatch, tmp_pat
     v.write_bytes(b"v")
 
     # Signal failure blocks
-    monkeypatch.setattr(videocheck, "check_signals", lambda p: ["missing audio stream"])
+    monkeypatch.setattr(videocheck, "check_signals", lambda p, fmt="": ["missing audio stream"])
     with pytest.raises(safety.ContentBlocked, match="missing audio stream"):
         videocheck.verify(v, "T")
 
     # No backend reachable: fail_open=true returns None, fail_open=false raises RuntimeError
-    monkeypatch.setattr(videocheck, "check_signals", lambda p: [])
+    monkeypatch.setattr(videocheck, "check_signals", lambda p, fmt="": [])
     monkeypatch.setattr(videocheck, "check_content", lambda *a: None)
     assert videocheck.verify(v, "T") is None
     monkeypatch.setenv("VIDEO_CHECK_FAIL_OPEN", "false")
@@ -254,7 +254,7 @@ def test_prompt_leak_detection_stripping_and_autofix(monkeypatch, tmp_path):
     assert leak and "Narrate in Hindi" in leak
 
     # verify() blocks when spoken prompt leak is detected
-    monkeypatch.setattr(videocheck, "check_signals", lambda p: [])
+    monkeypatch.setattr(videocheck, "check_signals", lambda p, fmt="": [])
     with pytest.raises(safety.ContentBlocked, match="spoken prompt leak"):
         videocheck.verify(v, "Rama", "hi", "राम")
 

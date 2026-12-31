@@ -133,6 +133,18 @@ categories:
           (chapter 2), do your duty without being attached to the fruit of action (2.47), steady the mind in success and
           failure (2.48). Cover Arjuna's doubt, Krishna's reframing, and how the ideas apply to stress, decisions and
           work today. Present it as the epic's teaching, in a respectful non-sectarian tone.
+      - topic: "Draupadi's akshaya patra and Krishna's single grain of rice"
+        context: |
+          Vana Parva (and popular bhakti retellings). During the Pandavas' forest exile, Sage Durvasa arrived with
+          disciples after Draupadi had already eaten, when her miraculous vessel akshaya patra was empty. In distress she
+          prayed to Krishna, who arrived asking for a morsel, ate a single grain of rice clinging to the vessel, and the
+          sages suddenly felt completely full. Lesson: sincere devotion and gratitude turn even the smallest offering
+          into abundance.
+      - topic: "Bhishma's final wisdom to Yudhishthira on leadership"
+        context: |
+          Shanti Parva. After the war at Kurukshetra, the dying grandsire Bhishma lay on a bed of arrows and taught the
+          grief-stricken King Yudhishthira about rajadharma, compassion, restraint, truth and protecting the vulnerable.
+          Lesson: real power is measured by how gently and fairly a leader cares for those who depend on them.
 
   ramayana:
     image_style: "epic cinematic illustration inspired by traditional Indian miniature painting, Ramayana epic art, rich warm colors, soft golden light, highly detailed, no text, no watermark"
@@ -229,3 +241,214 @@ categories:
           gives her Rama's ring, the burning of Lanka, and his return. Draw out lessons: self-belief,
           focus, resourcefulness, humility in service, and delivering the message with calm. Respectful non-sectarian tone,
           faithful to Valmiki.
+      - topic: "Why baby Hanuman leapt for the rising Sun"
+        context: |
+          Valmiki Ramayana, Kishkindha Kanda and Uttara Kanda. Born to Anjani and Kesari and blessed by Vayu, infant
+          Hanuman saw the glowing red rising sun, mistook it for a sweet ripe fruit, and soared across the sky toward it.
+          When Indra struck him with the vajra to protect the sun, Vayu withdrew the air until the gods blessed the child
+          with extraordinary strength, wisdom and immortality. Lesson: boundless curiosity and courage thrive best when
+          guided by humility and blessing.
+      - topic: "Hanuman brings the Sanjeevani herb on Dronagiri"
+        context: |
+          Valmiki Ramayana, Yuddha Kanda. When Lakshmana lay gravely wounded by Indrajit's weapon, the physician Sushena
+          asked for healing herbs from Mount Dronagiri before sunrise. Unable to identify which single herb it was in the
+          dark, Hanuman lifted the entire mountain peak and carried it across the sky to save Lakshmana. Lesson: when time
+          is short and responsibility is absolute, act decisively and do whatever it takes to serve.
+      - topic: "Hanuman opens his chest to show Rama and Sita"
+        context: |
+          Popular tradition and later bhakti folklore (not in Valmiki's text). After Rama's coronation, Sita gifted Hanuman
+          a priceless pearl necklace. Hanuman cracked each pearl open, searching for Rama's name inside, saying nothing
+          had value without it. When asked where Rama lived in him, he opened his chest to reveal Rama and Sita enshrined
+          in his heart. Lesson: true love and devotion seek meaning beyond outward glitter.
+      - topic: "Hanuman teaches proud Bhima humility in the forest"
+        context: |
+          Mahabharata, Vana Parva. Searching for the celestial saugandhika flower for Draupadi, mighty Bhima encountered an
+          old monkey blocking the path and arrogantly ordered him to move his tail. When Bhima could not budge the tail
+          with all his strength, the monkey revealed himself as Hanuman, his elder brother through Vayu, and blessed him.
+          Lesson: true strength is never loud or arrogant; humility keeps even the strongest grounded.
+      - topic: "Hanuman gives Sita Rama's signet ring in Ashoka Vatika"
+        context: |
+          Valmiki Ramayana, Sundara Kanda. Desperate in captivity in Lanka, Sita wondered whether the small vanara speaking
+          Rama's praises was an illusion. Hanuman bowed humbly and presented Rama's golden signet ring, speaking softly of
+          Rama's grief and devotion until hope lit Sita's eyes again. Lesson: hope travels fastest through gentle words and
+          trustworthy proof.
+      - topic: "Hanuman and Makardhwaja: duty before personal bond"
+        context: |
+          Regional / folk Ramayana tradition (not in Valmiki's text). Guarding the gates of Patala Loka, the fierce warrior
+          Makardhwaja revealed he was born from a drop of Hanuman's sweat during his leap across the ocean. Hanuman felt
+          fatherly warmth, yet gently told him neither of them could abandon his sworn duty; after subduing him fairly,
+          Hanuman entrusted Patala to Makardhwaja's righteous rule. Lesson: honour your duty fairly even when emotions pull
+          you another way.
+      - topic: "Panchamukhi Hanuman: why Hanuman took five faces"
+        context: |
+          Regional / folk Ramayana tradition (Krittivasi Ramayana and later folklore). When Ahiravana hid Rama and
+          Lakshmana in the underworld, five lamps had to be extinguished in five directions simultaneously to break his
+          maya. Hanuman manifested five faces — Hanuman, Narasimha, Garuda, Varaha and Hayagriva — to snuff out every lamp
+          at once. Lesson: difficult problems require seeing from every direction with steady focus.
+
+  goddesses_shakti:
+    image_style: "epic devotional illustration inspired by traditional Indian miniature and Pahari painting, radiant divine Shakti iconography, rich crimson gold saffron palette, dramatic celestial lighting, highly detailed, no text, no watermark"
+    archetype: [cinematic_documentary, warm_narrative, moody_cinematic]
+    voice: [bf_emma, bm_george, am_fenrir]
+    pacing: moderate
+    hashtags: [maadurga, shakti, devi, hindugoddess, navaratri, indianculture]
+    direction: |
+      Retell one sacred story of a Hindu goddess or Shakti tradition as a dignified, inspiring parable with a clear modern
+      lesson. Stay faithful to the cited Purana or epic; where a detail belongs to regional or popular bhakti folklore,
+      say "in popular tradition". Name the goddess and the situation in the first sentence, cite the scripture faithfully,
+      and state the lesson plainly at the end. No mockery, no politics, no gore.
+    topics:
+      - topic: "Maa Durga and Mahishasura: calm strength over ego"
+        context: |
+          Devi Mahatmya / Durga Saptashati, Markandeya Purana. When the arrogant shape-shifting buffalo asura Mahishasura
+          drove the devas from heaven, their combined divine light coalesced into radiant ten-armed Maa Durga. Staying calm
+          through his illusions and fury, she defeated not just a warrior but unchecked ego. Lesson: true power is serene,
+          balanced and unshaken by arrogance.
+      - topic: "Goddess Parvati's penance: patience and unwavering resolve"
+        context: |
+          Shiva Purana and Kumarasambhava. Determined to win the austere Lord Shiva not through charm or beauty alone but
+          through inner strength, young Parvati meditated through scorching summers and icy winters, living on leaves and
+          then stillness alone. Shiva, moved by her quiet devotion, tested and accepted her as his equal partner. Lesson:
+          lasting respect and love grow from perseverance and sincerity.
+      - topic: "Maa Kali and Raktabija: stopping endless desires"
+        context: |
+          Devi Mahatmya / Durga Saptashati, Markandeya Purana. In battle every drop of Raktabija's blood falling to the
+          earth spawned a duplicate, symbolizing how feeding endless anger or desire only multiplies it. Maa Kali emerged
+          from Durga's brow to absorb each drop before it could take root, restoring peace. Lesson: break destructive
+          habits at the source before they multiply.
+      - topic: "Maa Annapurna: even Shiva learns the value of food"
+        context: |
+          Skanda Purana, Kashi Khanda and popular Shakta tradition. When Lord Shiva once playfully remarked that food too was
+          an illusion, Goddess Parvati withdrew as Annapurna, causing even Kashi to hunger. Understanding that compassion and
+          nourishment sustain all spiritual life, Shiva came humbly to her door with a begging bowl and received food with
+          gratitude. Lesson: never look down on the everyday work that feeds and sustains people.
+      - topic: "Maa Lakshmi rises from Samudra Manthan: why patience matters"
+        context: |
+          Vishnu Purana and Bhagavata Purana. During the churning of the cosmic ocean, poison appeared before treasures, and
+          only after enduring chaos and holding steady did luminous Maa Lakshmi emerge, choosing Vishnu for his calm
+          balance and dharma. Lesson: lasting prosperity arrives not to greed or haste, but to steady effort and grace.
+      - topic: "Maa Saraswati: why knowledge chooses humility"
+        context: |
+          Puranic tradition and popular folklore. Goddess Saraswati sits serene in white on a lotus with her veena and swan,
+          symbolizing purity of mind and discerning wisdom — the hamsa that separates milk from water. Tradition teaches she
+          never stays where pride, noise or disrespect dwell. Lesson: learning flourishes in quiet humility and clear
+          discernment.
+      - topic: "Savitri who outwitted Yama with pure wisdom"
+        context: |
+          Mahabharata, Vana Parva. When Yama arrived to claim her husband Satyavan's life, Princess Savitri followed calmly
+          and spoke such wise, dignified words about dharma that Yama granted her three boons — excluding Satyavan's life.
+          She cleverly asked for a hundred sons of her own, leaving Yama smiling at her wit and returning Satyavan. Lesson:
+          calm intelligence and steady love can turn even despair around.
+      - topic: "Maa Ganga descends to earth and Shiva holds the flood"
+        context: |
+          Valmiki Ramayana, Bala Kanda and Bhagavata Purana. After generations of prayer by King Bhagiratha, the fierce
+          heavenly river Ganga agreed to descend to redeem his ancestors, warning her torrent could shatter the earth.
+          Lord Shiva compassionately caught her in his matted locks and released her gently as a life-giving river. Lesson:
+          great power serves the world only when guided with restraint and humility.
+      - topic: "Goddess Meenakshi of Madurai: courage meets grace"
+        context: |
+          Thiruvilaiyadal Purana and Tamil Puranic tradition. Born from sacred fire as a warrior princess of Madurai,
+          Meenakshi conquered every direction with fearless skill and righteous justice. Only when she met Lord Sundareswarar
+          did her fiery strength soften into calm radiant balance. Lesson: courage and gentleness complete each other.
+      - topic: "Mata Sati: honour, self-respect and quiet renewal"
+        context: |
+          Shiva Purana and Devi Bhagavata Purana. When King Daksha deliberately dishonoured Lord Shiva at his grand yajna,
+          Sati arrived hoping to protect dignity and unity. Refusing to accept cruelty against what she revered, she stood
+          firm in her truth and later returned as Parvati to rebuild harmony. Lesson: dignity matters more than approval
+          from prideful people.
+      - topic: "Maa Katyayani: the power of collective purpose"
+        context: |
+          Devi Mahatmya and Vamana Purana tradition. Created when sages and devas united their devotion and focus, Goddess
+          Katyayani embodies clarity of intention that clears obstacles before major change. In Navaratri she is honored on
+          the sixth day for steadfast determination. Lesson: when good people unite around a clear purpose, fear loses its
+          grip.
+      - topic: "Nine nights of Maa Durga: the inner strengths of Navaratri"
+        format: long
+        context: |
+          Devi Mahatmya / Markandeya Purana and Devi Kavacha tradition. Walk gracefully through the Navadurga forms —
+          Shailaputri, Brahmacharini, Chandraghanta, Kushmanda, Skandamata, Katyayani, Kalaratri, Mahagauri and
+          Siddhidatri — explaining what everyday strength each form represents: grounding, patience, courage, creativity,
+          compassion, focus, fearlessness, clarity and fulfillment. Respectful non-sectarian tone, faithful to scripture.
+
+  puranas_devotees:
+    image_style: "epic cinematic illustration inspired by traditional Indian miniature painting, Puranic devotional art, luminous warm golden light, rich colors, highly detailed, no text, no watermark"
+    archetype: [warm_narrative, cinematic_documentary, moody_cinematic]
+    voice: [bm_george, am_fenrir, bf_emma]
+    pacing: moderate
+    hashtags: [puranas, bhakti, indianmythology, shiva, vishnu, ganesha]
+    direction: |
+      Retell one timeless story from the Puranas or Upanishads featuring iconic mythological figures, sages or devotees.
+      Stay faithful to the cited text; where details come from popular tradition, say "in popular tradition". Name the
+      character and conflict in the first sentence, cite the scripture faithfully, and finish with a practical modern
+      takeaway. Respectful, warm, non-sectarian tone; no gore or mockery.
+    topics:
+      - topic: "Prahlada and Narasimha: fearless faith against tyranny"
+        context: |
+          Bhagavata Purana and Vishnu Purana. Young Prince Prahlada refused to worship his arrogant father
+          Hiranyakashipu's ego and stayed calm and truthful through every test. When asked if the divine existed inside a
+          stone pillar, Prahlada answered yes with quiet certainty, and Lord Narasimha emerged to protect the innocent
+          without breaking Brahma's boon. Lesson: truth and gentle courage outlast fear and pride.
+      - topic: "Markandeya: devotion that stood calm before time"
+        context: |
+          Shiva Purana and Padma Purana. Destined to live only sixteen years, young sage Markandeya spent his days not in
+          panic but in grateful devotion. When the messenger of time arrived at the appointed hour, Markandeya clung with
+          calm faith to a Shiva linga and was blessed with timeless wisdom and longevity. Lesson: live every day fully with
+          purpose rather than fear of the clock.
+      - topic: "Nachiketa and Yama: the boy who refused empty wealth"
+        context: |
+          Katha Upanishad. Sent by his father in anger to Yama's gate, young Nachiketa waited patiently three days and was
+          offered three boons. Rejecting endless gold, kingdoms and long life, he insisted on learning the deepest truth
+          about what lasts beyond death. Yama praised him as a rare seeker of wisdom. Lesson: ask brave questions and value
+          wisdom over passing luxury.
+      - topic: "Dhruva and the pole star: unstoppable focus at age five"
+        context: |
+          Vishnu Purana and Bhagavata Purana. Hurt when denied a place on his father's lap, five-year-old Prince Dhruva
+          walked into the forest seeking an unshakable seat. Guided by Sage Narada, he meditated with extraordinary focus
+          until Lord Vishnu blessed him with the eternal shining Pole Star. Lesson: clear direction and steady effort turn
+          rejection into greatness.
+      - topic: "Why Ganesha broke his own tusk to write the Mahabharata"
+        context: |
+          Mahabharata and Puranic tradition. When Sage Vyasa asked Ganesha to transcribe the vast epic, Ganesha agreed on
+          one rule: Vyasa must never pause, while Vyasa insisted Ganesha understand every verse before writing it. When
+          his pen snapped mid-verse, Ganesha broke off his tusk rather than halt the sacred work. Lesson: dedication to
+          craft means finding a way instead of an excuse.
+      - topic: "Ganesha and Kartikeya's race around the world"
+        context: |
+          Shiva Purana, Rudra Samhita. Shiva and Parvati promised a golden mango to whichever son circled the world first.
+          Kartikeya raced across continents on his swift peacock, while wise Ganesha simply walked calmly around his
+          parents, declaring that parents are the entire world. Lesson: wisdom looks deeper than hurry, and gratitude starts
+          at home.
+      - topic: "King Bali and Vamana: pride measured in three steps"
+        context: |
+          Bhagavata Purana. Mighty King Mahabali ruled generously yet grew quietly proud of giving everything anyone
+          asked. Small Brahmin boy Vamana asked only for three paces of land. With two steps Vamana spanned earth and sky;
+          seeing Bali humble himself, Bali offered his own head for the third step and earned immortality in devotion.
+          Lesson: true generosity leaves pride behind.
+      - topic: "Sage Agastya drinks the ocean for the greater good"
+        context: |
+          Mahabharata, Vana Parva. When destructive beings hid deep inside the ocean so no one could stop them, the devas
+          turned to small-statured Sage Agastya. With calm resolve he drank the ocean dry so dharma could be restored, and
+          later let it fill again. Lesson: outer size never measures inner strength or responsibility.
+      - topic: "Shiva drinks Halahala: the courage to absorb poison"
+        context: |
+          Bhagavata Purana and Vishnu Purana. When churning the cosmic ocean released deadly Halahala poison before nectar,
+          everyone ran in fear. Lord Shiva calmly swallowed the poison and held it in his throat — turning it blue
+          (Neelakantha) — so the rest of the world could live safely. Lesson: mature leadership absorbs hardship instead
+          of passing anger to others.
+      - topic: "Garuda frees his mother from unfair bondage"
+        context: |
+          Mahabharata, Adi Parva. Determined to win freedom for his mother Vinata, mighty eagle Garuda bravely flew past
+          formidable guardians to bring the nectar amrita, yet refused to keep it for greed and kept his promise strictly.
+          Vishnu admired his selfless integrity and chose Garuda as his eternal companion. Lesson: courage paired with
+          honesty wins lasting trust.
+      - topic: "King Harishchandra and Sage Vishwamitra: the cost of truth"
+        context: |
+          Markandeya Purana and Devi Bhagavata Purana. Tested relentlessly by Sage Vishwamitra to see whether any king
+          could uphold absolute truth under crushing loss, Harishchandra gave up throne, comfort and wealth rather than
+          break his spoken word. Moved by his unbreakable integrity, his kingdom and peace were restored. Lesson: character
+          is revealed when honesty becomes expensive.
+      - topic: "King Rantideva: sharing the very last drop of water"
+        context: |
+          Bhagavata Purana. After forty-eight days of fasting, gentle King Rantideva was about to take his only sip of
+          water when weary strangers arrived asking for food and drink. He gave away his meal and water with a joyful
+          heart, praying only to feel and ease the pain of others. Lesson: empathy is richest when shared in scarcity.

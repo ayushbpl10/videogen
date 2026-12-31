@@ -66,19 +66,19 @@ def upload_rig(monkeypatch, statuses, tmp_path):
 
 def test_instagram_upload_polls_until_finished_with_trial(monkeypatch, tmp_path):
     v, posts = upload_rig(monkeypatch, ["IN_PROGRESS", "FINISHED"], tmp_path)
-    assert ig.upload(v, Metadata("t", "d", ["x"]), trial=True) == "M1"
+    assert ig.upload(v, Metadata("t", "d", ["x"], language="hi"), trial=True) == "M1"
     assert "trial_params" in posts[0][1]["data"]
 
 
 def test_instagram_upload_error_and_timeout(monkeypatch, tmp_path):
     v, _ = upload_rig(monkeypatch, ["ERROR"], tmp_path)
     with pytest.raises(RuntimeError, match="processing failed"):
-        ig.upload(v, Metadata("t", "d", ["x"]))
+        ig.upload(v, Metadata("t", "d", ["x"], language="hi"))
     v, _ = upload_rig(monkeypatch, ["IN_PROGRESS"] * 5, tmp_path)
     clock = iter([0, 0, 1000, 2000, 3000])
     monkeypatch.setattr(ig.time, "time", lambda: next(clock))
     with pytest.raises(TimeoutError):
-        ig.upload(v, Metadata("t", "d", ["x"]), timeout=10)
+        ig.upload(v, Metadata("t", "d", ["x"], language="hi"), timeout=10)
 
 
 # ---------- topics ----------

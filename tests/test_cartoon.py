@@ -52,6 +52,7 @@ def test_job_kind_validation_and_cartoon_instagram_routing():
     job = build_job(cfg, "a", "X")
     assert job.kind == "cartoon" and job.upload == ["youtube", "instagram"] and job.made_for_kids is False
     assert build_job({**cfg, "categories": {"a": {"topics": ["X"], "kind": "cartoon", "format": "long", "upload": ["youtube", "instagram"]}}}, "a", "X").upload == ["youtube"]
+    assert build_job({**cfg, "categories": {"a": {"topics": ["X"], "kind": "cartoon", "language": "en", "languages": ["en"], "upload": ["youtube", "instagram"]}}}, "a", "X").upload == ["youtube"]
     assert build_job({"categories": {"a": {"topics": ["X"]}}}, "a", "X").kind == "main"
 
 
@@ -137,7 +138,7 @@ def test_cartoon_hindi_narration_prefers_gemini_with_a_kids_voice(monkeypatch, t
     monkeypatch.setattr(ns.elevenlabs_tts, "configured", lambda: True)
     monkeypatch.setattr(ns.elevenlabs_tts, "synthesize", lambda *a: ["e.wav"])
     assert ns._tts("hi", ["x"], "af_heart", tmp_path, kids=True) == (["g.wav"], "gemini")
-    assert calls[0][0] == "Leda" and "young children" in calls[0][1]
+    assert calls[0][0] == "Leda" and calls[0][1] == ""
     monkeypatch.setenv("CARTOON_GEMINI_VOICE", "Puck")
     ns._tts("hi", ["x"], "af_heart", tmp_path, kids=True)
     assert calls[1][0] == "Puck"
@@ -163,7 +164,7 @@ def test_cartoon_generate_vets_and_voices_for_children(monkeypatch, tmp_path):
     monkeypatch.setattr(ns.factcheck, "check", lambda *a: {})
     monkeypatch.setattr(ns.safety, "vet", lambda texts, topic, lang, label, **k: seen.update(vet=k) or texts)
     monkeypatch.setattr(ns, "_tts", lambda lang, texts, voice, d, **k: seen.update(tts=k) or ([tmp_path / "a.wav"], "gemini"))
-    monkeypatch.setattr(ns, "_images", lambda job, lines, d: [tmp_path / "i.png"])
+    monkeypatch.setattr(ns, "_images", lambda job, lines, d, **k: [tmp_path / "i.png"])
     monkeypatch.setattr(ns.cards, "short_thumbnail", lambda *a, **k: None)
     monkeypatch.setattr(ns, "render_video", lambda *a, **k: (tmp_path / "short.mp4", tmp_path / "v.wav", 4.0))
     monkeypatch.setattr(ns.postprocess, "finalize", lambda v, a: (v, []))
@@ -363,7 +364,7 @@ def test_cmd_run_and_list_for_the_cartoon_pipeline(tmp_path, monkeypatch, capsys
     assert got == {"f": str(CARTOONS), "profile": "cartoon"}
     cli.cmd_list(argparse.Namespace(pipeline="cartoon"))
     out = capsys.readouterr().out
-    assert "[moral_stories] 14 topics, 0 used  <- next" in out and "[mythology_kids] 14 topics" in out and "next: moral_stories: The clever rabbit" in out
+    assert "[moral_stories] 14 topics, 0 used  <- next" in out and "[mythology_kids] 22 topics" in out and "next: moral_stories: The clever rabbit" in out
 
 
 def test_cmd_auth_flows(monkeypatch, capsys):

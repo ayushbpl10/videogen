@@ -156,6 +156,15 @@ def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
         "uploaded": {"youtube": "YT_LONG"},
     }), encoding="utf-8")
 
+    # English Short -> strictly excluded from Instagram uploads
+    f_en = lib / "en-short"
+    f_en.mkdir()
+    (f_en / "short.mp4").write_bytes(b"vid")
+    (f_en / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "short", "language": "en", "title": "English Short", "description": "D",
+        "targets": ["youtube", "instagram"], "uploaded": {"youtube": "YT_EN"},
+    }), encoding="utf-8")
+
     seen_ig = []
 
     class FakeIG:
@@ -172,6 +181,7 @@ def test_retry_unuploaded_instagram_backfill(tmp_path, monkeypatch):
     assert ("Old Short", "https://youtu.be/YT_OK") in seen_ig
     assert json.loads((f_ig / "meta.json").read_text(encoding="utf-8"))["uploaded"]["instagram"] == "IG_MEDIA_1"
     assert "instagram" not in json.loads((f_long / "meta.json").read_text(encoding="utf-8"))["uploaded"]
+    assert "instagram" not in json.loads((f_en / "meta.json").read_text(encoding="utf-8"))["uploaded"]
 
     # Cartoon channel Instagram backfill uses profile="cartoon"
     f_cart = lib / "cartoon-ig"

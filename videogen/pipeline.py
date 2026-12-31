@@ -121,6 +121,14 @@ def _upload_all(pending: dict[str, Any], state: State) -> list[str]:
             pending["opts"]["youtube"]["profile"] = profile
             pending["opts"]["youtube"]["made_for_kids"] = made_for_kids
         else:
+            if target == "instagram":
+                job_lang = str(pending.get("job", {}).get("language") or meta.language or "").strip().lower()
+                if job_lang != "hi":
+                    log.info("skipping instagram upload for non-Hindi video (language=%r)", job_lang)
+                    pending["done"][target] = "SKIPPED:non-hindi"
+                    state.data["pending"] = pending
+                    state.save()
+                    continue
             profile = "cartoon" if job_kind == "cartoon" else ""
             if profile:
                 pending.setdefault("opts", {}).setdefault(target, {})["profile"] = profile
@@ -188,19 +196,14 @@ def collect_metrics() -> int:
         return total
 
 
-def _produce(job: Job, runs: Path, _retried_clean_tts: bool = False):
-    """Generate the video and its metadata, safety-vetted. Raises safety.ContentBlocked (with the video, if any).
-    If the pre-publish gate detects a spoken prompt leak on a Hindi video, automatically rebuilds once with clean
-    edge_tts narration and re-verifies before publishing."""
-    tts = None
+def _produce_once(job: Job, runs: Path):
     if job.format == "long":
         from . import longform
 
         lr = longform.generate_long(job, runs)
         video, meta, hook, duration = lr.video, lr.meta, lr.meta.title, lr.duration
         script_text = " ".join(ln.text for s in lr.script.sections for ln in s.lines) if lr.script else ""
-        if job.language == "hi" and (lr.video.parent / "tts" / "elevenlabs").exists():
-            tts = "elevenlabs"
+        tts = "elevenlabs" if (job.language == "hi" and (lr.video.parent / "tts" / "elevenlabs").exists()) else None
         opts = {"youtube": {"shorts": False, "thumbnail": str(lr.thumbnail), "captions": str(lr.srt), **channel_opts(job)}}
         queue_after = [{"category": job.category, "entry": e} for e in lr.shorts]
         style = {"voice": job.voice, "format": "long"}
@@ -221,30 +224,63 @@ def _produce(job: Job, runs: Path, _retried_clean_tts: bool = False):
         queue_after = []
         style = {k: getattr(job, k) for k in ("archetype", "voice", "pacing", "visuals", "cta")}
     meta.language, meta.kind = job.language, job.kind
+    return video, meta, hook, duration, opts, queue_after, style, script_text, tts
+
+
+def _produce(job: Job, runs: Path):
+    """Automated feedback & quality-scoring loop: generates, cleans metadata, scores across Audio (35),
+    Video (35), Output (20) & Polish (10), and repeats targeted fixes (loudness normalization, clean edge_tts
+    narration, visual re-render) up to MAX_VIDEO_QUALITY_CYCLES until a video clears VIDEO_PUBLISH_MIN_SCORE."""
+    max_cycles = videocheck.max_quality_cycles()
+    tts_env = "CARTOON_HINDI_TTS" if job.kind == "cartoon" else "HINDI_TTS"
+    prev_tts = os.environ.get(tts_env)
+    last_video = last_meta = None
     try:
-        meta = safety.vet_metadata(meta, job.topic, job.language, kids=job.kind == "cartoon")
-        videocheck.verify(video, job.topic, job.language, script_text, kids=job.kind == "cartoon")
-    except safety.ContentBlocked as blocked:
-        has_leak = any("spoken prompt leak" in str(r) for r in (blocked.reasons or []))
-        if has_leak and job.language == "hi" and not _retried_clean_tts:
-            log.warning("spoken prompt leak caught before publish for %r; retrying once with clean edge_tts narration", job.topic)
-            events.emit("video_check_autofix", topic=job.topic, reason="spoken_prompt_leak", action="retry_edge_tts")
-            tts_env = "CARTOON_HINDI_TTS" if job.kind == "cartoon" else "HINDI_TTS"
-            prev = os.environ.get(tts_env)
-            os.environ[tts_env] = "edge_tts"
+        for attempt in range(1, max_cycles + 1):
+            video, meta, hook, duration, opts, queue_after, style, script_text, tts = _produce_once(job, runs)
+            meta = videocheck.fix_metadata_issues(meta, job.topic, job.language)
+            last_video, last_meta = video, meta
             try:
-                return _produce(job, runs, _retried_clean_tts=True)
-            finally:
-                if prev is None:
-                    os.environ.pop(tts_env, None)
-                else:
-                    os.environ[tts_env] = prev
-        blocked.video, blocked.meta = video, meta
-        raise
-    if tts == "elevenlabs" and elevenlabs_tts.attribution_needed():       # free-plan terms: credit ElevenLabs in the title
-        meta.title = elevenlabs_tts.attribute(meta.title)
-        meta.description += "\n\nVoice: elevenlabs.io"
-    return video, meta, hook, duration, opts, queue_after, style
+                meta = safety.vet_metadata(meta, job.topic, job.language, kids=job.kind == "cartoon")
+                videocheck.verify(video, job.topic, job.language, script_text, kids=job.kind == "cartoon",
+                                  meta=meta, fmt=job.format, attempt=attempt)
+                if tts == "elevenlabs" and elevenlabs_tts.attribution_needed():
+                    meta.title = elevenlabs_tts.attribute(meta.title)
+                    meta.description += "\n\nVoice: elevenlabs.io"
+                return video, meta, hook, duration, opts, queue_after, style
+            except safety.ContentBlocked as blocked:
+                joined = " ".join(str(r) for r in (blocked.reasons or [])).lower()
+                if "effectively silent" in joined:
+                    norm = videocheck.auto_normalize_audio(video, video.with_name("normalized.mp4"))
+                    if norm:
+                        events.emit("video_check_autofix", topic=job.topic, reason="low_volume",
+                                    action="normalize_audio", attempt=attempt)
+                        videocheck.verify(norm, job.topic, job.language, script_text, kids=job.kind == "cartoon",
+                                          meta=meta, fmt=job.format, attempt=attempt)
+                        if tts == "elevenlabs" and elevenlabs_tts.attribution_needed():
+                            meta.title = elevenlabs_tts.attribute(meta.title)
+                            meta.description += "\n\nVoice: elevenlabs.io"
+                        return norm, meta, hook, duration, opts, queue_after, style
+                is_audio = any(k in joined for k in ("spoken prompt leak", "language mismatch",
+                                                    "audio track incorrect", "missing audio", "silence"))
+                is_visual = any(k in joined for k in ("frozen frames", "black frames", "orientation mismatch",
+                                                      "visuals do not match", "composite video score", "below minimum"))
+                if attempt < max_cycles and (is_audio or is_visual):
+                    action = "retry_edge_tts" if (is_audio and job.language == "hi") else "rerender_video"
+                    log.warning("quality cycle %d/%d failed for %r (%s); applying %s",
+                                attempt, max_cycles, job.topic, joined[:140], action)
+                    events.emit("video_check_autofix", topic=job.topic, reason="quality_cycle_retry",
+                                action=action, attempt=attempt)
+                    if action == "retry_edge_tts":
+                        os.environ[tts_env] = "edge_tts"
+                    continue
+                blocked.video, blocked.meta = last_video, last_meta
+                raise
+    finally:
+        if prev_tts is None:
+            os.environ.pop(tts_env, None)
+        else:
+            os.environ[tts_env] = prev_tts
 
 
 def _variants(job: Job, entry: Any) -> list[dict[str, Any]]:
@@ -394,10 +430,11 @@ def retry_unuploaded(profile: str = "main") -> dict[str, str]:
 
                 targets = m.get("targets")
                 is_short = m.get("format", "short") != "long"
+                lang = str(m.get("language") or "hi").strip().lower()
                 ig_mod = UPLOADERS["instagram"]
                 ig_prof = "" if profile == "main" else profile
                 want_yt = not yt_stopped and (targets is None or "youtube" in targets)
-                want_ig = is_short and (ig_mod.configured(ig_prof) if ig_prof else ig_mod.configured()) and (
+                want_ig = is_short and lang == "hi" and (ig_mod.configured(ig_prof) if ig_prof else ig_mod.configured()) and (
                     targets is None or "instagram" in targets
                 )
 
@@ -649,13 +686,14 @@ def verify_library(profile: str = "main") -> dict[str, Any]:
             total += 1
             probs: list[str] = []
             is_short = m.get("format", "short") != "long"
+            lang = str(m.get("language") or "hi").strip().lower()
             uploaded = m.get("uploaded") or {}
             yt_id = str(uploaded.get("youtube") or "")
             if yt_id and not yt_id.startswith(("FAILED", "SKIPPED")):
                 yt_ok += 1
             else:
                 probs.append(f"missing YouTube ({yt_id or 'none'})")
-            if is_short and check_ig:
+            if is_short and check_ig and lang == "hi":
                 shorts_total += 1
                 ig_id = str(uploaded.get("instagram") or "")
                 if ig_id and not ig_id.startswith(("FAILED", "SKIPPED")):

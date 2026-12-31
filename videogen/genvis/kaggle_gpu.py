@@ -56,7 +56,10 @@ try:
         pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
         for it in P["items"]:
             try:
-                img = pipe(it["prompt"], num_inference_steps=4, guidance_scale=0, width=it["w"], height=it["h"]).images[0]
+                kw = {"num_inference_steps": 4, "guidance_scale": 0, "width": it["w"], "height": it["h"]}
+                if it.get("seed") is not None:
+                    kw["generator"] = torch.Generator("cuda").manual_seed(int(it["seed"]))
+                img = pipe(it["prompt"], **kw).images[0]
                 img.save(os.path.join(OUT, it["id"] + ".png")); status["ok"].append(it["id"])
             except Exception as e:
                 status["failed"][it["id"]] = repr(e)[:300]
@@ -74,8 +77,11 @@ try:
             try:
                 w, h = it["w"] - (it["w"] % 32), it["h"] - (it["h"] % 32)
                 img = Image.open(io.BytesIO(base64.b64decode(it["image_b64"]))).convert("RGB").resize((w, h))
-                frames = pipe(image=img, prompt=it["prompt"], negative_prompt=neg, height=h, width=w,
-                              num_frames=P.get("frames", 49), guidance_scale=3.0, num_inference_steps=P.get("steps", 20)).frames[0]
+                kw = {"image": img, "prompt": it["prompt"], "negative_prompt": neg, "height": h, "width": w,
+                      "num_frames": P.get("frames", 49), "guidance_scale": 3.0, "num_inference_steps": P.get("steps", 20)}
+                if it.get("seed") is not None:
+                    kw["generator"] = torch.Generator("cpu").manual_seed(int(it["seed"]))
+                frames = pipe(**kw).frames[0]
                 export_to_video(frames, os.path.join(OUT, it["id"] + ".mp4"), fps=24); status["ok"].append(it["id"])
             except Exception as e:
                 status["failed"][it["id"]] = repr(e)[:300]; traceback.print_exc()

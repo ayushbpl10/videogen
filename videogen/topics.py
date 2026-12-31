@@ -152,6 +152,8 @@ def build_job(
     )
     if job.format == "long":      # long-form videos are YouTube only
         job.upload = [u for u in job.upload if u == "youtube"]
+    if job.language != "hi":      # Instagram is strictly Hindi-only
+        job.upload = [u for u in job.upload if u != "instagram"]
     job.validate()
     return job
 

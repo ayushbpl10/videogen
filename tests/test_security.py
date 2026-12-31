@@ -28,7 +28,7 @@ def test_instagram_token_only_in_header(tmp_path, monkeypatch):
     with patch.object(instagram.requests, "post") as post, patch.object(instagram.requests, "get") as get:
         post.side_effect = [ok({"id": "C"}), ok({"success": True}), ok({"id": "M"})]
         get.return_value = ok({"status_code": "FINISHED"})
-        instagram.upload(v, Metadata("T", "D"), poll_interval=0)
+        instagram.upload(v, Metadata("T", "D", language="hi"), poll_interval=0)
         instagram.metrics("M")
         instagram.check = None
     for c in [*post.call_args_list, *get.call_args_list]:

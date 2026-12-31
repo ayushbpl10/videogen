@@ -59,6 +59,8 @@ SPEC: tuple[Setting, ...] = (
     Setting("SAFETY_FIX_ROUNDS", "Rewrite attempts before holding", "Safety", "int", "2", lo=0, hi=4),
     Setting("VIDEO_CHECK", "Verify final video audio & visual relevance", "Safety", "bool", "true", "Checks audio stream, sync, and audio-to-visual relevance before upload"),
     Setting("VIDEO_CHECK_MIN_SCORE", "Minimum video QA score (0-10)", "Safety", "int", "6", lo=1, hi=10),
+    Setting("VIDEO_PUBLISH_MIN_SCORE", "Publish gate minimum score (0-100)", "Safety", "int", "75", "Composite score across Audio (35), Video (35), Output (20), Polish (10)", lo=40, hi=100),
+    Setting("MAX_VIDEO_QUALITY_CYCLES", "Max review-and-fix retry cycles", "Safety", "int", "4", "Repeats targeted fixes until the video clears the publish score gate", lo=1, hi=6),
     Setting("VIDEO_CHECK_FAIL_OPEN", "Publish if video QA API is unavailable", "Safety", "bool", "true", "Deterministic audio/sync checks always block broken videos"),
     Setting("DISCLAIMER", "Add the disclaimer to descriptions and captions", "Safety", "bool", "true"),
     Setting("HINDI_TTS", "Hindi narration order", "Generation", "choice", "elevenlabs,gemini,edge_tts",
@@ -91,6 +93,14 @@ SPEC: tuple[Setting, ...] = (
     Setting("KAGGLE_WEEKLY_HOURS", "Kaggle weekly GPU cap (hours)", "Visuals", "float", "25", lo=0, hi=30),
     Setting("KAGGLE_RESERVE_HOURS", "Kaggle hours never used", "Visuals", "float", "2", lo=0, hi=30),
     Setting("KAGGLE_HERO_CLIPS", "Motion clips per long video", "Visuals", "int", "2", lo=0, hi=6),
+    Setting("SHORT_ANIMATE_MODE", "Short character animation mode", "Visuals", "choice", "hero", "hero = animate hook/climax/payoff, all = every shot, off = Ken Burns only", choices=("hero", "all", "off")),
+    Setting("SHORT_HERO_CLIPS", "Animated hero clips per Short", "Visuals", "int", "3", lo=0, hi=10),
+    Setting("CHARACTER_SHEETS_ENABLED", "Cache character reference sheets", "Visuals", "bool", "true", "Reuse approved character portraits across shots and episodes"),
+    Setting("CHARACTER_CONSISTENCY_GEMINI", "Use Gemini reference-image frames", "Visuals", "bool", "false", "Lock character faces via Gemini image editing when enabled"),
+    Setting("MULTIVOICE_ENABLED", "Multi-voice character dialogue", "Generation", "bool", "false", "Use distinct voices for narrator vs goddess/character dialogue"),
+    Setting("KARAOKE_CAPTIONS", "Word-by-word gold karaoke captions", "Visuals", "bool", "true", "Highlight each spoken Devanagari word as it is narrated"),
+    Setting("SHORT_SFX_ENABLED", "Procedural devotional SFX cues", "Generation", "bool", "true", "Layer subtle bell/conch/flute/wind/whoosh transitions"),
+    Setting("SHORT_XFADE_SEC", "Scene dissolve duration (s)", "Visuals", "float", "0.22", lo=0.0, hi=0.6),
 )
 BY_KEY = {s.key: s for s in SPEC}
 

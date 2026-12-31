@@ -29,7 +29,7 @@ GEMINI_VOICES = {
     "Enceladus", "Erinome", "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia", "Leda", "Orus", "Puck", "Pulcherrima",
     "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi",
 }
-DEFAULT_STYLE = "calm, warm, reverent storytelling voice at a natural, unhurried pace"
+DEFAULT_STYLE = ""
 _last_call = 0.0
 
 

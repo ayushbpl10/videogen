@@ -99,3 +99,22 @@ def test_missing_footage_key_fails_fast(env, monkeypatch):
     monkeypatch.setenv("ALLOW_NO_FOOTAGE", "true")
     pipeline.run_once(env.topics, upload=False)
     assert env.gen == ["A1"]
+
+
+def test_upload_all_skips_instagram_for_non_hindi(env, monkeypatch):
+    ig = FakeUploader()
+    monkeypatch.setitem(pipeline.UPLOADERS, "instagram", ig)
+    state = State(env.tmp / "data" / "state.json")
+    v = env.tmp / "v.mp4"
+    v.write_bytes(b"v")
+    pending = {
+        "job": {"topic": "T", "category": "c", "kind": "main", "language": "en"},
+        "video": str(v),
+        "meta": {"title": "T", "description": "D", "language": "en"},
+        "targets": ["instagram"],
+        "opts": {},
+        "done": {},
+    }
+    assert pipeline._upload_all(pending, state) == []
+    assert pending["done"]["instagram"] == "SKIPPED:non-hindi"
+    assert ig.calls == 0

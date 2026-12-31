@@ -70,6 +70,8 @@ def upload(video: Path, meta: Metadata, trial: bool = False, poll_interval: floa
            profile: str = "", youtube_url: str = "") -> str:
     """Publish a Reel. `profile` picks the account's credentials ("" = main, "cartoon" = CARTOON_IG_*).
     `youtube_url`, when set, is added to the caption to drive reach back to YouTube."""
+    if (meta.language or "").strip().lower() != "hi":
+        raise ValueError(f"Instagram uploads are strictly Hindi-only (got language={meta.language!r})")
     ig_id, token = os.environ[_key("USER_ID", profile)], os.environ[_key("ACCESS_TOKEN", profile)]
     data = {
         "media_type": "REELS",

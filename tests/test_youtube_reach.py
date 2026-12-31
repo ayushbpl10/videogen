@@ -169,6 +169,63 @@ def test_enhance_metadata_and_idempotency(monkeypatch):
     assert metadata._strip_generated_footer("Body\n\n\n\n#tag1 #tag2") == "Body"
 
 
+def test_scripture_reference_extraction_and_hindi_metadata(monkeypatch):
+    from videogen.topics import load_topics, build_job
+    from pathlib import Path
+
+    assert metadata.extract_scripture_ref("") == ""
+    assert metadata.extract_scripture_ref("A story with no known text") == ""
+    ref = metadata.extract_scripture_ref("Valmiki Ramayana, Sundara Kanda. Hanuman crossed the ocean to find Sita.")
+    assert "Valmiki Ramayana" in ref and "Sundara Kanda" in ref
+    long_ref = metadata.extract_scripture_ref("Devi Mahatmya / Durga Saptashati " + "and very long ancient commentary " * 5)
+    assert len(long_ref) <= 90
+
+    # Fallback metadata attaches scripture reference in Hindi (संदर्भ:) and English (Reference:)
+    job_hi = Job(
+        category="goddesses_shakti",
+        topic="Maa Durga and Mahishasura",
+        context="Devi Mahatmya / Durga Saptashati, Markandeya Purana. Maa Durga defeated ego calmly.",
+        language="hi",
+        languages=["hi"],
+        hashtags=["maadurga", "shakti"],
+    )
+    monkeypatch.setattr(metadata, "_endpoint", lambda: False)
+    fb_hi = metadata.fallback_metadata(job_hi, {"scenes": [{"script_line": "माँ दुर्गा की शांत शक्ति।"}]})
+    assert "संदर्भ:" in fb_hi.description and "Devi Mahatmya" in fb_hi.description
+    fb_en = metadata.fallback_metadata(
+        Job(category="puranas_devotees", topic="Nachiketa", context="Katha Upanishad. Wisdom over gold.", language="en", languages=["en"]),
+        {"scenes": [{"script_line": "Nachiketa asked brave questions."}]},
+    )
+    assert "Reference: Katha Upanishad" in fb_en.description
+
+    # Enhance preserves संदर्भ: block and passes reference into prompt
+    monkeypatch.setattr(metadata, "_endpoint", lambda: True)
+    seen = []
+    monkeypatch.setattr(metadata, "chat", lambda prompt, **k: seen.append(prompt) or json.dumps({
+        "title": "माँ दुर्गा की शांत शक्ति",
+        "description": "अहंकार पर शांत साहस की विजय।",
+        "hashtags": ["माँदुर्गा", "shakti"],
+        "youtube_tags": ["Maa Durga story"],
+    }))
+    up = metadata.enhance_metadata(
+        Metadata("माँ दुर्गा", "कथा का सार।\n\nसंदर्भ: दुर्गा सप्तशती, मार्कंडेय पुराण", ["maadurga"], language="hi"),
+        topic="Maa Durga and Mahishasura",
+        context="Devi Mahatmya / Durga Saptashati, Markandeya Purana.",
+        shorts=True,
+    )
+    assert "संदर्भ: दुर्गा सप्तशती, मार्कंडेय पुराण" in up.description
+    assert "Scripture/folklore reference:" in seen[0] and "संदर्भ:" in seen[0]
+
+    # Every single topic in config/topics.yaml loads and validates cleanly
+    cfg = load_topics(Path(__file__).resolve().parent.parent / "config" / "topics.yaml")
+    assert {"mahabharata", "ramayana", "goddesses_shakti", "puranas_devotees"} <= set(cfg["categories"])
+    for cname, cat in cfg["categories"].items():
+        assert len(cat["topics"]) >= 12
+        for entry in cat["topics"]:
+            j = build_job(cfg, cname, entry)
+            assert j.language == "hi" and len(j.context) > 80
+
+
 def test_longform_build_metadata_includes_description_and_tags():
     job = Job(category="ramayana", topic="Hanuman", hashtags=["ramayana", "hanuman", "dharma", "storytime"])
     sc = lf_script.Script(
@@ -411,8 +468,16 @@ def test_verify_library_and_cli(tmp_path, monkeypatch, capsys):
         "uploaded": {"youtube": "FAILED:upload", "instagram": "SKIPPED:not-configured"},
     }))
 
+    en_v = lib / "en-short"
+    en_v.mkdir()
+    (en_v / "meta.json").write_text(json.dumps({
+        "kind": "main", "format": "short", "language": "en", "hashtags": ["ramayana"],
+        "youtube_description": "Story.\n\n#Shorts #ramayana",
+        "uploaded": {"youtube": "YT_EN"},
+    }))
+
     s = pipeline.verify_library("main")
-    assert s["total"] == 2 and s["yt_ok"] == 1 and s["ig_ok"] == 1 and s["shorts_total"] == 2 and s["meta_ok"] == 1
+    assert s["total"] == 3 and s["yt_ok"] == 2 and s["ig_ok"] == 1 and s["shorts_total"] == 2 and s["meta_ok"] == 2
     assert len(s["issues"]) == 1 and len(s["issues"][0]["problems"]) == 3
     with pytest.raises(SystemExit) as e1:
         cli.cmd_verify(SimpleNamespace(pipeline="main"))

@@ -25,6 +25,9 @@ def test_registry_is_sane_and_unambiguous():
     ("The situation was valid", []),                                   # no accidental matches inside other words
     ("Indrajit fought Lakshmana", ["Indrajit", "Lakshmana"]),         # Indra must not match inside Indrajit
     ("KRISHNA and arjun", ["Krishna", "Arjuna"]),
+    ("माँ काली और अन्नपूर्णा तथा प्रह्लाद", ["Kali", "Annapurna", "Prahlada"]),
+    ("Anjani and Kesari blessed Hanuman", ["Anjani", "Kesari", "Hanuman"]),
+    ("Savitri, Nachiketa and Garuda", ["Savitri", "Nachiketa", "Garuda"]),
 ])
 def test_find_matches_names_in_both_scripts(text, keys):
     assert [c.key for c in ch.find(text)] == keys

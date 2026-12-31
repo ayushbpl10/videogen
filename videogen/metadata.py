@@ -156,14 +156,59 @@ class Metadata:
         return body[:2200]
 
 
-LANG_NOTE = {"hi": ("Write the title, ig_hook and description in Hindi (Devanagari) and end the description with one concise English "
-                    "summary sentence containing key English search terms (character/epic names). "
-                    "Hashtags: a mix of Hindi (Devanagari) and English tags. youtube_tags: a mix of Hindi and English search phrases.\n")}
+LANG_NOTE = {
+    "hi": (
+        "Write the title, ig_hook and description in crisp, natural Hindi (Devanagari). "
+        "Put the deity/character name in Hindi in the title for search (e.g., हनुमान जी, माँ दुर्गा, श्रीकृष्ण, महादेव). "
+        "Include one faithful scripture/folklore reference line inside the description in Hindi "
+        "(e.g., 'संदर्भ: वाल्मीकि रामायण, सुंदरकांड' or 'संदर्भ: दुर्गा सप्तशती, मार्कंडेय पुराण' or 'संदर्भ: लोक परंपरा / रामचरितमानस') "
+        "using ONLY references present in the source context or narration — never invent verse numbers. "
+        "End the description with one concise English summary sentence containing key English search terms (character/epic/scripture names). "
+        "Hashtags: a mix of Hindi (Devanagari) and English tags. youtube_tags: a mix of Hindi and English search phrases "
+        "(include deity + story + scripture terms).\n"
+    ),
+    "en": (
+        "If the source context names a scripture or folklore tradition (e.g., Valmiki Ramayana, Sundara Kanda; "
+        "Devi Mahatmya / Markandeya Purana; Bhagavata Purana), include one faithful reference sentence using ONLY "
+        "the reference present in the source context or narration — never invent verse numbers.\n"
+    ),
+}
 
 
 KIDS_NOTE = ("This is a cartoon for young children: a warm, playful, child-friendly title (no clickbait, no scary words) and a "
              "description that clearly states the moral of the story for parents and kids. Hashtags and youtube_tags include "
              "kids/moral-story words. Do not ask viewers to comment.\n")
+
+
+_SCRIPTURE_PATTERNS: tuple[re.Pattern, ...] = (
+    re.compile(r"\b(?:Valmiki(?:'s)?\s+Ramayana|Ramayana(?:\s+tradition)?|Ramcharitmanas|Hanuman\s+Chalisa|Krittivasi\s+Ramayana)\b[^.;]*", re.I),
+    re.compile(r"\b(?:Bala|Ayodhya|Aranya|Kishkindha|Sundara|Yuddha|Uttara)\s+Kanda(?:\s+and\s+(?:Bala|Ayodhya|Aranya|Kishkindha|Sundara|Yuddha|Uttara)\s+Kanda)?\b", re.I),
+    re.compile(r"\b(?:Adi|Sabha|Vana|Virata|Udyoga|Bhishma|Drona|Karna|Shalya|Sauptika|Shanti|Mahaprasthanika|Svargarohana)\s+Parva(?:\s+and\s+\w+\s+Parva)?\b", re.I),
+    re.compile(r"\b(?:Bhagavad\s+Gita(?:\s*\([^)]+\))?|Devi\s+Mahatmya(?:\s*/\s*Durga\s+Saptashati)?|Durga\s+Saptashati|Devi\s+Bhagavata(?:\s+Purana)?)\b[^.;]*", re.I),
+    re.compile(r"\b(?:Markandeya|Shiva|Vishnu|Bhagavata|Skanda|Padma|Vamana|Matsya|Linga|Brahmanda|Vayu|Garuda|Thiruvilaiyadal)\s+Purana\b[^.;]*", re.I),
+    re.compile(r"\b(?:Katha|Kena|Mundaka)\s+Upanishad\b", re.I),
+    re.compile(r"\b(?:Panchatantra|Hitopadesha|Jataka\s+tale|Kumarasambhava)\b", re.I),
+    re.compile(r"\b(?:Popular\s+tradition|Regional\s*/\s*folk|Folk\s+tradition|Bhakti\s+tradition|Akbar\s+and\s+Birbal\s+tale)[^.;]*", re.I),
+)
+
+
+def extract_scripture_ref(context: str, topic: str = "") -> str:
+    """Pull canonical scripture/folklore reference(s) mentioned in `context` (never fabricates verse numbers)."""
+    text = (context or "").strip()
+    if not text:
+        return ""
+    found: list[str] = []
+    seen: set[str] = set()
+    for pat in _SCRIPTURE_PATTERNS:
+        for m in pat.finditer(text):
+            val = " ".join(m.group(0).split()).strip(" ,.;:-")
+            if len(val) > 90:
+                val = val[:90].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+            key = val.lower()
+            if val and key not in seen:
+                seen.add(key)
+                found.append(val)
+    return "; ".join(found[:2])
 
 
 def fallback_metadata(job: Job, score: dict) -> Metadata:
@@ -173,13 +218,17 @@ def fallback_metadata(job: Job, score: dict) -> Metadata:
     raw_title = (first if (job.language == "hi" and is_dev and first) else job.topic)[:95]
     title = characters.proofread_devanagari(raw_title)
     summary = _truncate_text(characters.proofread_devanagari(script), 400)
+    ref = extract_scripture_ref(job.context, job.topic)
+    if ref:
+        label = "संदर्भ" if job.language == "hi" else "Reference"
+        summary = f"{summary}\n\n{label}: {ref}".strip()
     return Metadata(
         title=title,
         language=job.language,
         kind=job.kind,
         description=summary,
         hashtags=_clean_tags([*job.hashtags[:3], job.category, *job.hashtags[3:]]),
-        youtube_tags=_clean_keywords([job.topic, job.category, *job.hashtags]),
+        youtube_tags=_clean_keywords([job.topic, job.category, *([ref] if ref else []), *job.hashtags]),
     )
 
 
@@ -310,14 +359,18 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
     if not _endpoint():
         return fb
     script = "\n".join(s["script_line"] for s in score.get("scenes", []))
+    ref = extract_scripture_ref(job.context, job.topic)
+    ctx_block = f"\nSource context:\n{job.context[:600]}" if job.context else ""
+    ref_block = f"\nScripture/folklore reference: {ref}" if ref else ""
     prompt = (
-        "Write SEO-friendly upload metadata for a short vertical video. Reply with JSON only: "
-        '{"title": "<=60 chars for YouTube Shorts: put the hook in the title, curiosity-driven, include the main topic/character keyword, never promise something the video does not deliver", '
-        '"ig_hook": "first line of the Instagram caption, <=90 chars, different wording from the title, makes people want to watch", '
-        '"description": "3-4 sentences (250-550 chars): start with a strong keyword-rich hook line for search results, summarize the story clearly, and end with the life lesson/moral. No hashtags, links, or disclaimers", '
-        '"hashtags": ["8-10 high-reach relevant single-word tags without # (mix of broad niche, epic/category, and topic/character tags; omit reels/shorts)"], '
+        "Write high-CTR, SEO-friendly upload metadata for a short vertical video. Reply with JSON only: "
+        '{"title": "<=60 chars for YouTube Shorts: strong emotional/curiosity hook with the main character/deity keyword, truthful and respectful, never promise something the video does not deliver", '
+        '"ig_hook": "first line of the Instagram caption, <=90 chars, punchy curiosity wording distinct from the title, makes viewers stop scrolling", '
+        '"description": "3-5 crisp sentences (280-650 chars): start with a strong keyword-rich hook line for search, summarize the story and key turning point, include an explicit faithful scripture/folklore reference (only if given in Source context/narration — never fabricate verse numbers), and end with the life lesson/moral. No hashtags, links, or disclaimers", '
+        '"hashtags": ["8-10 high-reach relevant single-word tags without # (mix of broad niche, deity/epic/scripture, and topic/character tags; omit reels/shorts)"], '
         '"youtube_tags": ["6-10 searchable YouTube keyword phrases, 2-4 words each, no #"]}\n\n'
-        f"{LANG_NOTE.get(job.language, '')}{KIDS_NOTE if job.kind == 'cartoon' else ''}Topic: {job.topic}\nCategory: {job.category}\nNarration:\n{script}"
+        f"{LANG_NOTE.get(job.language, '')}{KIDS_NOTE if job.kind == 'cartoon' else ''}"
+        f"Topic: {job.topic}\nCategory: {job.category}{ref_block}{ctx_block}\nNarration:\n{script}"
     )
     try:
         data = extract_json(chat(prompt, light=True))
@@ -326,9 +379,9 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         meta = _with_link(Metadata(
             title=str(data["title"]).strip()[:95] or fb.title,
             ig_hook=str(data.get("ig_hook", "")).strip()[:150],
-            description=str(data["description"]).strip()[:1000] or fb.description.split("\n\nFull video:")[0],
+            description=str(data["description"]).strip()[:1200] or fb.description.split("\n\nFull video:")[0],
             hashtags=_clean_tags([*job.hashtags[:3], *raw_tags, *job.hashtags[3:]]),
-            youtube_tags=_clean_keywords([*raw_keywords, job.topic, job.category, *job.hashtags]),
+            youtube_tags=_clean_keywords([*raw_keywords, job.topic, job.category, *([ref] if ref else []), *job.hashtags]),
             language=job.language,
             kind=job.kind,
         ), job)
@@ -342,7 +395,7 @@ def generate_metadata(job: Job, score: dict) -> Metadata:
         return fb
 
 
-_PRESERVED_PREFIXES = ("full video:", "voice:")
+_PRESERVED_PREFIXES = ("full video:", "voice:", "संदर्भ:", "reference:")
 
 
 def _extract_preserved_sections(text: str) -> list[str]:
@@ -381,15 +434,16 @@ def _preserve_title_attribution(new_title: str, old_title: str) -> str:
     return new_title
 
 
-def enhance_metadata(meta: Metadata, topic: str = "", shorts: bool = True) -> Metadata:
+def enhance_metadata(meta: Metadata, topic: str = "", shorts: bool = True, context: str = "") -> Metadata:
     """Upgrade an existing video's title, description, hashtags and YouTube search tags for better reach.
-    Preserves Full video links, Chapters, Sources and ElevenLabs attribution; safe to run repeatedly."""
+    Preserves Full video links, Chapters, Sources, scripture references and ElevenLabs attribution; safe to run repeatedly."""
     clean_desc = _strip_generated_footer(meta.description)
     preserved = _extract_preserved_sections(clean_desc)
     base_desc = "\n\n".join(b.strip() for b in clean_desc.split("\n\n") if b.strip() and b.strip() not in preserved).strip()
     old_title = meta.title.strip()
+    ref = extract_scripture_ref(context or base_desc, topic or old_title)
     merged_tags = _clean_tags([t for t in meta.hashtags if t.lower() not in (IG_ONLY_TAGS | SHORTS_ONLY_TAGS)])
-    merged_keywords = _clean_keywords([*meta.youtube_tags, *([topic] if topic else []), *merged_tags])
+    merged_keywords = _clean_keywords([*meta.youtube_tags, *([topic] if topic else []), *([ref] if ref else []), *merged_tags])
     out = Metadata(
         title=characters.proofread_devanagari(old_title or topic)[:95],
         description=characters.proofread_devanagari(clean_desc),
@@ -404,21 +458,22 @@ def enhance_metadata(meta: Metadata, topic: str = "", shorts: bool = True) -> Me
         return out
     fmt_label = "short vertical YouTube Short" if shorts else "long-form YouTube video"
     title_limit = 60 if shorts else 65
+    ref_line = f"\nScripture/folklore reference: {ref}" if ref else ""
     prompt = (
         f"Rewrite and improve the YouTube metadata for this existing {fmt_label} so it gets better search discovery and CTR. "
-        "Keep every claim faithful to the existing title/description. Reply with JSON only: "
-        f'{{"title": "<={title_limit} chars, appealing and curiosity-driven with main keyword, respectful and accurate", '
-        '"description": "3-4 sentences (250-550 chars): keyword-rich opening hook, clear summary, and takeaway/lesson. No hashtags, links, or disclaimers", '
+        "Keep every claim faithful to the existing title/description and never invent verse numbers. Reply with JSON only: "
+        f'{{"title": "<={title_limit} chars, compelling and curiosity-driven with main deity/character keyword, respectful and accurate", '
+        '"description": "3-5 crisp sentences (280-650 chars): keyword-rich opening hook, clear summary, faithful scripture/folklore reference if known, and takeaway/lesson. No hashtags, links, or disclaimers", '
         '"hashtags": ["8-10 high-reach relevant single-word tags without # (omit reels/shorts)"], '
         '"youtube_tags": ["6-10 searchable YouTube keyword phrases, 2-4 words each, no #"]}\n\n'
         f"{LANG_NOTE.get(meta.language, '')}{KIDS_NOTE if meta.kind == 'cartoon' else ''}"
-        f"Topic: {topic or old_title}\nExisting title: {old_title}\nExisting description:\n{base_desc or clean_desc}"
+        f"Topic: {topic or old_title}{ref_line}\nExisting title: {old_title}\nExisting description:\n{base_desc or clean_desc}"
     )
     try:
         data = extract_json(chat(prompt, light=True))
         new_title = characters.proofread_devanagari(str(data.get("title", "")).strip()[:95]) or out.title
         out.title = _preserve_title_attribution(new_title, old_title)
-        new_desc = characters.proofread_devanagari(str(data.get("description", "")).strip()[:1000]) or base_desc
+        new_desc = characters.proofread_devanagari(str(data.get("description", "")).strip()[:1200]) or base_desc
         parts = [new_desc] if new_desc else []
         for b in preserved:
             if b.lower() not in new_desc.lower():

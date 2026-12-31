@@ -19,7 +19,7 @@ def test_instagram_flow(tmp_path, monkeypatch):
     monkeypatch.setenv("IG_ACCESS_TOKEN", "tok")
     video = tmp_path / "v.mp4"
     video.write_bytes(b"x" * 10)
-    meta = Metadata("T", "D", ["a"])
+    meta = Metadata("T", "D", ["a"], language="hi")
     with patch.object(instagram.requests, "post") as post, patch.object(instagram.requests, "get") as get:
         post.side_effect = [_resp({"id": "C1"}), _resp({"success": True}), _resp({"id": "M1"})]
         get.side_effect = [_resp({"status_code": "IN_PROGRESS"}), _resp({"status_code": "FINISHED"})]
@@ -38,7 +38,18 @@ def test_instagram_error(tmp_path, monkeypatch):
     with patch.object(instagram.requests, "post") as post:
         post.return_value = _resp({"error": {"message": "bad"}}, ok=False, status=400)
         with pytest.raises(RuntimeError):
-            instagram.upload(video, Metadata("T", "D"))
+            instagram.upload(video, Metadata("T", "D", language="hi"))
+
+
+def test_instagram_rejects_non_hindi(tmp_path, monkeypatch):
+    monkeypatch.setenv("IG_USER_ID", "1")
+    monkeypatch.setenv("IG_ACCESS_TOKEN", "t")
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    with patch.object(instagram.requests, "post") as post:
+        with pytest.raises(ValueError, match="Hindi-only"):
+            instagram.upload(video, Metadata("T", "D", language="en"))
+        post.assert_not_called()
 
 
 def test_fallback_metadata_and_caption():
@@ -57,11 +68,11 @@ def test_instagram_trial_and_cover(tmp_path, monkeypatch):
     with patch.object(instagram.requests, "post") as post, patch.object(instagram.requests, "get") as get:
         post.side_effect = [_resp({"id": "C"}), _resp({"success": True}), _resp({"id": "M"})]
         get.return_value = _resp({"status_code": "FINISHED"})
-        instagram.upload(video, Metadata("T", "D"), trial=True, poll_interval=0)
+        instagram.upload(video, Metadata("T", "D", language="hi"), trial=True, poll_interval=0)
         data = post.call_args_list[0].kwargs["data"]
         assert data["thumb_offset"] == "1500" and json.loads(data["trial_params"]) == {"graduation_strategy": "MANUAL"}
         post.side_effect = [_resp({"id": "C"}), _resp({"success": True}), _resp({"id": "M"})]
-        instagram.upload(video, Metadata("T", "D"), poll_interval=0)
+        instagram.upload(video, Metadata("T", "D", language="hi"), poll_interval=0)
         assert "trial_params" not in post.call_args_list[3].kwargs["data"]
 
 
@@ -94,7 +105,7 @@ def test_instagram_retries_processing_failed_error(tmp_path, monkeypatch):
             _resp({"id": "M2"}),
         ]
         get.return_value = _resp({"status_code": "FINISHED"})
-        assert instagram.upload(video, Metadata("T", "D"), poll_interval=0) == "M2"
+        assert instagram.upload(video, Metadata("T", "D", language="hi"), poll_interval=0) == "M2"
     assert post.call_count == 5
 
     # Exhausting all 3 retries re-raises ProcessingFailedError
@@ -102,7 +113,7 @@ def test_instagram_retries_processing_failed_error(tmp_path, monkeypatch):
     with patch.object(instagram.requests, "post") as post:
         post.side_effect = [_resp({"id": "C1"}), fail, _resp({"id": "C2"}), fail, _resp({"id": "C3"}), fail]
         with pytest.raises(RuntimeError, match="ProcessingFailedError"):
-            instagram.upload(video, Metadata("T", "D"), poll_interval=0)
+            instagram.upload(video, Metadata("T", "D", language="hi"), poll_interval=0)
 
 
 def test_youtube_delete_video(monkeypatch):

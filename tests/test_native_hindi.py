@@ -57,7 +57,7 @@ def test_ass_helpers(tmp_path):
     text = out.read_text(encoding="utf-8")
     assert "PlayResX: 1080" in text and "Noto Sans Devanagari" in text and "{तीन}" not in text and "(तीन)" in text
     dialogue = [ln for ln in text.splitlines() if ln.startswith("Dialogue")]
-    assert len(dialogue) == 3 and dialogue[0].startswith("Dialogue: 0,0:00:00.00,") and dialogue[-1].endswith(",अंत")
+    assert len(dialogue) == 3 and dialogue[0].startswith("Dialogue: 0,0:00:00.00,") and "अंत" in dialogue[-1] and r"\kf" in dialogue[-1]
 
 
 # ---------------- narration and images ----------------
@@ -73,9 +73,13 @@ def test_images_fill_gaps_with_nearest_and_fail_when_none(monkeypatch, tmp_path)
     monkeypatch.setattr(ns.chain, "images", lambda prompts, w, h, out: seen.update(p=prompts, size=(w, h)) or [a, None, None, b])
     out = ns._images(hindi_job(), lines, tmp_path)
     assert out == [a, a, b, b] and seen["size"] == (768, 1152) and all("oil painting" in p and "no mockery" in p for p in seen["p"])
+    monkeypatch.setenv("ALLOW_TEXT_CARDS_ON_EXHAUSTION", "true")
     monkeypatch.setattr(ns.chain, "images", lambda *a: [None, None, None, None])
     cards_out = ns._images(hindi_job(), lines, tmp_path)
     assert len(cards_out) == 4 and all(c.exists() for c in cards_out)
+    monkeypatch.setenv("ALLOW_TEXT_CARDS_ON_EXHAUSTION", "false")
+    with pytest.raises(ns.ProviderExhausted):
+        ns._images(hindi_job(), lines, tmp_path)
 
 
 # ---------------- rendering ----------------
@@ -93,15 +97,18 @@ def render_rig(monkeypatch, music):
 @pytest.mark.parametrize("music", [Path("/m.mp3"), None])
 def test_render_video_filters_for_music_and_plain(monkeypatch, tmp_path, music):
     calls = render_rig(monkeypatch, music)
+    monkeypatch.setenv("SHORT_ANIMATE_MODE", "off")
+    monkeypatch.setenv("SHORT_XFADE_SEC", "0")
+    monkeypatch.setenv("SHORT_SFX_ENABLED", "false")
     lines = [Line("एक दो"), Line("तीन चार")]
     video, voice_wav, total = ns.render_video(lines, [tmp_path / "a.wav"] * 2, [tmp_path / "i.png"] * 2, "mood", tmp_path, with_music=bool(music))
-    cmd = " ".join(map(str, calls["ff"][0]))
-    assert calls["kb"] == [(1080, 1920, 0), (1080, 1920, 1)] and calls["concat"] == [2, 2] and total == 4.0
+    cmd = " ".join(map(str, calls["ff"][-1]))
+    assert calls["concat"] == [2, 2] and total == 4.0
     assert "ass=filename=" in cmd and "fontsdir=" in cmd and "loudnorm" in cmd and (("sidechaincompress" in cmd) == bool(music))
     assert (tmp_path / "captions.ass").exists() and video.name == "short.mp4" and voice_wav.name == "voice.wav"
     music_off = render_rig(monkeypatch, Path("/m.mp3"))
     ns.render_video(lines, [tmp_path / "a.wav"] * 2, [tmp_path / "i.png"] * 2, "mood", tmp_path, with_music=False)
-    assert "sidechaincompress" not in " ".join(map(str, music_off["ff"][0]))
+    assert "sidechaincompress" not in " ".join(map(str, music_off["ff"][-1]))
 
 
 def ff(*a):
@@ -145,8 +152,8 @@ def test_generate_wires_every_stage(monkeypatch, tmp_path):
     monkeypatch.setattr(ns.factcheck, "check", lambda texts, src, topic, kind: {1: "दो (सुधारा)"})
     monkeypatch.setattr(ns.safety, "vet", lambda texts, topic, lang, label, **k: [t + "!" for t in texts])
     monkeypatch.setattr(ns, "_tts", lambda lang, texts, voice, d, **k: ([tmp_path / "a.wav"] * len(texts), "elevenlabs"))
-    monkeypatch.setattr(ns, "_images", lambda job, lines, d: [tmp_path / "i.png"] * len(lines))
-    monkeypatch.setattr(ns, "render_video", lambda lines, audio, images, mood, out, with_music: (tmp_path / "short.mp4", tmp_path / "v.wav", 4.0))
+    monkeypatch.setattr(ns, "_images", lambda job, lines, d, **k: [tmp_path / "i.png"] * len(lines))
+    monkeypatch.setattr(ns, "render_video", lambda lines, audio, images, mood, out, with_music, **k: (tmp_path / "short.mp4", tmp_path / "v.wav", 4.0))
     monkeypatch.setattr(ns.postprocess, "finalize", lambda v, a: (v, ["fps 10"]))
     res = ns.generate(hindi_job(), tmp_path)
     assert [s["script_line"] for s in res.score["scenes"]] == ["एक!", "दो (सुधारा)!"] and res.score["scenes"][0]["visual_prompt"] == "p1!"

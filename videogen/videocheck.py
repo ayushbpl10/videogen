@@ -10,17 +10,19 @@ Two layers:
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import os
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+import time
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import requests
 
-from . import events, imgcheck, postprocess, safety
+from . import characters, events, imgcheck, postprocess, safety
 from . import metadata as md
 
 log = logging.getLogger("videogen.videocheck")
@@ -70,6 +72,92 @@ class VideoQA:
     issues: list[str] = field(default_factory=list)
 
 
+@dataclass
+class ReviewReport:
+    topic: str
+    language: str
+    fmt: str
+    passed: bool
+    audio_issues: list[str] = field(default_factory=list)
+    video_issues: list[str] = field(default_factory=list)
+    output_issues: list[str] = field(default_factory=list)
+    score: int | None = None
+    fix_actions: list[str] = field(default_factory=list)
+    total_score: int = 100
+    score_breakdown: dict[str, int] = field(default_factory=dict)
+    attempt: int = 1
+    feedback: list[str] = field(default_factory=list)
+
+
+def publish_min_score() -> int:
+    try:
+        return max(0, min(100, int(os.getenv("VIDEO_PUBLISH_MIN_SCORE", "75"))))
+    except ValueError:
+        return 75
+
+
+def max_quality_cycles() -> int:
+    try:
+        return max(1, min(6, int(os.getenv("MAX_VIDEO_QUALITY_CYCLES", "4"))))
+    except ValueError:
+        return 4
+
+
+def score_video(audio_issues: list[str], video_issues: list[str], output_issues: list[str],
+                qa: VideoQA | None = None, meta=None, language: str = "hi") -> tuple[int, dict[str, int], bool]:
+    """Compute a weighted 0-100 video quality score across Audio (35), Video (35), Output (20) and Polish (10).
+    Returns (total_score, breakdown, has_critical_blocker)."""
+    audio_s, video_s, output_s, polish_s = 35, 35, 20, 10
+    critical = False
+
+    a_blob = " ".join(audio_issues).lower()
+    if any(k in a_blob for k in ("missing audio", "prompt leak", "language mismatch", "audio track incorrect")):
+        audio_s = 0
+        critical = True
+    else:
+        if "effectively silent" in a_blob:
+            audio_s -= 15
+        if "extended unexpected silence" in a_blob:
+            audio_s -= 12
+        if "mismatch" in a_blob:
+            polish_s -= 5
+
+    v_blob = " ".join(video_issues).lower()
+    if any(k in v_blob for k in ("unreadable", "corrupt", "invalid video geometry", "orientation mismatch", "black frames")):
+        video_s = 0
+        critical = True
+    else:
+        if "frozen frames" in v_blob or "visuals do not match" in v_blob:
+            video_s -= 20
+        if qa is not None:
+            video_s = min(video_s, round(max(0, min(10, qa.score)) * 3.5))
+            if not qa.audio_ok or not qa.language_match:
+                audio_s = 0
+                critical = True
+            if not qa.visual_match:
+                critical = True
+
+    o_blob = " ".join(output_issues).lower()
+    if any(k in o_blob for k in ("empty title", "json braces", "prompt direction", "devanagari")):
+        output_s = 0
+        critical = True
+    elif "#reels" in o_blob:
+        output_s -= 5
+
+    if meta is not None and language == "hi":
+        desc = str(getattr(meta, "description", "") or "")
+        if not any(k in desc for k in ("संदर्भ", "रामायण", "महाभारत", "पुराण", "गीता", "उपनिषद", "परंपरा")):
+            polish_s -= 5
+
+    breakdown = {
+        "audio": max(0, audio_s),
+        "video": max(0, video_s),
+        "output": max(0, output_s),
+        "polish": max(0, polish_s),
+    }
+    return sum(breakdown.values()), breakdown, critical
+
+
 def enabled() -> bool:
     return os.getenv("VIDEO_CHECK", "true").lower() in ("1", "true", "yes")
 
@@ -86,8 +174,9 @@ def _run_cmd(cmd: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
 
 
-def check_signals(video: Path) -> list[str]:
-    """Deterministic FFmpeg/ffprobe checks for audio presence, volume, sync drift, silence, and black frames."""
+def check_signals(video: Path, fmt: str = "") -> list[str]:
+    """Deterministic FFmpeg/ffprobe checks for audio presence, volume, sync drift, silence, black & frozen frames,
+    and portrait/landscape orientation."""
     if not postprocess._have_ffmpeg():
         return []
     issues: list[str] = []
@@ -97,6 +186,10 @@ def check_signals(video: Path) -> list[str]:
         return ["unreadable or corrupt video stream"]
     if info["width"] <= 0 or info["height"] <= 0 or info["duration"] < 1.0:
         issues.append(f"invalid video geometry or duration ({info['duration']:.1f}s)")
+    if fmt == "short" and info["width"] > info["height"]:
+        issues.append(f"orientation mismatch: Short is landscape ({info['width']}x{info['height']})")
+    elif fmt == "long" and info["height"] > info["width"]:
+        issues.append(f"orientation mismatch: long video is portrait ({info['width']}x{info['height']})")
     if not info.get("acodec"):
         issues.append("missing audio stream (video is silent)")
         return issues
@@ -115,7 +208,7 @@ def check_signals(video: Path) -> list[str]:
     proc = _run_cmd([
         "ffmpeg", "-hide_banner", "-i", str(video),
         "-af", "volumedetect,silencedetect=n=-45dB:d=6.0",
-        "-vf", "blackdetect=d=2.5:pix_th=0.10",
+        "-vf", "blackdetect=d=2.5:pix_th=0.10,freezedetect=n=-60dB:d=4.0",
         "-f", "null", "-",
     ])
     stderr = proc.stderr or ""
@@ -127,6 +220,8 @@ def check_signals(video: Path) -> list[str]:
         issues.append("extended unexpected silence in audio")
     if re.search(r"black_duration:\s*([\d.]+)", stderr):
         issues.append("extended black frames in video")
+    if re.search(r"freeze_duration:\s*([\d.]+)", stderr):
+        issues.append("extended frozen frames in video")
     return issues
 
 
@@ -295,39 +390,161 @@ def check_spoken_prompt_leak(video: Path) -> str | None:
             return None
 
 
-def verify(video: Path, topic: str, language: str = "en", script_text: str = "", kids: bool = False) -> VideoQA | None:
-    """Run deterministic signal checks + spoken prompt-leak audit + multimodal QA.
-    Raises safety.ContentBlocked on quality, prompt-leak, or relevance failures."""
+def _has_devanagari(text: str) -> bool:
+    return any("\u0900" <= ch <= "\u097f" for ch in (text or ""))
+
+
+def review_output(meta, script_text: str, topic: str, language: str = "hi") -> list[str]:
+    """Validate generated title, description, script & language integrity before publish."""
+    issues: list[str] = []
+    title = str(getattr(meta, "title", "") or "").strip()
+    desc = str(getattr(meta, "description", "") or "").strip()
+    if not title or len(title) < 3:
+        issues.append("output: missing or empty title")
+    if "{" in title or "}" in title or "{" in desc or "}" in desc:
+        issues.append("output: raw JSON braces leaked into metadata")
+    if leak := find_prompt_leak(f"{title}\n{desc}\n{script_text}"):
+        issues.append(f"output: prompt direction leaked into text ({leak})")
+    if "#reels" in desc.lower():
+        issues.append("output: #reels tag leaked into description")
+    if language == "hi" and not (_has_devanagari(title) or _has_devanagari(desc) or _has_devanagari(script_text)):
+        issues.append("output: expected Hindi (Devanagari) text missing")
+    return issues
+
+
+def fix_metadata_issues(meta, topic: str, language: str = "hi"):
+    """Auto-clean minor generated metadata defects before publishing (directions, braces, Devanagari typos, #reels)."""
+    title = strip_prompt_directions(str(getattr(meta, "title", "") or ""))
+    title = characters.proofread_devanagari(re.sub(r"[{}]+", "", title).strip()) or topic
+    desc = strip_prompt_directions(str(getattr(meta, "description", "") or ""))
+    desc = characters.proofread_devanagari(re.sub(r"[{}]+", "", re.sub(r"(?i)#reels\b", "", desc)).strip())
+    meta.title = title[:95]
+    meta.description = desc
+    if getattr(meta, "ig_hook", ""):
+        hook = strip_prompt_directions(re.sub(r"[{}]+", "", str(meta.ig_hook)))
+        meta.ig_hook = characters.proofread_devanagari(hook)[:150]
+    return meta
+
+
+def auto_normalize_audio(video: Path, out_path: Path) -> Path | None:
+    """Fast FFmpeg loudness normalization (-16 LUFS) copying video stream when only audio level is weak."""
+    if not postprocess._have_ffmpeg() or not video.exists():
+        return None
+    proc = _run_cmd([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", str(video),
+        "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out_path),
+    ])
+    if proc.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
+        return out_path
+    return None
+
+
+def plan_fixes(audio_issues: list[str], video_issues: list[str], output_issues: list[str], language: str = "hi") -> list[str]:
+    """Return ordered auto-fix actions for detected pre-publish review failures."""
+    fixes: list[str] = []
+    if output_issues:
+        fixes.append("fix_metadata")
+    audio_blob = " ".join(audio_issues).lower()
+    video_blob = " ".join(video_issues).lower()
+    if any(k in audio_blob for k in ("prompt leak", "language mismatch", "audio track incorrect", "missing audio", "silence")):
+        fixes.append("retry_edge_tts" if language == "hi" else "regenerate_audio")
+    elif "effectively silent" in audio_blob:
+        fixes.append("normalize_audio")
+    if any(k in video_blob for k in ("frozen", "black", "orientation", "mismatch", "visuals do not match", "score")):
+        fixes.append("rerender_video")
+    return fixes
+
+
+def save_review_report(report: ReviewReport) -> Path | None:
+    """Persist structured JSON audit report under DATA_DIR/reviews/ for post-run inspection."""
+    try:
+        rdir = Path(os.getenv("DATA_DIR", "/data")) / "reviews"
+        rdir.mkdir(parents=True, exist_ok=True)
+        slug = re.sub(r"[^a-z0-9]+", "-", report.topic.lower()).strip("-")[:40] or "video"
+        path = rdir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.json"
+        path.write_text(json.dumps(asdict(report), indent=2, ensure_ascii=False), encoding="utf-8")
+        return path
+    except Exception as e:
+        log.warning("could not save review report: %s", e)
+        return None
+
+
+def verify(video: Path, topic: str, language: str = "en", script_text: str = "", kids: bool = False,
+           meta=None, fmt: str = "", attempt: int = 1) -> VideoQA | None:
+    """Run deterministic audio/video signal checks + spoken prompt-leak audit + output review + multimodal QA,
+    compute a 0-100 weighted video scorecard, persist a JSON review report, and raise safety.ContentBlocked on any
+    critical blocker or score below VIDEO_PUBLISH_MIN_SCORE."""
     if not enabled():
         return None
-    sig_issues = check_signals(video)
-    if sig_issues:
-        events.emit("video_check_failed", topic=topic, reasons=sig_issues[:5])
-        raise safety.ContentBlocked([f"video QA: {x}" for x in sig_issues])
+    output_issues = review_output(meta, script_text, topic, language) if meta is not None else []
+    sig_issues = check_signals(video, fmt=fmt)
+    audio_issues = [x for x in sig_issues if any(k in x.lower() for k in ("audio", "silent", "silence"))]
+    video_issues = [x for x in sig_issues if x not in audio_issues]
+    if sig_issues or output_issues:
+        all_issues = sig_issues + output_issues
+        total, breakdown, _ = score_video(audio_issues, video_issues, output_issues, None, meta, language)
+        fixes = plan_fixes(audio_issues, video_issues, output_issues, language)
+        report = ReviewReport(topic=topic, language=language, fmt=fmt, passed=False,
+                              audio_issues=audio_issues, video_issues=video_issues, output_issues=output_issues,
+                              fix_actions=fixes, total_score=total, score_breakdown=breakdown,
+                              attempt=attempt, feedback=all_issues[:5])
+        save_review_report(report)
+        events.emit("video_check_failed", topic=topic, total_score=total, attempt=attempt,
+                    reasons=all_issues[:5], fixes=fixes)
+        raise safety.ContentBlocked([f"video QA (score {total}/100): {x}" for x in all_issues])
     leak = check_spoken_prompt_leak(video)
     if leak:
         detail = [f"video QA: spoken prompt leak detected ({leak})"]
-        events.emit("video_check_failed", topic=topic, reasons=detail)
+        total, breakdown, _ = score_video(detail, [], [], None, meta, language)
+        fixes = plan_fixes(detail, [], [], language)
+        report = ReviewReport(topic=topic, language=language, fmt=fmt, passed=False,
+                              audio_issues=detail, fix_actions=fixes, total_score=total,
+                              score_breakdown=breakdown, attempt=attempt, feedback=detail)
+        save_review_report(report)
+        events.emit("video_check_failed", topic=topic, total_score=total, attempt=attempt,
+                    reasons=detail, fixes=fixes)
         raise safety.ContentBlocked(detail)
     qa = check_content(video, topic, language, script_text, kids)
     if qa is None:
         if not fail_open():
             raise RuntimeError("video QA reviewer unavailable; not publishing unverified video")
         log.warning("video QA reviewer unavailable; continuing after deterministic checks passed")
+        total, breakdown, _ = score_video([], [], [], None, meta, language)
+        save_review_report(ReviewReport(topic=topic, language=language, fmt=fmt, passed=True,
+                                         total_score=total, score_breakdown=breakdown, attempt=attempt))
         return None
     reasons = []
     if not qa.audio_ok:
         reasons.append("audio track incorrect or unusable")
+        audio_issues.append("audio track incorrect or unusable")
     if not qa.language_match:
-        reasons.append(f"audio language mismatch (expected {language})")
+        msg = f"audio language mismatch (expected {language})"
+        reasons.append(msg)
+        audio_issues.append(msg)
     if not qa.visual_match:
         reasons.append("visuals do not match spoken audio")
+        video_issues.append("visuals do not match spoken audio")
     if qa.score < min_score():
-        reasons.append(f"video QA score {qa.score}/10 below minimum {min_score()}")
-    if reasons:
-        detail = [f"video QA: {r}" for r in reasons + qa.issues[:4]]
-        events.emit("video_check_failed", topic=topic, score=qa.score, reasons=detail[:5])
+        msg = f"video QA score {qa.score}/10 below minimum {min_score()}"
+        reasons.append(msg)
+        video_issues.append(msg)
+    total, breakdown, critical = score_video(audio_issues, video_issues, [], qa, meta, language)
+    if reasons or critical or total < publish_min_score():
+        if not reasons:
+            reasons.append(f"composite video score {total}/100 below publish threshold {publish_min_score()}")
+        detail = [f"video QA (score {total}/100): {r}" for r in reasons + qa.issues[:4]]
+        fixes = plan_fixes(audio_issues, video_issues, [], language)
+        report = ReviewReport(topic=topic, language=language, fmt=fmt, passed=False,
+                              audio_issues=audio_issues, video_issues=video_issues,
+                              score=qa.score, fix_actions=fixes, total_score=total,
+                              score_breakdown=breakdown, attempt=attempt, feedback=detail[:5])
+        save_review_report(report)
+        events.emit("video_check_failed", topic=topic, score=qa.score, total_score=total,
+                    attempt=attempt, reasons=detail[:5], fixes=fixes)
         raise safety.ContentBlocked(detail)
-    events.emit("video_check_ok", topic=topic, score=qa.score)
-    log.info("video QA passed (%d/10) for %r", qa.score, topic)
+    save_review_report(ReviewReport(topic=topic, language=language, fmt=fmt, passed=True,
+                                     score=qa.score, total_score=total, score_breakdown=breakdown, attempt=attempt))
+    events.emit("video_check_ok", topic=topic, score=qa.score, total_score=total, attempt=attempt)
+    log.info("video QA passed (%d/10, total %d/100) for %r", qa.score, total, topic)
     return qa

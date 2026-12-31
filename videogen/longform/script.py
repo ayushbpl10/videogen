@@ -22,6 +22,11 @@ class Line:
     text: str
     query: str = ""
     image_prompt: str = ""
+    shot_type: str = ""
+    motion_prompt: str = ""
+    speaker: str = ""
+    emotion: str = ""
+    sfx: str = ""
 
 
 @dataclass
@@ -113,8 +118,20 @@ IMAGE_RULE = ("Also give each sentence an image_prompt: one vivid sentence (15-3
 
 def _lines(data) -> list[Line]:
     items = data["lines"] if isinstance(data, dict) else data
-    return [Line(str(i["text"]).strip(), str(i.get("query", "")).strip(), str(i.get("image_prompt", "")).strip())
-            for i in items if str(i.get("text", "")).strip()]
+    return [
+        Line(
+            str(i["text"]).strip(),
+            str(i.get("query", "")).strip(),
+            str(i.get("image_prompt", "")).strip(),
+            str(i.get("shot_type", "")).strip().lower(),
+            str(i.get("motion_prompt", "")).strip(),
+            str(i.get("speaker", "")).strip(),
+            str(i.get("emotion", "")).strip().lower(),
+            str(i.get("sfx", "")).strip().lower(),
+        )
+        for i in items
+        if str(i.get("text", "")).strip()
+    ]
 
 
 def _section(kind, title, topic, promise, role, words, outline, sources, ai_images=False, language="en", kids=False) -> list[Line]:
