@@ -80,6 +80,10 @@ def test_images_fill_gaps_with_nearest_and_fail_when_none(monkeypatch, tmp_path)
     monkeypatch.setenv("ALLOW_TEXT_CARDS_ON_EXHAUSTION", "false")
     with pytest.raises(ns.ProviderExhausted):
         ns._images(hindi_job(), lines, tmp_path)
+    # Main Short with <50% unique AI images also raises ProviderExhausted (prevents 1-image slideshow)
+    monkeypatch.setattr(ns.chain, "images", lambda *a: [a_img if False else tmp_path / "a.png", None, None, None])
+    with pytest.raises(ns.ProviderExhausted, match="unique illustrations"):
+        ns._images(hindi_job(), lines, tmp_path)
 
 
 # ---------------- rendering ----------------

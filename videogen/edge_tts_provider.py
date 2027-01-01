@@ -34,7 +34,10 @@ def configured() -> bool:
 def resolve_voice(voice: str, language: str = "hi") -> str:
     if voice and ("Neural" in voice or "-" in voice):
         return voice
-    return os.getenv("EDGE_TTS_VOICE") or VOICE_MAP.get(language, DEFAULT_VOICE_EN)
+    env_v = os.getenv("EDGE_TTS_VOICE", "").strip()
+    if env_v and env_v.lower().startswith(f"{language.lower()}-"):
+        return env_v
+    return VOICE_MAP.get(language, DEFAULT_VOICE_EN)
 
 
 def synth_line(text: str, voice: str) -> bytes:

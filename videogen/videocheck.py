@@ -117,6 +117,8 @@ def score_video(audio_issues: list[str], video_issues: list[str], output_issues:
     else:
         if "effectively silent" in a_blob:
             audio_s -= 15
+        if "clipping" in a_blob:
+            audio_s -= 15
         if "extended unexpected silence" in a_blob:
             audio_s -= 12
         if "mismatch" in a_blob:
@@ -138,11 +140,17 @@ def score_video(audio_issues: list[str], video_issues: list[str], output_issues:
                 critical = True
 
     o_blob = " ".join(output_issues).lower()
-    if any(k in o_blob for k in ("empty title", "json braces", "prompt direction", "devanagari")):
+    if any(k in o_blob for k in ("empty title", "json braces", "prompt direction", "devanagari",
+                                 "raw markdown", "stage direction", "speaker/scene label", "too many english")):
         output_s = 0
         critical = True
-    elif "#reels" in o_blob:
-        output_s -= 5
+    else:
+        if "#reels" in o_blob:
+            output_s -= 5
+        if "duplicate repeated" in o_blob:
+            output_s -= 10
+        if "word count out of range" in o_blob:
+            output_s -= 8
 
     if meta is not None and language == "hi":
         desc = str(getattr(meta, "description", "") or "")
@@ -190,6 +198,8 @@ def check_signals(video: Path, fmt: str = "") -> list[str]:
         issues.append(f"orientation mismatch: Short is landscape ({info['width']}x{info['height']})")
     elif fmt == "long" and info["height"] > info["width"]:
         issues.append(f"orientation mismatch: long video is portrait ({info['width']}x{info['height']})")
+    if fmt == "short" and (info["duration"] < 8.0 or info["duration"] > 95.0):
+        issues.append(f"short duration out of range ({info['duration']:.1f}s; expected 8-95s)")
     if not info.get("acodec"):
         issues.append("missing audio stream (video is silent)")
         return issues
@@ -216,6 +226,8 @@ def check_signals(video: Path, fmt: str = "") -> list[str]:
     max_m = re.search(r"max_volume:\s*(-?[\d.]+)\s*dB", stderr)
     if (mean_m and float(mean_m.group(1)) <= -55.0) or (max_m and float(max_m.group(1)) <= -35.0):
         issues.append("audio track is effectively silent")
+    if max_m and float(max_m.group(1)) >= -0.1:
+        issues.append("audio clipping/distortion detected (peak near 0 dB)")
     if re.search(r"silence_duration:\s*([\d.]+)", stderr):
         issues.append("extended unexpected silence in audio")
     if re.search(r"black_duration:\s*([\d.]+)", stderr):
@@ -394,7 +406,33 @@ def _has_devanagari(text: str) -> bool:
     return any("\u0900" <= ch <= "\u097f" for ch in (text or ""))
 
 
-def review_output(meta, script_text: str, topic: str, language: str = "hi") -> list[str]:
+def review_script(script_text: str, language: str = "hi", fmt: str = "") -> list[str]:
+    """Strict script-level QA catching formatting leaks, stage directions, duplicates, English bleed in Hindi,
+    and out-of-range Short word counts."""
+    text = (script_text or "").strip()
+    if not text:
+        return []
+    issues: list[str] = []
+    if re.search(r"\*\*|__|##|`", text):
+        issues.append("script: raw markdown leaked into narration")
+    if _BRACKET_DIRECTION_RE.search(text):
+        issues.append("script: bracketed stage direction leaked into narration")
+    if re.search(r"\b(?:narrator|voice-?over|scene\s*\d+)\s*:", text, re.I):
+        issues.append("script: speaker/scene label leaked into narration")
+    words = text.split()
+    if fmt == "short" and (len(words) < 25 or len(words) > 220):
+        issues.append(f"script: Short word count out of range ({len(words)} words; expected 25-220)")
+    sents = [s.strip() for s in re.split(r"[।.!?]+", text) if len(s.strip()) > 12]
+    if len(sents) >= 3 and len({s.lower() for s in sents}) < len(sents):
+        issues.append("script: duplicate repeated sentences detected")
+    if language == "hi" and len(words) >= 10:
+        latin = sum(1 for w in words if re.fullmatch(r"[A-Za-z][A-Za-z'-]*", w.strip(".,!?।\"'")))
+        if latin / len(words) > 0.25:
+            issues.append(f"script: too many English/Latin words in Hindi narration ({latin}/{len(words)})")
+    return issues
+
+
+def review_output(meta, script_text: str, topic: str, language: str = "hi", fmt: str = "") -> list[str]:
     """Validate generated title, description, script & language integrity before publish."""
     issues: list[str] = []
     title = str(getattr(meta, "title", "") or "").strip()
@@ -409,6 +447,7 @@ def review_output(meta, script_text: str, topic: str, language: str = "hi") -> l
         issues.append("output: #reels tag leaked into description")
     if language == "hi" and not (_has_devanagari(title) or _has_devanagari(desc) or _has_devanagari(script_text)):
         issues.append("output: expected Hindi (Devanagari) text missing")
+    issues.extend(review_script(script_text, language=language, fmt=fmt))
     return issues
 
 
@@ -477,7 +516,7 @@ def verify(video: Path, topic: str, language: str = "en", script_text: str = "",
     critical blocker or score below VIDEO_PUBLISH_MIN_SCORE."""
     if not enabled():
         return None
-    output_issues = review_output(meta, script_text, topic, language) if meta is not None else []
+    output_issues = review_output(meta, script_text, topic, language, fmt=fmt) if meta is not None else review_script(script_text, language, fmt=fmt)
     sig_issues = check_signals(video, fmt=fmt)
     audio_issues = [x for x in sig_issues if any(k in x.lower() for k in ("audio", "silent", "silence"))]
     video_issues = [x for x in sig_issues if x not in audio_issues]

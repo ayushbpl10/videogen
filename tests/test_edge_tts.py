@@ -22,9 +22,10 @@ def test_configured_and_resolve_voice(monkeypatch):
     # default voice per language
     assert edge_tts_provider.resolve_voice("", "hi") == "hi-IN-MadhurNeural"
     assert edge_tts_provider.resolve_voice("", "en") == "en-IN-PrabhatNeural"
-    # env override
-    monkeypatch.setenv("EDGE_TTS_VOICE", "custom-voice-neural")
-    assert edge_tts_provider.resolve_voice("", "hi") == "custom-voice-neural"
+    # env override applies only when locale matches (prevents Hindi voice on English scripts)
+    monkeypatch.setenv("EDGE_TTS_VOICE", "hi-IN-SwaraNeural")
+    assert edge_tts_provider.resolve_voice("", "hi") == "hi-IN-SwaraNeural"
+    assert edge_tts_provider.resolve_voice("", "en") == "en-IN-PrabhatNeural"
 
 
 def test_synth_line_disabled(monkeypatch):

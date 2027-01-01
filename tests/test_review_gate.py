@@ -134,3 +134,39 @@ def test_video_scoring_mechanism_and_threshold(monkeypatch):
     monkeypatch.setenv("VIDEO_PUBLISH_MIN_SCORE", "85")
     monkeypatch.setenv("MAX_VIDEO_QUALITY_CYCLES", "3")
     assert videocheck.publish_min_score() == 85 and videocheck.max_quality_cycles() == 3
+
+
+def test_review_script_and_clipping_and_short_duration(tmp_path, monkeypatch):
+    # Clean script passes
+    assert videocheck.review_script("", "hi", "short") == []
+    good_hi = " ".join(["राम ने धर्म की रक्षा की और सभी का सम्मान किया।"] * 4)
+    assert videocheck.review_script(" ".join(f"शब्द{i}" for i in range(40)), "hi", "short") == []
+
+    # Markdown, stage directions, speaker label, duplicate sentence, word count, English bleed
+    bad = "**राम** [music] Narrator: शुरू। यह बहुत लंबी कहानी है। यह बहुत लंबी कहानी है। hello world test video script"
+    issues = videocheck.review_script(bad, "hi", "short")
+    assert any("markdown" in x for x in issues)
+    assert any("stage direction" in x for x in issues)
+    assert any("speaker/scene label" in x for x in issues)
+    assert any("duplicate repeated" in x for x in issues)
+    assert any("word count" in x for x in issues)
+    assert any("English/Latin" in x for x in issues)
+
+    # Scoring penalizes clipping, duplicates, word count, and marks markdown critical
+    s_clip, bd_c, crit_c = videocheck.score_video(["audio clipping/distortion detected"], [], [], None, None, "hi")
+    assert not crit_c and bd_c["audio"] == 20
+    s_dup, bd_d, crit_d = videocheck.score_video([], [], ["script: duplicate repeated sentences detected", "script: Short word count out of range"], None, None, "hi")
+    assert not crit_d and bd_d["output"] == 2
+    s_md, bd_m, crit_m = videocheck.score_video([], [], ["script: raw markdown leaked"], None, None, "hi")
+    assert crit_m and bd_m["output"] == 0
+
+    # Audio clipping & Short duration bounds in check_signals
+    v = tmp_path / "c.mp4"
+    v.write_bytes(b"v")
+    monkeypatch.setattr(videocheck.postprocess, "_have_ffmpeg", lambda: True)
+    monkeypatch.setattr(videocheck.postprocess, "probe", lambda p: {"width": 1080, "height": 1920, "duration": 4.0, "acodec": "aac"})
+    monkeypatch.setattr(videocheck, "_run_cmd", lambda cmd: SimpleNamespace(
+        returncode=0, stdout='{"streams": []}', stderr="mean_volume: -14.0 dB\nmax_volume: 0.0 dB"
+    ))
+    sig = videocheck.check_signals(v, fmt="short")
+    assert any("duration out of range" in x for x in sig) and any("clipping" in x for x in sig)

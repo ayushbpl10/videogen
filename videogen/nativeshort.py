@@ -205,6 +205,8 @@ def _images(job, lines: list[Line], out_dir: Path, bible: storycraft.VisualBible
         for idx, path in zip(missing_idx, filled):
             got[idx] = path
     good = [i for i, p in enumerate(got) if p]
+    if good and len(good) * 2 < len(lines) and os.getenv("ALLOW_TEXT_CARDS_ON_EXHAUSTION", "false").lower() not in ("1", "true", "yes"):
+        raise ProviderExhausted("genvis", f"only {len(good)} of {len(lines)} unique illustrations could be drawn today")
     if cartoon and len(good) * 2 < len(lines):      # a children's cartoon of text cards is not worth publishing: retry later
         raise ProviderExhausted("genvis", f"cartoon needs illustrations but only {len(good)} of {len(lines)} could be drawn today")
     if not good:
